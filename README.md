@@ -15,9 +15,11 @@ The preview uses sample data. It does not yet provide real accounts, secure auth
 
 ## Development
 
-Install dependencies with `npm install`, then start the web app and API with `npm run dev`.
+Install dependencies with `npm install`. From the project root, run `npm run dev` and leave it running while you edit. The web app refreshes as you save, and the API recompiles and restarts when its source changes. You can skip `npm run build` during development.
 
 - Web app: `http://localhost:3000`
 - API health check: `http://localhost:3001`
+
+Use `npm run dev:web` or `npm run dev:api` to watch a single app.
 
 The API currently returns a health check only.
