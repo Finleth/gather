@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 
 type Person = {
@@ -72,6 +72,14 @@ type ScheduledEvent = {
 
 type Section = 'Overview' | 'Schedule' | 'Teams' | 'People' | 'Services' | 'Approvals';
 
+const workspaceNavigation = [
+  { section: 'Overview', icon: 'overview' },
+  { section: 'Schedule', icon: 'calendar' },
+  { section: 'Teams', icon: 'people' },
+  { section: 'People', icon: 'people' },
+  { section: 'Services', icon: 'calendar' },
+] as const;
+
 const initialTeams: Team[] = [
   { id: 'welcome', name: 'Welcome team', shortName: 'Welcome', color: '#688573' },
   { id: 'operations', name: 'Operations team', shortName: 'Operations', color: '#c17d58' },
@@ -110,6 +118,7 @@ const initialPeople: Person[] = [
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 const today = '2026-12-14';
+const defaultServiceDraft: ServiceDraft = { name: '', day: 0, time: '08:30', repeatMode: 'weekday', weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: 1 };
 
 function dateAt(offset: number, weekday: number) {
   const start = new Date(`${today}T12:00:00`);
@@ -195,19 +204,46 @@ function dateLabel(value: string, options: Intl.DateTimeFormatOptions = { month:
   return new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(new Date(`${value}T12:00:00Z`));
 }
 
-function roleTimeSortKey(time: string) {
-  const unrecognizedTime = 24 * 60;
+function timeInMinutes(time: string) {
   const match = /^(\d{1,2})(?::([0-5]\d))?\s*([ap]\.?m\.?)?$/i.exec(time.trim());
-  if (!match) return unrecognizedTime;
+  if (!match) return null;
 
   const [, hours, minutes = '0', period] = match;
   const hour = Number(hours);
   if (period) {
-    if (hour < 1 || hour > 12) return unrecognizedTime;
+    if (hour < 1 || hour > 12) return null;
     const afternoonOffset = period.toLowerCase().startsWith('p') ? 12 : 0;
     return (hour % 12 + afternoonOffset) * 60 + Number(minutes);
   }
-  return hour < 24 ? hour * 60 + Number(minutes) : unrecognizedTime;
+  return hour < 24 ? hour * 60 + Number(minutes) : null;
+}
+
+function compareTimes(a: string, b: string) {
+  const endOfDay = 24 * 60;
+  return (timeInMinutes(a) ?? endOfDay) - (timeInMinutes(b) ?? endOfDay);
+}
+
+function compareServices(a: RecurringService, b: RecurringService) {
+  const aDay = a.repeatMode === 'monthly-date' ? dayNames.length + a.dayOfMonth : a.day;
+  const bDay = b.repeatMode === 'monthly-date' ? dayNames.length + b.dayOfMonth : b.day;
+  return aDay - bDay || compareTimes(a.time, b.time);
+}
+
+function toTimeInputValue(time: string) {
+  const minutes = timeInMinutes(time);
+  if (minutes === null) return '';
+
+  const hour = Math.floor(minutes / 60).toString().padStart(2, '0');
+  const minute = (minutes % 60).toString().padStart(2, '0');
+  return `${hour}:${minute}`;
+}
+
+function formatTimeInputValue(value: string) {
+  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
+
+  const [hours, minutes] = value.split(':');
+  const hour = Number(hours);
+  return `${hour % 12 || 12}:${minutes} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 function eventStaffing(event: ScheduledEvent, slot?: Slot): Staffing {
@@ -290,6 +326,7 @@ function Icon({ name }: { name: string }) {
     check: <><path d="m5 12 4 4L19 6"/></>,
     settings: <><circle cx="12" cy="12" r="3"/><path d="m19.4 15 .1.1 1.4 1.1-1.4 2.4-1.7-.6a8 8 0 0 1-1.7 1l-.3 1.8h-2.8l-.3-1.8a8 8 0 0 1-1.7-1l-1.7.6-1.4-2.4 1.4-1.1a7 7 0 0 1 0-2l-1.4-1.1L7.3 9.6l1.7.6a8 8 0 0 1 1.7-1L11 7.4h2.8l.3 1.8a8 8 0 0 1 1.7 1l1.7-.6 1.4 2.4-1.4 1.1a7 7 0 0 1-.1 1.9Z" transform="translate(-1 -1)"/></>,
     plus: <><path d="M12 5v14M5 12h14"/></>,
+    chevron: <path d="m6 9 6 6 6-6" />,
     arrow: <><path d="M5 12h14M13 6l6 6-6 6"/></>,
     edit: <><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></>,
     close: <><path d="m18 6-12 12M6 6l12 12"/></>,
@@ -332,9 +369,9 @@ export default function Home() {
   const [rangeStart, setRangeStart] = useState(today);
   const [rangeEnd, setRangeEnd] = useState('2027-01-31');
   const [oneOff, setOneOff] = useState({ title: '', date: '2026-12-20', time: '11:30 AM', staffingMode: 'count', headcount: 1, teamId: initialTeams[0].id });
-  const [serviceDraft, setServiceDraft] = useState<ServiceDraft>({ name: '', day: 0, time: '9:00 AM', repeatMode: 'weekday', weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: 1 });
+  const [serviceDraft, setServiceDraft] = useState<ServiceDraft>(defaultServiceDraft);
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
-  const [slotDraft, setSlotDraft] = useState({ name: '', serviceId: initialServices[0].id, day: '0', time: '9:00 AM', repeatMode: 'weekday' as 'weekday' | 'monthly-date', weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: 1, staffingMode: 'count', headcount: 1, teamId: 'welcome' });
+  const [slotDraft, setSlotDraft] = useState({ name: '', serviceId: initialServices[0].id, day: '0', time: '09:00', repeatMode: 'weekday' as 'weekday' | 'monthly-date', weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: 1, staffingMode: 'count', headcount: 1, teamId: 'welcome' });
   const [teamDraft, setTeamDraft] = useState('');
   const [eventDraft, setEventDraft] = useState({ title: '', personIds: [] as string[], staffingMode: 'count', headcount: 1, useRoleDefault: true, teamId: initialTeams[0].id, segments: [] as EventSegment[] });
   const [profileDraft, setProfileDraft] = useState<Person | null>(null);
@@ -391,9 +428,10 @@ export default function Home() {
     return (event.oneOff ? event.teamId ?? roleTeamId : roleTeamId ?? event.teamId) === scheduleTeamFilter ? [event] : [];
   }), [nextEvents, scheduleTeamFilter, slots]);
   const directoryPeople = useMemo(() => people.filter(person => peopleTeamFilter === 'all' || person.teams.includes(peopleTeamFilter)), [people, peopleTeamFilter]);
+  const orderedServices = useMemo(() => [...services].sort(compareServices), [services]);
   const visibleRoles = useMemo(() => slots
     .filter(slot => rolesTeamFilter === 'all' || slot.teamId === rolesTeamFilter)
-    .sort((a, b) => roleTimeSortKey(a.time) - roleTimeSortKey(b.time)), [slots, rolesTeamFilter]);
+    .sort((a, b) => compareTimes(a.time, b.time)), [slots, rolesTeamFilter]);
   const selectedRoleService = services.find(service => service.id === slotDraft.serviceId);
   const roleWeekChoices = selectedRoleService?.repeatMode === 'weekday' ? selectedRoleService.weeksOfMonth : [1, 2, 3, 4, 5];
   const currentEvent = events.find(event => event.id === selectedEvent);
@@ -564,17 +602,22 @@ export default function Home() {
 
   function addService(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const time = formatTimeInputValue(serviceDraft.time);
+    if (time === null) {
+      notify('Choose a valid service time.');
+      return;
+    }
     if (serviceDraft.repeatMode === 'weekday' && serviceDraft.weeksOfMonth.length === 0) {
       notify('Choose at least one week for this service.');
       return;
     }
-    const service: RecurringService = { ...serviceDraft, id: selectedServiceId ?? `service-type-${Date.now()}`, name: serviceDraft.name.trim() };
+    const service: RecurringService = { ...serviceDraft, id: selectedServiceId ?? `service-type-${Date.now()}`, name: serviceDraft.name.trim(), time };
     setServices(current => selectedServiceId ? current.map(item => item.id === selectedServiceId ? service : item) : [...current, service]);
     setSlots(current => current.map(slot => slot.serviceId === service.id ? { ...slot, day: service.day } : slot));
     setEvents(current => current.map(item => item.serviceId === service.id ? { ...item, title: service.name, time: service.time } : item));
     setModal(null);
     setSelectedServiceId(null);
-    setServiceDraft({ name: '', day: 0, time: '8:30 AM', repeatMode: 'weekday', weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: 1 });
+    setServiceDraft(defaultServiceDraft);
     notify(selectedServiceId ? 'Service updated.' : 'Service created. Add recurring roles to it next.');
   }
 
@@ -612,6 +655,11 @@ export default function Home() {
 
   function addSlot(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const time = formatTimeInputValue(slotDraft.time);
+    if (time === null) {
+      notify('Choose a valid role time.');
+      return;
+    }
     const parentService = services.find(service => service.id === slotDraft.serviceId);
     if (!parentService) {
       notify('Create or choose a recurring service first.');
@@ -623,16 +671,16 @@ export default function Home() {
     }
     const staffing: Staffing = { mode: slotDraft.staffingMode === 'all' ? 'all' : 'count', count: Math.max(1, Number(slotDraft.headcount) || 1) };
     if (selectedSlotId) {
-      const updatedSlots = slots.map(slot => slot.id === selectedSlotId ? { ...slot, name: slotDraft.name.trim(), serviceId: parentService.id, day: parentService.day, time: slotDraft.time, firstOnly: slotDraft.weeksOfMonth.length === 1 && slotDraft.weeksOfMonth[0] === 1, repeatMode: 'weekday' as const, weeksOfMonth: parentService.repeatMode === 'weekday' ? slotDraft.weeksOfMonth.filter(week => parentService.weeksOfMonth.includes(week)) : [1, 2, 3, 4, 5], dayOfMonth: 1, staffing, teamId: slotDraft.teamId } : slot);
+      const updatedSlots = slots.map(slot => slot.id === selectedSlotId ? { ...slot, name: slotDraft.name.trim(), serviceId: parentService.id, day: parentService.day, time, firstOnly: slotDraft.weeksOfMonth.length === 1 && slotDraft.weeksOfMonth[0] === 1, repeatMode: 'weekday' as const, weeksOfMonth: parentService.repeatMode === 'weekday' ? slotDraft.weeksOfMonth.filter(week => parentService.weeksOfMonth.includes(week)) : [1, 2, 3, 4, 5], dayOfMonth: 1, staffing, teamId: slotDraft.teamId } : slot);
       setSlots(updatedSlots);
       setEvents(current => enforceTeamAssignments(current, people, updatedSlots, workspaceTeams[0]?.id ?? ''));
     } else {
       const id = `slot-${Date.now()}`;
-      setSlots(current => [...current, { id, name: slotDraft.name.trim(), serviceId: parentService.id, day: parentService.day, time: slotDraft.time, firstOnly: slotDraft.weeksOfMonth.length === 1 && slotDraft.weeksOfMonth[0] === 1, repeatMode: 'weekday', weeksOfMonth: parentService.repeatMode === 'weekday' ? slotDraft.weeksOfMonth.filter(week => parentService.weeksOfMonth.includes(week)) : [1, 2, 3, 4, 5], dayOfMonth: 1, color: workspaceTeams.find(team => team.id === slotDraft.teamId)?.color ?? currentTeam.color, teamId: slotDraft.teamId, staffing }]);
+      setSlots(current => [...current, { id, name: slotDraft.name.trim(), serviceId: parentService.id, day: parentService.day, time, firstOnly: slotDraft.weeksOfMonth.length === 1 && slotDraft.weeksOfMonth[0] === 1, repeatMode: 'weekday', weeksOfMonth: parentService.repeatMode === 'weekday' ? slotDraft.weeksOfMonth.filter(week => parentService.weeksOfMonth.includes(week)) : [1, 2, 3, 4, 5], dayOfMonth: 1, color: workspaceTeams.find(team => team.id === slotDraft.teamId)?.color ?? currentTeam.color, teamId: slotDraft.teamId, staffing }]);
     }
     setModal(null);
     setSelectedSlotId(null);
-    setSlotDraft({ name: '', serviceId: services[0]?.id ?? '', day: String(services[0]?.day ?? 0), time: '9:00 AM', repeatMode: 'weekday', weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: 1, staffingMode: 'count', headcount: 1, teamId: workspaceTeams[0]?.id ?? 'welcome' });
+    setSlotDraft({ name: '', serviceId: services[0]?.id ?? '', day: String(services[0]?.day ?? 0), time: '09:00', repeatMode: 'weekday', weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: 1, staffingMode: 'count', headcount: 1, teamId: workspaceTeams[0]?.id ?? 'welcome' });
     notify(selectedSlotId ? 'Recurring role updated.' : 'Recurring role created.');
   }
 
@@ -679,6 +727,12 @@ export default function Home() {
     notify('Account approved. They can now sign in.');
   }
 
+  function openProfile(person: Person) {
+    setProfileDraft({ ...person });
+    setBlackoutRange({ start: '', end: '' });
+    setModal('profile');
+  }
+
   function openEvent(event: ScheduledEvent) {
     setSelectedEvent(event.id);
     const role = slots.find(item => item.id === event.slotId);
@@ -690,7 +744,7 @@ export default function Home() {
 
   function openService(service?: RecurringService) {
     setSelectedServiceId(service?.id ?? null);
-    setServiceDraft(service ? { name: service.name, day: service.day, time: service.time, repeatMode: service.repeatMode, weeksOfMonth: [...service.weeksOfMonth], dayOfMonth: service.dayOfMonth } : { name: '', day: 0, time: '8:30 AM', repeatMode: 'weekday', weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: 1 });
+    setServiceDraft(service ? { name: service.name, day: service.day, time: toTimeInputValue(service.time), repeatMode: service.repeatMode, weeksOfMonth: [...service.weeksOfMonth], dayOfMonth: service.dayOfMonth } : defaultServiceDraft);
     setModal('service');
   }
 
@@ -702,25 +756,37 @@ export default function Home() {
     const serviceId = slot?.serviceId ?? parentServiceId ?? services[0].id;
     const parentService = services.find(service => service.id === serviceId);
     setSelectedSlotId(slot?.id ?? null);
-    setSlotDraft(slot ? { name: slot.name, serviceId, day: String(parentService?.day ?? slot.day), time: slot.time, repeatMode: 'weekday', weeksOfMonth: slot.weeksOfMonth ?? (slot.firstOnly ? [1] : parentService?.weeksOfMonth ?? [1, 2, 3, 4, 5]), dayOfMonth: 1, staffingMode: slot.staffing.mode, headcount: slot.staffing.count, teamId: slot.teamId } : { name: '', serviceId, day: String(parentService?.day ?? 0), time: '9:00 AM', repeatMode: 'weekday', weeksOfMonth: parentService?.repeatMode === 'weekday' ? [...parentService.weeksOfMonth] : [1, 2, 3, 4, 5], dayOfMonth: 1, staffingMode: 'count', headcount: 1, teamId: workspaceTeams[0]?.id ?? 'welcome' });
+    setSlotDraft(slot ? { name: slot.name, serviceId, day: String(parentService?.day ?? slot.day), time: toTimeInputValue(slot.time), repeatMode: 'weekday', weeksOfMonth: slot.weeksOfMonth ?? (slot.firstOnly ? [1] : parentService?.weeksOfMonth ?? [1, 2, 3, 4, 5]), dayOfMonth: 1, staffingMode: slot.staffing.mode, headcount: slot.staffing.count, teamId: slot.teamId } : { name: '', serviceId, day: String(parentService?.day ?? 0), time: '09:00', repeatMode: 'weekday', weeksOfMonth: parentService?.repeatMode === 'weekday' ? [...parentService.weeksOfMonth] : [1, 2, 3, 4, 5], dayOfMonth: 1, staffingMode: 'count', headcount: 1, teamId: workspaceTeams[0]?.id ?? 'welcome' });
     setModal('slot');
   }
 
   return (
-    <main className="flex min-h-screen">
+    <main className="workspace flex min-h-screen">
       <aside className="sidebar">
         <a className="brand" href="#home" onClick={event => { event.preventDefault(); setSection('Overview'); }}>
           <span className="brand-mark"><Icon name="people" /></span>
           <span>gather<span className="brand-dot">.</span><small>team scheduling</small></span>
         </a>
         <div className="nav-label">WORKSPACE</div>
-        <nav className="primary-nav" aria-label="Main navigation">
-          {(['Overview', 'Schedule', 'Teams', 'People', 'Services'] as Section[]).map((item, index) => <button key={item} className={`nav-item ${section === item ? 'active' : ''}`} onClick={() => setSection(item)}><Icon name={['overview', 'calendar', 'people', 'people', 'calendar'][index]} /><span>{item}</span>{item === 'Schedule' && <span className="nav-count">{nextEvents.length}</span>}</button>)}
+        <nav className="primary-nav workspace-nav" aria-label="Main navigation">
+          {workspaceNavigation.map(({ section: item, icon }) => (
+            <button
+              key={item}
+              className="nav-item"
+              aria-label={item}
+              aria-current={section === item ? 'page' : undefined}
+              onClick={() => { setSection(item); document.scrollingElement?.scrollTo(0, 0); }}
+            >
+              <Icon name={icon} />
+              <span className="nav-text">{item}</span>
+              {item === 'Schedule' && <span className="nav-count">{nextEvents.length}</span>}
+            </button>
+          ))}
         </nav>
         <div className="nav-label admin-label">ADMIN</div>
         <nav className="primary-nav" aria-label="Admin navigation">
-          <button className={`nav-item ${section === 'Approvals' ? 'active' : ''}`} onClick={() => setSection('Approvals')}><Icon name="check" /><span>Account approvals</span>{approvals.length > 0 && <span className="approval-count">{approvals.length}</span>}</button>
-          <button className="nav-item" onClick={() => notify('Workspace settings are coming next.')}><Icon name="settings" /><span>Settings</span></button>
+          <button className="nav-item" aria-label="Account approvals" aria-current={section === 'Approvals' ? 'page' : undefined} onClick={() => setSection('Approvals')}><Icon name="check" /><span className="nav-text">Account approvals</span>{approvals.length > 0 && <span className="approval-count">{approvals.length}</span>}</button>
+          <button className="nav-item" aria-label="Settings" onClick={() => notify('Workspace settings are coming next.')}><Icon name="settings" /><span className="nav-text">Settings</span></button>
         </nav>
         <div className="mt-auto"><div className="help-card"><span className="help-icon">✳</span><strong>Need a hand?</strong><p>Learn how to get your team started.</p><button onClick={() => notify('Help center coming soon.')}>Visit help center <Icon name="arrow" /></button></div><button className="account-button" onClick={() => notify('Signed in as Jordan Rivera · Admin')}><span className="user-avatar">JR</span><span><strong>Jordan Rivera</strong><small>Administrator</small></span><span className="more">•••</span></button></div>
       </aside>
@@ -748,18 +814,36 @@ export default function Home() {
                 <div className="calendar-legend"><span><i className="size-[5px] rounded-full bg-[#c28b69]" /> Event scheduled</span><button onClick={() => setSection('Schedule')}>Open calendar <Icon name="arrow" /></button></div>
               </section>
             </div>
-            <div className="mt-[15px] grid grid-cols-[minmax(0,1.4fr)_minmax(270px,.9fr)] gap-[15px] narrow:grid-cols-1 compact:mt-2.5 compact:gap-2.5"><section className="panel team-panel"><div className="flex items-center justify-between gap-4"><div><div className="panel-kicker">PEOPLE ACROSS TEAMS</div><h2>{currentTeam.name}</h2></div><button className="text-button" onClick={() => setSection('People')}>Manage people <Icon name="arrow" /></button></div><div className="mt-2">{teamPeople.slice(0, 4).map(person => <button key={person.id} className="team-member" onClick={() => { setProfileDraft({ ...person }); setModal('profile'); }}><Avatar person={person} /><span className="member-copy flex min-w-0 flex-1 flex-col gap-1"><strong>{person.name}</strong><small>{person.slots.filter(id => teamSlots.some(slot => slot.id === id)).length} recurring roles · {person.slots.length ? Math.round(person.slots.reduce((sum, id) => sum + (person.frequency[id] ?? 100), 0) / person.slots.length) : 100}% avg. frequency</small></span><span className="member-events">{teamEvents.filter(event => eventPersonIds(event).includes(person.id) && event.date >= today).length}<small>upcoming</small></span></button>)}</div></section><section className="tip-card"><span className="tip-orbit">✳</span><div className="panel-kicker">A LITTLE NUDGE</div><h2>Keep the rotation feeling fair.</h2><p>Frequency is a preference. When availability gets tight, the schedule can still fill open roles first.</p><button onClick={() => setSection('Services')}>Review role preferences <Icon name="arrow" /></button><div className="tip-decoration">✳</div></section></div>
+            <div className="mt-[15px] grid grid-cols-[minmax(0,1.4fr)_minmax(270px,.9fr)] gap-[15px] narrow:grid-cols-1 compact:mt-2.5 compact:gap-2.5">
+              <section className="panel team-panel">
+                <div className="flex items-center justify-between gap-4">
+                  <div><div className="panel-kicker">PEOPLE ACROSS TEAMS</div><h2>{currentTeam.name}</h2></div>
+                  <button className="text-button" onClick={() => setSection('People')}>Manage people <Icon name="arrow" /></button>
+                </div>
+                <div className="mt-2 divide-y divide-line">
+                  {teamPeople.slice(0, 4).map(person => (
+                    <div className="team-member" key={person.id}>
+                      <button type="button" className="person-profile-link" onClick={() => openProfile(person)}>
+                        <Avatar person={person} /> <span className="min-w-0 wrap-anywhere">{person.name}</span>
+                      </button>
+                      <PersonEventBadges person={person} slots={slots} />
+                    </div>
+                  ))}
+                </div>
+              </section>
+              <section className="tip-card"><span className="tip-orbit">✳</span><div className="panel-kicker">A LITTLE NUDGE</div><h2>Keep the rotation feeling fair.</h2><p>Frequency is a preference. When availability gets tight, the schedule can still fill open roles first.</p><button onClick={() => setSection('Services')}>Review role preferences <Icon name="arrow" /></button><div className="tip-decoration">✳</div></section>
+            </div>
           </>}
 
           {section === 'Schedule' && <><div className="page-heading"><div><div className="eyebrow">ACROSS YOUR TEAMS</div><h1>Schedule</h1><p>View services and events with assignments from every team.</p></div><div className="heading-actions flex gap-2 compact:w-full"><TeamFilter value={scheduleTeamFilter} teams={workspaceTeams} label="Filter schedule by team" onChange={setScheduleTeamFilter} /><button className="button secondary" onClick={() => { setOneOff({ title: '', date: '2026-12-20', time: '11:30 AM', staffingMode: 'count', headcount: 1, teamId: workspaceTeams[0]?.id ?? '' }); setModal('oneoff'); }}><Icon name="plus" /> Add one-off event</button><button className="button primary" onClick={() => setModal('generate')}><Icon name="calendar" /> Generate schedule</button></div></div><section className="panel schedule-full"><div className="flex items-center justify-between gap-4"><div><div className="panel-kicker">UPCOMING</div><h2>{scheduleEvents.length} scheduled events</h2></div><span className="soft-pill">Changes save automatically</span></div>{scheduleEvents.map(event => <EventRow key={event.id} event={event} people={people.filter(person => eventPersonIds(event).includes(person.id))} slot={teamSlots.find(item => item.id === event.slotId)} onClick={() => openEvent(event)} />)}{scheduleEvents.length === 0 && <div className="empty-state">Your schedule is clear. Generate a schedule or add an individual event.</div>}</section></>}
 
           {section === 'Teams' && <><div className="page-heading"><div><div className="eyebrow">FILTERS FOR PEOPLE AND ROLES</div><h1>Teams</h1><p>Teams are tags for grouping people and recurring roles. Everyone stays in one shared directory and schedule.</p></div><button className="button primary" onClick={() => { setTeamDraft(''); setModal('team'); }}><Icon name="plus" /> Add a team tag</button></div><div className="grid grid-cols-[repeat(3,1fr)] gap-3.5 compact:grid-cols-1 compact:gap-2.5">{workspaceTeams.map(team => { const roleCount = slots.filter(slot => slot.teamId === team.id).length; const peopleCount = people.filter(person => person.teams.includes(team.id)).length; return <article className="panel slot-card workspace-team-card" key={team.id}><div className="mb-5 flex items-start justify-between"><span className="slot-glyph" style={{ background: `${team.color}20`, color: team.color }}><Icon name="people" /></span><button className="button secondary small-button" onClick={() => { setPeopleTeamFilter(team.id); setSection('People'); }}>Filter by tag <Icon name="arrow" /></button></div><div className="panel-kicker">TEAM TAG</div><h2>{team.name}</h2><p>Used to filter the shared schedule and directory</p><div className="mt-[18px] mb-3 h-px bg-[#f0f2ef]" /><div className="flex justify-between text-[9px] text-[#8b978e]"><span>{peopleCount} people</span><span>{roleCount} recurring roles</span></div></article>; })}</div></>}
 
-          {section === 'People' && <PeopleDirectory people={directoryPeople} slots={slots} teams={workspaceTeams} services={services} filterTeamId={peopleTeamFilter} onFilterTeam={setPeopleTeamFilter} onInvite={() => notify('Self-signup is part of account setup. New signups will appear here for approval.')} onEdit={person => { setProfileDraft({ ...person }); setBlackoutRange({ start: '', end: '' }); setModal('profile'); }} />}
+          {section === 'People' && <PeopleDirectory people={directoryPeople} teams={workspaceTeams} slots={slots} filterTeamId={peopleTeamFilter} onFilterTeam={setPeopleTeamFilter} onInvite={() => notify('Self-signup is part of account setup. New signups will appear here for approval.')} onEdit={openProfile} />}
 
           {section === 'Services' && <>
             <div className="page-heading"><div><div className="eyebrow">SERVICES AND ROLES</div><h1>Services</h1><p>Set up a recurring service first, then add roles within it so people can choose the times they’re available.</p></div><div className="heading-actions flex gap-2 compact:w-full"><TeamFilter value={rolesTeamFilter} teams={workspaceTeams} label="Filter service roles by team" onChange={setRolesTeamFilter} /><button className="button primary" onClick={() => openService()}><Icon name="plus" /> Add service</button></div></div>
-            {services.map(service => <RecurringServiceGroup key={service.id} service={service} roles={visibleRoles.filter(slot => slot.serviceId === service.id)} teams={workspaceTeams} events={teamEvents} onEditService={() => openService(service)} onAddRole={() => openSlot(undefined, service.id)} onEditRole={slot => openSlot(slot)} />)}
+            {orderedServices.map(service => <RecurringServiceGroup key={service.id} service={service} roles={visibleRoles.filter(slot => slot.serviceId === service.id)} teams={workspaceTeams} events={teamEvents} onEditService={() => openService(service)} onAddRole={() => openSlot(undefined, service.id)} onEditRole={slot => openSlot(slot)} />)}
             <section className="note-panel"><span className="note-icon">✳</span><p><strong>Frequency applies to fixed headcounts</strong><br />For roles with a set number of people, percentages guide the interval between assignments. Roles set to All assign everyone who opted into that service and is available.</p></section>
           </>}
 
@@ -780,10 +864,10 @@ export default function Home() {
           <h2>{selectedSlotId ? 'Edit recurring role' : 'New recurring role'}</h2>
           <p className="modal-intro">Choose when this role recurs, then set the usual number of people or assign everyone who opted in.</p>
           <form onSubmit={addSlot} className="modal-form">
-            <label>Service<select required value={slotDraft.serviceId} onChange={event => { const service = services.find(item => item.id === event.target.value); setSlotDraft({ ...slotDraft, serviceId: event.target.value, day: String(service?.day ?? 0), weeksOfMonth: service?.repeatMode === 'weekday' ? [...service.weeksOfMonth] : [1, 2, 3, 4, 5] }); }}>{services.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
+            <label>Service<select required value={slotDraft.serviceId} onChange={event => { const service = services.find(item => item.id === event.target.value); setSlotDraft({ ...slotDraft, serviceId: event.target.value, day: String(service?.day ?? 0), weeksOfMonth: service?.repeatMode === 'weekday' ? [...service.weeksOfMonth] : [1, 2, 3, 4, 5] }); }}>{orderedServices.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}</select></label>
             <label>Role name<input required autoFocus placeholder="e.g. Congregational singing" value={slotDraft.name} onChange={event => setSlotDraft({ ...slotDraft, name: event.target.value })} /></label>
             <label>Team tag<select value={slotDraft.teamId} onChange={event => setSlotDraft({ ...slotDraft, teamId: event.target.value })}>{workspaceTeams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}</select></label>
-            <label>Role time<input required value={slotDraft.time} onChange={event => setSlotDraft({ ...slotDraft, time: event.target.value })} /></label>
+            <label>Role time<input type="time" required value={slotDraft.time} onChange={event => setSlotDraft({ ...slotDraft, time: event.target.value })} /></label>
             {selectedRoleService?.repeatMode === 'weekday' ? <fieldset className="slot-fieldset"><legend>Include this role on service weeks</legend><div className="slot-chips flex max-w-[230px] flex-wrap gap-1">{roleWeekChoices.map(week => <label className="check-label" key={week}><input type="checkbox" checked={slotDraft.weeksOfMonth.includes(week)} onChange={change => setSlotDraft({ ...slotDraft, weeksOfMonth: change.target.checked ? [...slotDraft.weeksOfMonth, week].sort() : slotDraft.weeksOfMonth.filter(value => value !== week) })} /> {['1st', '2nd', '3rd', '4th', '5th'][week - 1]}</label>)}</div><small className="field-hint">Uncheck weeks when this role shouldn’t be included, such as Orchestra weeks.</small></fieldset> : <div className="form-note">This role follows the service’s monthly date.</div>}
             <label>Staffing<select value={slotDraft.staffingMode} onChange={event => setSlotDraft({ ...slotDraft, staffingMode: event.target.value })}><option value="count">Set a number</option><option value="all">All available people</option></select></label>
             {slotDraft.staffingMode === 'count' ? <label>Number of people per event<input min="1" max={Math.max(teamPeople.length, 1)} type="number" value={slotDraft.headcount} onChange={event => setSlotDraft({ ...slotDraft, headcount: Number(event.target.value) })} /></label> : <div className="form-note">Everyone who opts into this role and has no blackout will be assigned. Percentages won’t be used.</div>}
@@ -825,53 +909,208 @@ function ServiceEditor({ event, title, segments, people, slots, teams, onTitleCh
 }
 
 function ServiceSetupForm({ draft, onChange, onSubmit }: { draft: ServiceDraft; onChange: (draft: ServiceDraft) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
-  return <><div className="modal-icon mint"><Icon name="calendar" /></div><div className="panel-kicker">RECURRING SERVICES</div><h2>Set up a service</h2><p className="modal-intro">A service groups recurring roles and gives people a clear context for their preferences.</p><form onSubmit={onSubmit} className="modal-form"><label>Service name<input required autoFocus placeholder="e.g. Sunday evening service" value={draft.name} onChange={event => onChange({ ...draft, name: event.target.value })} /></label><label>Repeats<select value={draft.repeatMode} onChange={event => onChange({ ...draft, repeatMode: event.target.value as 'weekday' | 'monthly-date' })}><option value="weekday">On selected weeks of a weekday</option><option value="monthly-date">On a specific day each month</option></select></label>{draft.repeatMode === 'weekday' ? <><div className="form-row"><label>Weekday<select value={draft.day} onChange={event => onChange({ ...draft, day: Number(event.target.value) })}>{dayNames.map((name, index) => <option key={name} value={index}>{name}</option>)}</select></label><label>Time<input required value={draft.time} onChange={event => onChange({ ...draft, time: event.target.value })} /></label></div><fieldset className="slot-fieldset"><legend>Weeks of the month</legend><div className="slot-chips flex max-w-[230px] flex-wrap gap-1">{[1, 2, 3, 4, 5].map(week => <label className="check-label" key={week}><input type="checkbox" checked={draft.weeksOfMonth.includes(week)} onChange={change => onChange({ ...draft, weeksOfMonth: change.target.checked ? [...draft.weeksOfMonth, week].sort() : draft.weeksOfMonth.filter(value => value !== week) })} /> {['1st', '2nd', '3rd', '4th', '5th'][week - 1]}</label>)}</div></fieldset></> : <div className="form-row"><label>Day of month<input required type="number" min="1" max="31" value={draft.dayOfMonth} onChange={event => onChange({ ...draft, dayOfMonth: Number(event.target.value) })} /></label><label>Time<input required value={draft.time} onChange={event => onChange({ ...draft, time: event.target.value })} /></label></div>}{draft.repeatMode === 'monthly-date' && <div className="form-note">A day that doesn’t occur in a month, such as the 31st, is skipped that month.</div>}<button className="button primary modal-submit" type="submit">Save service <Icon name="check" /></button></form></>;
+  const repeatsByWeekday = draft.repeatMode === 'weekday';
+
+  return (
+    <>
+      <div className="modal-icon mint"><Icon name="calendar" /></div>
+      <div className="panel-kicker">RECURRING SERVICES</div>
+      <h2>Set up a service</h2>
+      <p className="modal-intro">A service groups recurring roles and gives people a clear context for their preferences.</p>
+      <form onSubmit={onSubmit} className="modal-form">
+        <label>Service name<input required autoFocus placeholder="e.g. Sunday evening service" value={draft.name} onChange={event => onChange({ ...draft, name: event.target.value })} /></label>
+        <label>
+          Repeats
+          <select value={draft.repeatMode} onChange={event => onChange({ ...draft, repeatMode: event.target.value as ServiceDraft['repeatMode'] })}>
+            <option value="weekday">On selected weeks of a weekday</option>
+            <option value="monthly-date">On a specific day each month</option>
+          </select>
+        </label>
+        <div className="form-row">
+          {repeatsByWeekday ? (
+            <label>
+              Weekday
+              <select value={draft.day} onChange={event => onChange({ ...draft, day: Number(event.target.value) })}>
+                {dayNames.map((name, index) => <option key={name} value={index}>{name}</option>)}
+              </select>
+            </label>
+          ) : (
+            <label>Day of month<input required type="number" min="1" max="31" value={draft.dayOfMonth} onChange={event => onChange({ ...draft, dayOfMonth: Number(event.target.value) })} /></label>
+          )}
+          <label>Time<input type="time" required value={draft.time} onChange={event => onChange({ ...draft, time: event.target.value })} /></label>
+        </div>
+        {repeatsByWeekday ? (
+          <fieldset className="slot-fieldset">
+            <legend>Weeks of the month</legend>
+            <div className="slot-chips flex max-w-[230px] flex-wrap gap-1">
+              {['1st', '2nd', '3rd', '4th', '5th'].map((ordinal, index) => {
+                const week = index + 1;
+                return (
+                  <label className="check-label" key={week}>
+                    <input type="checkbox" checked={draft.weeksOfMonth.includes(week)} onChange={event => onChange({ ...draft, weeksOfMonth: event.target.checked ? [...draft.weeksOfMonth, week].sort() : draft.weeksOfMonth.filter(value => value !== week) })} /> {ordinal}
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+        ) : (
+          <div className="form-note">A day that doesn’t occur in a month, such as the 31st, is skipped that month.</div>
+        )}
+        <button className="button primary modal-submit" type="submit">Save service <Icon name="check" /></button>
+      </form>
+    </>
+  );
 }
 
 function RecurringServiceGroup({ service, roles, teams, events, onEditService, onAddRole, onEditRole }: { service: RecurringService; roles: Slot[]; teams: Team[]; events: ScheduledEvent[]; onEditService: () => void; onAddRole: () => void; onEditRole: (slot: Slot) => void }) {
+  const [expanded, setExpanded] = useState(false);
+  const rolesId = useId();
+  const toggleLabel = expanded ? 'Hide roles' : 'Show roles';
+
   return (
     <section className="panel recurring-service-group">
-      <div className="recurring-service-heading mb-4 flex items-start justify-between gap-[18px] compact:flex-col">
-        <div>
+      <div className="recurring-service-heading flex items-start justify-between gap-[18px] compact:flex-col">
+        <div className="min-w-0">
           <div className="panel-kicker">SERVICE · {serviceRecurrenceLabel(service).toUpperCase()}</div>
-          <h2>{service.name}</h2>
-          <p>{service.repeatMode === 'monthly-date' ? `Day ${service.dayOfMonth} of each month` : dayNames[service.day]} · {service.time} · {roles.length} visible {roles.length === 1 ? 'role' : 'roles'}</p>
+          <div className="flex items-center gap-0.5">
+            <h2 className="wrap-anywhere">{service.name}</h2>
+            <button
+              type="button"
+              className="service-roles-toggle"
+              aria-expanded={expanded}
+              aria-controls={rolesId}
+              aria-label={`${toggleLabel} for ${service.name}`}
+              onClick={() => setExpanded(current => !current)}
+            >
+              <Icon name="chevron" />
+            </button>
+          </div>
+          <p>{service.repeatMode === 'monthly-date' ? `Day ${service.dayOfMonth} of each month` : dayNames[service.day]} · {service.time} · {roles.length} {roles.length === 1 ? 'role' : 'roles'}</p>
         </div>
         <div className="heading-actions flex gap-2 compact:w-full">
           <button className="button secondary small-button" onClick={onEditService}><Icon name="edit" /> Edit service</button>
           <button className="button primary small-button" onClick={onAddRole}><Icon name="plus" /> Add role</button>
         </div>
       </div>
-      {roles.length ? (
-        <ol className="m-0 list-none border-t border-line p-0" role="list" aria-label={`${service.name} roles`}>
-          {roles.map(slot => {
-            const teamName = teams.find(team => team.id === slot.teamId)?.name.replace(/ team$/i, '') ?? 'Team';
-            const staffingLabel = slot.staffing.mode === 'all'
-              ? 'All available people'
-              : `${slot.staffing.count} ${slot.staffing.count === 1 ? 'person' : 'people'} per event`;
-            const upcomingCount = events.filter(event => event.date >= today && event.segments?.some(segment => segment.slotId === slot.id)).length;
-            return (
-              <li className="service-role-row" key={slot.id}>
-                <span className="service-role-time">{slot.time}</span>
-                <div className="service-role-details">
-                  <h3>{slot.name}</h3>
-                  <p>{teamName} · {slotRecurrenceLabel(slot, service)}</p>
-                </div>
-                <p className="service-role-staffing">
-                  <span>{staffingLabel}</span>
-                  <span>{upcomingCount} upcoming</span>
-                </p>
-                <button className="row-action" aria-label={`Edit ${slot.name}`} onClick={() => onEditRole(slot)}><Icon name="edit" /></button>
-              </li>
-            );
-          })}
-        </ol>
-      ) : <div className="empty-state service-empty-state">No recurring roles in this service yet. Add one to let people set service-specific preferences.</div>}
+      <div id={rolesId} className="mt-4" hidden={!expanded}>
+        {expanded && (roles.length ? (
+          <ol className="m-0 list-none border-t border-line p-0" role="list" aria-label={`${service.name} roles`}>
+            {roles.map(slot => {
+              const teamName = teams.find(team => team.id === slot.teamId)?.name.replace(/ team$/i, '') ?? 'Team';
+              const staffingLabel = slot.staffing.mode === 'all'
+                ? 'All available people'
+                : `${slot.staffing.count} ${slot.staffing.count === 1 ? 'person' : 'people'} per event`;
+              const upcomingCount = events.filter(event => event.date >= today && event.segments?.some(segment => segment.slotId === slot.id)).length;
+              return (
+                <li className="service-role-row" key={slot.id}>
+                  <span className="service-role-time">{slot.time}</span>
+                  <div className="service-role-details">
+                    <h3>{slot.name}</h3>
+                    <p>{teamName} · {slotRecurrenceLabel(slot, service)}</p>
+                  </div>
+                  <p className="service-role-staffing">
+                    <span>{staffingLabel}</span>
+                    <span>{upcomingCount} upcoming</span>
+                  </p>
+                  <button className="row-action" aria-label={`Edit ${slot.name}`} onClick={() => onEditRole(slot)}><Icon name="edit" /></button>
+                </li>
+              );
+            })}
+          </ol>
+        ) : <div className="empty-state service-empty-state">No recurring roles in this service yet. Add one to let people set service-specific preferences.</div>)}
+      </div>
     </section>
   );
 }
 
-function PeopleDirectory({ people, slots, teams, services, filterTeamId, onFilterTeam, onInvite, onEdit }: { people: Person[]; slots: Slot[]; teams: Team[]; services: RecurringService[]; filterTeamId: string; onFilterTeam: (teamId: string) => void; onInvite: () => void; onEdit: (person: Person) => void }) {
-  return <><div className="page-heading"><div><div className="eyebrow">SHARED DIRECTORY</div><h1>People</h1><p>Manage role preferences, team tags, frequency and unavailable dates.</p></div><div className="heading-actions flex gap-2 compact:w-full"><TeamFilter value={filterTeamId} teams={teams} label="Filter people by team" onChange={onFilterTeam} /><button className="button primary" onClick={onInvite}><Icon name="plus" /> Invite someone</button></div></div><section className="panel directory-panel"><div className="directory-toolbar"><div><div className="panel-kicker">SHARED DIRECTORY</div><h2>{people.length} people</h2></div><span className="soft-pill green-pill">{people.filter(person => person.active).length} active</span></div><div className="overflow-x-auto"><table><thead><tr><th>Person</th><th>Teams</th><th>Recurring roles</th><th>Frequency / mode</th><th>Unavailable</th><th>Status</th><th /></tr></thead><tbody>{people.map(person => <tr key={person.id}><td><div className="table-person flex min-w-[150px] items-center gap-[9px]"><Avatar person={person} /><span><strong>{person.name}</strong><small>{person.email}</small></span></div></td><td><div className="slot-chips flex max-w-[230px] flex-wrap gap-1">{person.teams.map(id => teams.find(team => team.id === id)).filter((team): team is Team => Boolean(team)).map(team => <span className="team-tag-chip" key={team.id}>{team.name.replace(/ team$/i, '')}</span>)}</div></td><td><div className="slot-chips flex max-w-[230px] flex-wrap gap-1">{person.slots.map(id => slots.find(slot => slot.id === id)).filter((slot): slot is Slot => Boolean(slot)).map(slot => <span key={slot.id}>{slot.name}<small>{services.find(service => service.id === slot.serviceId)?.name}</small></span>)}</div></td><td><div className="frequency-cell grid gap-1">{person.slots.map(id => slots.find(slot => slot.id === id)).filter((slot): slot is Slot => Boolean(slot)).map(slot => <span key={slot.id}>{slot.name}<small>{services.find(service => service.id === slot.serviceId)?.name}</small><strong>{slot.staffing.mode === 'all' ? 'All' : `${person.frequency[slot.id] ?? 100}%`}</strong></span>)}</div></td><td><span className="text-[#9da7a0]">{person.blackouts.length ? `${person.blackouts.length} dates` : 'None'}</span></td><td><span className="status-active"><i /> Active</span></td><td><button className="row-action" aria-label={`Edit ${person.name}`} onClick={() => onEdit(person)}><Icon name="edit" /></button></td></tr>)}</tbody></table></div></section></>;
+function PersonEventBadges({ person, slots }: { person: Person; slots: Slot[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const events = person.slots.map(id => slots.find(slot => slot.id === id)).filter(slot => slot !== undefined);
+  const maxVisible = 3;
+  const overflow = events.length - maxVisible;
+  const visibleEvents = expanded ? events : events.slice(0, maxVisible);
+
+  if (events.length === 0) return <span className="text-xs text-soft">No events</span>;
+
+  return (
+    <div className="person-event-badges">
+      {visibleEvents.map(event => <span className="soft-pill green-pill compact-pill" key={event.id}>{event.name}</span>)}
+      {overflow > 0 && (
+        <button type="button" className="soft-pill green-pill compact-pill person-event-more" aria-expanded={expanded} onClick={() => setExpanded(current => !current)}>
+          {expanded ? 'Show less' : `+${overflow}`}
+          <span className="sr-only">{expanded ? ` for ${person.name}` : ` more events for ${person.name}`}</span>
+        </button>
+      )}
+    </div>
+  );
+}
+
+function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTeam, onInvite, onEdit }: {
+  people: Person[];
+  teams: Team[];
+  slots: Slot[];
+  filterTeamId: string;
+  onFilterTeam: (teamId: string) => void;
+  onInvite: () => void;
+  onEdit: (person: Person) => void;
+}) {
+  return (
+    <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">SHARED DIRECTORY</div>
+          <h1>People</h1>
+          <p>See which events each person is assigned to.</p>
+        </div>
+        <div className="heading-actions flex gap-2 compact:w-full">
+          <TeamFilter value={filterTeamId} teams={teams} label="Filter people by team" onChange={onFilterTeam} />
+          <button className="button primary" onClick={onInvite}><Icon name="plus" /> Invite someone</button>
+        </div>
+      </div>
+      <section className="panel directory-panel">
+        <div className="directory-toolbar">
+          <h2>{people.length} {people.length === 1 ? 'person' : 'people'}</h2>
+          <span className="soft-pill green-pill">{people.filter(person => person.active).length} active</span>
+        </div>
+        {people.length ? (
+          <div className="overflow-x-auto">
+            <table className="people-table">
+              <thead>
+                <tr>
+                  <th scope="col">Person</th>
+                  <th scope="col" className="w-2/5">Events</th>
+                  <th scope="col">Teams</th>
+                  <th scope="col">Unavailable</th>
+                  <th scope="col">Status</th>
+                  <th scope="col"><span className="sr-only">Edit profile</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {people.map(person => (
+                  <tr key={person.id}>
+                    <th scope="row">
+                      <div className="table-person">
+                        <Avatar person={person} />
+                        <span><strong>{person.name}</strong><small>{person.email}</small></span>
+                      </div>
+                    </th>
+                    <td><PersonEventBadges person={person} slots={slots} /></td>
+                    <td>
+                      <div className="flex flex-wrap gap-1">
+                        {teams.filter(team => person.teams.includes(team.id)).map(team => <span className="soft-pill green-pill compact-pill" key={team.id}>{team.shortName}</span>)}
+                      </div>
+                    </td>
+                    <td>{person.blackouts.length ? `${person.blackouts.length} ${person.blackouts.length === 1 ? 'date' : 'dates'}` : 'None'}</td>
+                    <td>{person.active ? <span className="people-status-active"><i /> Active</span> : 'Inactive'}</td>
+                    <td><button type="button" className="row-action" aria-label={`Edit ${person.name}`} onClick={() => onEdit(person)}><Icon name="edit" /></button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="empty-state m-0">No people match this team.</p>}
+      </section>
+    </>
+  );
 }
 
