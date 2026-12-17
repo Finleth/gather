@@ -56,6 +56,8 @@ Persist transactional email intent with the business change. Attempt delivery af
 
 ## Deployment and cost checks
 
+The [public demo](https://gather-two-cyan.vercel.app/login) currently runs on Vercel Hobby. The `finleth/gather` project deploys `apps/web` from `main` in `Finleth/gather`. Vercel calls this the production deployment, but it still uses browser-local sample data and simulated sign-in. Keep real member data out of the demo.
+
 Free hosting is a goal. These providers are candidates. Check actual quotas, data-handling settings and eligibility again before processing member data.
 
 | Environment | Deployment and isolation |

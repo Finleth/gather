@@ -4,7 +4,11 @@ Gather is a team scheduling app with a Next.js preview and a NestJS API using Dr
 
 ## Current preview
 
-Run `npm run dev:web` to review the screens without starting the API or database. Start at [sign in](http://localhost:3000/login) with `alex` or `jordan` and any sample password. Signed-out visits to the [dashboard](http://localhost:3000/) and [account settings](http://localhost:3000/account) redirect to sign-in. Signup and password recovery remain public.
+Open the [public Gather demo](https://gather-two-cyan.vercel.app/login) or run `npm run dev:web` and [sign in locally](http://localhost:3000/login). Use `alex` or `jordan` with any sample password.
+
+The [Gather project on Vercel](https://vercel.com/finleth/gather) builds the Next.js app in `apps/web` on Node 24. Pushes to `main` on GitHub trigger production deployments. The public demo runs without the NestJS API or PostgreSQL.
+
+Signed-out visits to the dashboard and account settings redirect to sign-in. Signup and password recovery remain public.
 
 Use sample information only. The browser checks the selected preview account and simulates email links. It does not store passwords or verify them against an account.
 
