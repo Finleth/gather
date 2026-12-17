@@ -1,0 +1,56 @@
+# PostgreSQL and Drizzle design
+
+[Integration plan](README.md) · [API](api.md) · [Scheduling](scheduling.md)
+
+Proposed relational model. Use UUID entity keys, timestamptz for instants, date for local calendar days, time without timezone for service wall times, and integer minutes for offsets. Include creation and update timestamps where applicable. Mutable aggregates have an incrementing revision. Child mutations bump the parent revision in the same transaction.
+
+## Identity and membership
+
+| Table | Important columns and constraints |
+|---|---|
+| workspace_settings | Singleton row, timezone, revision. Default America/Los_Angeles. |
+| users | id, username nullable, first_name, last_name, email, phone nullable, email_verified_at, password_hash nullable, google_sub nullable unique, status, is_admin, sms_opt_in default false, revision. Unique index on lower(username) for non-null usernames. Require username and password_hash to be both present or both null. Non-unique email. Require at least one login method for registered accounts. |
+| sessions | id, user_id, refresh_digest, expires_at, revoked_at, created_at. Index by user. Rotate atomically on refresh. |
+| account_tokens | id, user_id, purpose, digest unique, expires_at, used_at. Consume once. Bind verification to the requested address. |
+| registration_links | id, token_digest unique, created_by, created_at, revoked_at. One active link via partial unique index on a constant. Display the secret on rotation only. |
+| teams | id, name, short_name, color, description optional, deleted_at, revision. Unique lower(name) among live teams. |
+| team_members | team_id, user_id, joined_at. Composite primary key plus reverse index. |
+| segment_preferences | user_id, template_segment_id, team_id, frequency_percent positive. Primary key on user and template segment. Presence means opted in. Enforce membership and segment ownership through composite foreign keys. |
+| unavailable_dates | user_id, local_date. Composite primary key. Expand inclusive ranges into days. |
+| sabbaticals | id, user_id, start_date, end_date nullable inclusive, revision. Validate ordering. Prevent overlapping periods per user. |
+
+Account transitions run from unverified to pending to active or declined. A verified Google signup can start pending. An admin may reconsider declined accounts. Suspension is separate from sabbatical. Serialize role and status changes on the singleton row. Bootstrap exactly once under that lock. Reject any reduction of the active admin count that leaves fewer than two. One admin can promote another. Three can become two. Two cannot become one.
+
+## Templates and dated records
+
+| Table | Important columns and constraints |
+|---|---|
+| service_templates | id, name, local_start_time, recurrence_kind, weekday, weeks_of_month, month_day, deleted_at, revision. Validate mutually exclusive weekday and monthly-date forms. |
+| segment_templates | id, service_template_id, team_id, name, start_offset_min, end_offset_min, weeks_of_month optional, staffing_mode, target_count nullable, deleted_at. Unique (id, team_id) for preferences. |
+| occurrences | id, service_template_id nullable, original_date nullable, local_date, local_start_time, timezone, name, status, published_at nullable, source_revision, manually_edited, revision. Unique (service_template_id, original_date). Both key fields null for one-offs. Index actual dates and status. |
+| occurrence_segments | id, occurrence_id, template_segment_id nullable, team_id, name, start_offset_min, end_offset_min, staffing_mode, target_count nullable, canceled_at nullable, manually_edited. Unique (occurrence_id, template_segment_id) for recurring children. Multiple null sources allow date-specific additions. |
+| assignments | id, occurrence_segment_id, user_id, source (automatic, manual or volunteer), assigned_by, created_at, removed_at, removal_reason. Partial unique index on segment and user for active rows. Index active assignments by user. |
+| withdrawals | occurrence_segment_id, user_id, withdrawn_at. Unique per segment and user. Persist the automatic assignment exclusion even when rebuilding draft assignments. |
+
+Validate end offset greater than start offset. Allow negative and next-day offsets. A count segment has a positive target, all-available has a null target. Derive vacancies from active counts. Do not cap volunteers at the target. Derive service rosters from segments. Preserve removed assignment history.
+
+Occurrence state is draft, published or canceled. Retain published_at across cancellation so restoring can recover prior visibility. Keep original_date unchanged across moves. A canceled row holds its recurrence key. Snapshot names, timing, staffing and team references so template changes cannot rewrite published history. Use logical deletion for templates and teams to retain historical references. Enforce team deletion prerequisites before hiding the row.
+
+## Delivery and history
+
+| Table | Important columns and constraints |
+|---|---|
+| reminder_preferences | user_id, minutes_before. Composite primary key with allowed positive presets. |
+| notifications | id, user_id, kind, related_entity_id, summary, dedupe_key, visible_at, read_at, canceled_at. Unique (user_id, dedupe_key). Index (user_id, visible_at, id) for uncanceled rows and unread lookups. |
+| email_deliveries | id, recipient_user_id, kind, entity_id, dedupe_key unique, status, attempts, last_error_code, sent_at. Regenerate expiring links on explicit resend. Keep plaintext secrets out of the ledger. |
+| audit_log | id, occurred_at, actor_id nullable for system actions, action, entity_type, entity_id, operation_id, minimal change details. Append in the same transaction. No passwords, tokens, raw contact data or full request bodies. Index entity history and actor by time. |
+| mutation_receipts | actor_id, operation_key, request_digest, result_reference, expires_at. Unique by actor and operation key to deduplicate retryable commands. |
+
+Record administrative access changes, invitation rotation, membership, preferences, schedule edits, overrides, generation, publication, cancellations and self-service assignment actions. Record who acted on whose behalf. Keep audit history internal. No audit UI in this release.
+
+## Migration sequence
+
+1. Preserve [0000_users.sql](../../apps/api/drizzle/0000_users.sql). Extend [schema.ts](../../apps/api/src/database/schema.ts) and generate follow-up Drizzle migrations with reviewed SQL and metadata. Drop users_email_unique and add the username index.
+2. Add new identity fields in a compatible stage. Check for existing rows before enforcing required fields. For a populated database, explicitly map verified owners, names and any password sign-in usernames or halt for reconciliation. Never invent credentials, infer identities from shared email or grant access to preview users. Retire the legacy name column after backfill and code cutover.
+3. Introduce sessions, settings, registration links, tokens, delivery and audit tables with the account flow. Add the remaining tables with their feature milestones. Test migrations on empty and populated disposable databases. Back up before production changes and rehearse restoration.
+4. For concurrent scheduling writes, start with a short transaction serialized on the workspace row at this scale. Recheck revisions, availability and actual assignments under lock, then commit changes, notifications and audit together. Keep provider calls outside locks. Benchmark lock duration before shipping.

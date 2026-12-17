@@ -1,0 +1,15 @@
+FROM node:24-bookworm-slim
+
+WORKDIR /app
+RUN chown node:node /app
+USER node
+ENV NEXT_TELEMETRY_DISABLED=1
+
+COPY --chown=node:node package.json package-lock.json ./
+COPY --chown=node:node apps/api/package.json ./apps/api/
+COPY --chown=node:node apps/web/package.json ./apps/web/
+RUN --mount=type=cache,target=/home/node/.npm,uid=1000,gid=1000 npm ci --no-audit --no-fund
+
+COPY --chown=node:node eslint.config.mjs ./
+COPY --chown=node:node apps ./apps
+CMD ["npm", "run", "dev"]

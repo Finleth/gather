@@ -1,0 +1,61 @@
+# Scheduling rules and acceptance examples
+
+[Integration plan](README.md) · [Storage](database.md) · [API contract](api.md)
+
+## Membership and availability
+
+Members freely join teams. Reveal available segments immediately and select none by default. Opt-ins and relative frequency apply to individual recurring segments, including distinct services with similar segment names. Opting out preserves existing commitments. A user with zero teams can view the published schedule.
+
+Before leaving, explain the future assignments that will be removed and suggest opting out of segments to stop future rotations while staying on the team. On confirmation or admin removal, remove future team assignments, reset preferences, notify admins and retain history. Rejoining starts empty. Reject deleting a team with members or upcoming events. Flag any live recurring references for resolution before they can generate new events.
+
+Whole-day unavailable dates apply across teams. Automatically remove conflicting future assignments and notify admins. Sabbaticals have a current or future start and optional inclusive end. After confirmation, remove assignments in the affected window, preserve memberships and preferences, notify admins and resume eligibility automatically after the end. A member may subsequently volunteer during sabbatical. Admins may manage these settings on behalf of members.
+
+## Eligibility by action
+
+| Condition | Automatic | Admin assigning manually | Member volunteering |
+|---|---|---|---|
+| Inactive account or outside team | Block | Block | Block |
+| On sabbatical | Block | Block | Allow |
+| Unavailable on any covered day | Block | Warn and confirm | Block |
+| Time overlaps another assignment | Block | Warn and confirm | Block |
+| Missing recurring segment opt-in | Block | Warn and confirm | Allow |
+| Previously withdrew from this occurrence segment | Block | Confirm | Allow |
+| Target already reached | Stop filling | Allow | Allow |
+
+For a date-specific segment without a recurring source, team membership suffices for the opt-in check. Volunteers may join all-available segments too. Only published, upcoming, uncanceled segments accept member actions. A user cannot hold two active assignments on the same segment.
+
+## Recurrence and time
+
+- Keep the preview's selected ordinal weekdays (first through fifth), monthly calendar date and conditional segment weeks. Intersect segment and service weeks. Proposed default skips a missing fifth weekday or month day.
+- Store the service's local date and start time. No service end time. UI converts editable times to signed offsets from the service, with explicit day offsets for overnight edits. Shared conversion functions let NestJS independently compute actual intervals in the occurrence timezone.
+- Check half-open intervals across all teams and services, including adjacent dates. A shift ending at 09:00 can precede one starting at 09:00. A shift ending exactly at midnight occupies only the preceding day. A 23:30–00:30 assignment must check both dates.
+- Proposed DST policy uses local wall times, rejects nonexistent times and prompts for clarification on ambiguous times. Check affected drafts before changing the workspace timezone. Preserve published instants.
+
+## Generating and publishing
+
+1. An admin selects an inclusive local date range of at most 12 months. Compute candidates by template and immutable original date. Respect moved and canceled records, including exceptions outside the displayed range.
+2. Create missing draft occurrences from templates. Preserve date-specific segment additions, cancellations and manual structural edits in every draft mode. Keep withdrawn members excluded from automatic reassignment.
+3. **Fill vacancies** keeps all existing assignments and adds eligible people up to each target. This is the only automated staffing operation on published services. **Regenerate** rebuilds automatic draft assignments while preserving manual ones. **Start over** rebuilds all draft assignments. Skip published records in a draft range and reject explicit requests to regenerate them. Keep published filling an explicit operation.
+4. For deterministic results, process all available segments first, then fixed targets. Within each group sort by start time, then stable IDs. The first conflicting segment wins. All-available ignores frequency. Fixed targets use the preview's relative frequency and team assignment history, preferring people who have served less recently. Penalize extra same-day work across teams without forbidding it. Break ties by stable user ID. Report remaining shortages.
+5. Publish individual draft occurrences or a date range by actual dates. Members see the entire published calendar. Assignment implies commitment. Notify each affected member once per publication and materialize selected reminders. Repeated requests must not duplicate assignments or notifications. Individual published edits take effect immediately.
+
+## Withdrawals, open spots and volunteering
+
+An immediate withdrawal opens any resulting count shortage and alerts admins with eligible suggestions. Notify eligible members in-app. Show a vacancy only while below target. All-available has no count shortage. Always notify admins of withdrawals even if staffing remains sufficient.
+
+Proposed interaction for simultaneous claims: lock and recheck the segment and claimant. The first eligible claim for the last opening fills it. A second claim from a stale vacancy card receives a refreshed roster and a choice to volunteer as extra. A deliberate extra volunteer may proceed. A previous withdrawal prevents automatic assignment but allows a voluntary return. Close stale vacancy notices when filled and notify admins. Never auto-assign a suggested replacement on withdrawal.
+
+## Changes after generation
+
+| Operation | Expected result |
+|---|---|
+| Move or rename one occurrence | Shift every segment with the service. Review assignment conflicts before saving. Retain or remove each warned assignment under the manual rules. Preserve the original recurrence key. |
+| Cancel a service | Keep a reversible canceled record that suppresses regeneration. Show cancellation on the published calendar, release commitments and notify affected members. Revalidate assignments on restoration. |
+| Cancel or add a segment | Change only that occurrence, preserve the exception on future generation and reconcile notices. |
+| Change template timing or segments | Offer scope selection, defaulting to drafts. Preview effects before any explicit published update. Never regenerate published assignments. |
+| Change recurrence pattern | Refresh unmodified future drafts, surface manually edited drafts for review, preserve history and leave published records alone by default. |
+| Delete a template | Remove obsolete preferences and update future drafts. Preserve published occurrences and history. |
+| Duplicate | Create a new independent one-off draft with copied segment definitions and zero assignments. |
+| Create a one-off | Add segments directly. Require publishing for member visibility. |
+
+Regression example: move Wednesday January 6, 2027 at 19:00 to Thursday January 7 at 20:00 and rename it. Setup at offset −60 now starts Thursday at 19:00. Generating Wednesday again must find the January 6 original key and create nothing. Filtering the Thursday schedule by one team must never discard the other teams' segments on save.

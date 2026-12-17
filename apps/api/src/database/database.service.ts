@@ -1,0 +1,32 @@
+import { Injectable, Logger, OnModuleDestroy, ServiceUnavailableException } from '@nestjs/common';
+import { drizzle } from 'drizzle-orm/node-postgres';
+import { Pool } from 'pg';
+import { databaseUrl } from './database-url';
+import * as schema from './schema';
+
+@Injectable()
+export class DatabaseService implements OnModuleDestroy {
+  private readonly pool = new Pool({
+    connectionString: databaseUrl(),
+    connectionTimeoutMillis: 3000,
+  });
+  readonly db = drizzle(this.pool, { schema });
+
+  constructor() {
+    const logger = new Logger(DatabaseService.name);
+    this.pool.on('error', (error) => logger.error('Idle Postgres connection failed', error.stack));
+  }
+
+  async checkHealth() {
+    try {
+      await this.db.select({ id: schema.users.id }).from(schema.users).limit(1);
+      return { status: 'ok' };
+    } catch {
+      throw new ServiceUnavailableException('Database unavailable');
+    }
+  }
+
+  async onModuleDestroy() {
+    await this.pool.end();
+  }
+}

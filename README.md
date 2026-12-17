@@ -1,25 +1,86 @@
 # Gather
 
-Gather is a team scheduling app. The current web workspace is an interactive product preview built on Next.js; the NestJS API remains a health-check starter.
+Gather is a team scheduling app with a Next.js preview and a NestJS API using Drizzle and PostgreSQL.
 
 ## Current preview
 
+Run `npm run dev:web` to review the screens without starting the API or database. Start at [sign in](http://localhost:3000/login) with `alex` or `jordan` and any sample password. Signed-out visits to the [dashboard](http://localhost:3000/) and [account settings](http://localhost:3000/account) redirect to sign-in. Signup and password recovery remain public.
+
+Use sample information only. The browser checks the selected preview account and simulates email links. It does not store passwords or verify them against an account.
+
+### Try the account flow
+
+1. Open [Join Gather](http://localhost:3000/join) or copy the invitation from **People → Invite someone** on the [dashboard](http://localhost:3000/). Family members can share an email address. Password sign-in requires a username that is unique regardless of case.
+2. For password signup, complete the form, select **Create account** and follow **Preview verification link**. For Google signup, choose **Continue with Google** below the form. Selecting a sample Google account immediately submits its name and email for admin approval and opens the waiting screen. You can add a phone number after approval.
+3. Follow the link on the waiting screen to [sign in](http://localhost:3000/login) as `jordan` in another tab of the same browser. Select **Account approvals**. Approve the request or decline it and reconsider it under **Declined**. The applicant’s tab updates automatically.
+4. After approval, the waiting screen opens the [shared workspace](http://localhost:3000/). Members and admins currently see the same pages and actions. Select your name in the sidebar or your initials in the header to open [Account settings](http://localhost:3000/account). Select the pencil beside **My profile** to edit your first name, last name and phone in place. Select the checkmark or press Enter to save all three. Select the × or press Escape to discard the draft. Choose **Workspace** to return.
+5. Under **Sign-in details**, choose **Change password**. Enter a sample current password, then a different new password of at least eight characters and its confirmation. **Save password** keeps this tab signed in and signs out other tabs for the same member. **Cancel** or Escape clears the form and keeps you signed in.
+6. To try Google sign-in, select **Continue with Google** below the sign-in or forgot-password form. Jordan is already linked. To link another password account, open **Sign-in details** on that account, choose **Link Google**, select an unused sample profile and enter a sample current password. Google-only members can choose **Set up password** in **Sign-in details** to add a unique username and a sample password together. Both sign-in methods then work for the same account.
+7. For forgotten passwords, choose **Forgot password?** on the sign-in page. Enter your username and follow the simulated email link. Completing recovery while signed in signs out that member in all tabs, including the current one.
+
+Account details and decisions stay in local storage. Each tab remembers the selected member in session storage. **Reset demo** on the dashboard clears Gather’s sample data, including registrations. The scheduler uses sample assignments. Role restrictions will come later.
+
+### Scheduler preview
+
 - A shared directory and calendar that can be filtered by team tags.
-- People can have multiple team tags while their account, role preferences and unavailable dates stay in one profile.
-- Recurring services are configured alongside recurring roles. Each service has its own schedule, and roles belong to one service, so people can opt into the Sunday morning version of a role without opting into Sunday evening or Wednesday evening.
-- Services can recur on selected weeks of a weekday or on a specific day of each month. Roles can recur on selected service weeks, which supports alternating plans such as orchestra weeks and congregational singing weeks.
-- A service can contain assignable roles from several teams, such as greeters, room setup, music and communion. Roles support a fixed headcount or All available people, with individual date assignments that can be edited from the schedule.
+- People can have multiple team tags while their account, segment preferences and unavailable dates stay in one profile.
+- Each recurring service has its own schedule and segments. People can opt into a Sunday morning segment without opting into the same segment on Sunday evening or Wednesday evening.
+- Services can recur on selected weeks of a weekday or on a specific day of each month. Segments can recur on selected service weeks, which supports alternating plans such as orchestra weeks and congregational singing weeks.
+- A service can contain segments from several teams, such as greeters, room setup, music and communion. Segments support a fixed headcount or All available people, with individual date assignments that can be edited from the schedule.
+- In Schedule, create a one-off service for a specific date, then add segments. Each segment has its own time, team and staffing. Reopen the service to add more segments or change assignments.
+- To add a one-off segment to a generated service, open the service in Schedule and select **Add segment**. The segment stays on that date when you regenerate the schedule and leaves the recurring service unchanged.
 - Preview changes are saved in the current browser using local storage.
 
-The preview uses sample data. It does not yet provide real accounts, secure authentication, shared server-side data, Google sign-in, or calendar synchronization.
+The preview uses sample data. Google sign-in and linking are simulated locally. Real accounts, secure authentication, shared server-side data and calendar synchronization are pending.
 
 ## Development
 
-Install dependencies with `npm install`. From the project root, run `npm run dev` and leave it running while you edit. The web app refreshes as you save, and the API recompiles and restarts when its source changes. You can skip `npm run build` during development.
+### Run everything with Docker
+
+Start Docker Desktop or another Docker engine with Compose v2.17+ and BuildKit. From the repository root run
+
+```sh
+docker compose up --build
+```
+
+Open [Gather](http://localhost:3000) and the [API health check](http://localhost:3001). The web and API containers share a Node 24 development image. Edits in `apps/web/app` and `apps/api/src` reload automatically. Rerun the command after changing dependencies or files outside those directories. You can leave Node and npm off the host.
+
+Postgres 18 stores data in a named volume. The API receives a `DATABASE_URL` using the Compose hostname `db`. For a local database client, use `postgresql://gather:gather@localhost:5432/gather`. These credentials are for local development only. Compose applies pending Drizzle migrations before starting the API. The [database health check](http://localhost:3001/health/db) verifies the API can read the users table.
+
+If another app uses these ports, set `WEB_PORT`, `API_PORT`, or `DB_PORT` in a root `.env` file. For example, `WEB_PORT=3100` changes the web URL to `http://localhost:3100` and updates the API's allowed origin.
+
+- `sh scripts/test-docker.sh` builds and starts the stack in the background, checks both HTTP endpoints and the database connection, and leaves it running.
+- `docker compose exec api npm test`, `docker compose exec api npm run typecheck`, and `docker compose exec api npm run lint` run the workspace checks in the image.
+- `docker compose down` stops and removes the containers while keeping the database volume.
+
+### Database migrations
+
+The schema in [schema.ts](apps/api/src/database/schema.ts) defines a single application table, `users`. Each user has a generated UUID, a unique email, a name and a creation timestamp. The preview still uses browser storage.
+
+After editing the schema, run these commands with the API container running.
+
+```sh
+docker compose exec api npm run db:generate -- --name=describe_change
+# Review the generated SQL in apps/api/drizzle before applying it.
+docker compose exec api npm run db:migrate
+docker compose exec api npm run test:e2e --workspace @gather/api
+```
+
+Commit the migration SQL and metadata alongside the schema change. The end-to-end tests use the configured database and roll back their test inserts.
+
+### Run the apps directly
+
+Install dependencies with `npm install`. Run `docker compose up -d --wait db` and `npm run db:migrate` from the project root. The API and Drizzle Kit default to the local Gather database on port 5432. Export `DATABASE_URL` in your shell to use a different database, or `DB_PORT` to change the local port.
+
+Run `npm run dev` and leave it running while you edit. The web app refreshes as you save, and the API recompiles and restarts when its source changes. You can skip `npm run build` during development.
 
 - Web app: `http://localhost:3000`
 - API health check: `http://localhost:3001`
 
 Use `npm run dev:web` or `npm run dev:api` to watch a single app.
 
-The API currently returns a health check only.
+Run `npm run typecheck` from the project root to check TypeScript in both apps and their tests without building. To check just one app, run `npm run typecheck --workspace @gather/web` or `npm run typecheck --workspace @gather/api`.
+
+Run `npm run lint` to lint both apps and their tests. ESLint checks TypeScript in both workspaces and applies React Hooks and Next.js rules to the web app. Warnings and errors both fail the check. To lint one app, run `npm run lint --workspace @gather/web` or `npm run lint --workspace @gather/api`.
+
+The API exposes `GET /` for process health and `GET /health/db` for database readiness.

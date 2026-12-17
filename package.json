@@ -1,20 +1,29 @@
 {
-  "name": "music-scheduler",
+  "name": "gather",
   "private": true,
   "version": "0.1.0",
   "workspaces": [
     "apps/*"
   ],
   "scripts": {
-    "dev": "concurrently -k -n web,api -c blue,green \"npm run dev --workspace @music-scheduler/web\" \"npm run start:dev --workspace @music-scheduler/api\"",
-    "dev:web": "npm run dev --workspace @music-scheduler/web",
-    "dev:api": "npm run start:dev --workspace @music-scheduler/api",
-    "build": "npm run build --workspace @music-scheduler/api && npm run build --workspace @music-scheduler/web",
-    "start": "concurrently -k -n web,api -c blue,green \"npm run start --workspace @music-scheduler/web\" \"npm run start:prod --workspace @music-scheduler/api\"",
+    "db:generate": "npm run db:generate --workspace @gather/api --",
+    "db:migrate": "npm run db:migrate --workspace @gather/api",
+    "dev": "concurrently -k -n web,api -c blue,green \"npm run dev --workspace @gather/web\" \"npm run start:dev --workspace @gather/api\"",
+    "dev:web": "npm run dev --workspace @gather/web",
+    "dev:api": "npm run start:dev --workspace @gather/api",
+    "build": "npm run build --workspace @gather/api && npm run build --workspace @gather/web",
+    "typecheck": "npm run typecheck --workspaces",
+    "lint": "npm run lint --workspaces",
+    "start": "concurrently -k -n web,api -c blue,green \"npm run start --workspace @gather/web\" \"npm run start:prod --workspace @gather/api\"",
     "test": "npm run test --workspaces --if-present",
-    "test:watch": "concurrently -k -n web,api -c blue,green \"npm run test:watch --workspace @music-scheduler/web\" \"npm run test:watch --workspace @music-scheduler/api\""
+    "test:watch": "concurrently -k -n web,api -c blue,green \"npm run test:watch --workspace @gather/web\" \"npm run test:watch --workspace @gather/api\""
   },
   "devDependencies": {
-    "concurrently": "^9.1.2"
+    "@eslint/js": "^9.39.5",
+    "@next/eslint-plugin-next": "^15.5.29",
+    "concurrently": "^9.1.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^5.2.0",
+    "typescript-eslint": "~8.46.4"
   }
 }

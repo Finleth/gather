@@ -1,0 +1,56 @@
+services:
+  web:
+    build: .
+    init: true
+    command: npm run dev --workspace @gather/web -- --hostname 0.0.0.0
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+    volumes:
+      - ./apps/web/app:/app/apps/web/app:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 10s
+      timeout: 15s
+      start_period: 60s
+      retries: 5
+
+  api:
+    build: .
+    init: true
+    command: sh -c "npm run db:migrate && exec npm run dev:api"
+    ports:
+      - "127.0.0.1:${API_PORT:-3001}:3001"
+    environment:
+      WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
+      DATABASE_URL: postgresql://gather:gather@db:5432/gather
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./apps/api/src:/app/apps/api/src:ro
+      - ./apps/api/drizzle:/app/apps/api/drizzle
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/db').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 30s
+      retries: 5
+
+  db:
+    image: postgres:18-bookworm
+    environment:
+      POSTGRES_USER: gather
+      POSTGRES_PASSWORD: gather
+      POSTGRES_DB: gather
+    ports:
+      - "127.0.0.1:${DB_PORT:-5432}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "gather", "-d", "gather"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

@@ -61,9 +61,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .account-button > span:nth-child(2) { flex: 1; }
 .more { color: #8c9790; letter-spacing: 1px; font-size: 12px; }
 .topbar { @apply h-17 px-11 py-0 bg-white flex items-center; border-bottom: 1px solid #edf0ec; }
-.breadcrumb { font-size: 11px; color: #98a29b; }
-.breadcrumb span { margin: 0 10px; color: #d1d6d1; }
-.breadcrumb strong { color: #536158; font-weight: 600; }
 .saved-label { @apply flex items-center gap-1.5 text-[10px]; color: #98a29b; }
 .saved-label i { @apply w-1.5 h-1.5 rounded-[50%]; background: #77a17e; }
 .icon-button { @apply relative bg-transparent cursor-pointer; border: 0; font-size: 20px; color: #79857d; transform: rotate(180deg); }
@@ -126,9 +123,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .dates-grid > span, .dates-grid button { @apply relative h-[29px] grid place-items-center bg-transparent text-[9px]; border: 0; color: #748077; }
 .dates-grid button { @apply rounded-[50%] w-[29px] m-auto cursor-pointer; }
 .dates-grid button:hover { background: #f1f5f0; }
-.dates-grid button.today { @apply text-white font-bold; background: #5f7c67; }
+.dates-grid button[aria-current="date"] { @apply font-bold; color: #5f7c67; box-shadow: inset 0 0 0 1px #5f7c67; }
+.dates-grid button[aria-pressed="true"], .dates-grid button[aria-current="date"]:not([aria-pressed]) { @apply text-white font-bold; background: #5f7c67; }
 .dates-grid button i { @apply absolute w-[3px] h-[3px] rounded-[50%]; bottom: 2px; background: #c48b69; }
-.dates-grid button.today i { background: #fff; }
+.dates-grid button[aria-pressed="true"] i, .dates-grid button[aria-current="date"]:not([aria-pressed]) i { background: #fff; }
 .calendar-legend { @apply mt-3.5 pt-[13px] flex justify-between items-center text-[8px]; border-top: 1px solid #f0f2ef; color: #a0aaa2; }
 .calendar-legend span { @apply flex items-center gap-1.5; }
 .calendar-legend button { font-size: 9px; }
@@ -145,8 +143,17 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .tip-card button { @apply bg-transparent flex items-center gap-[5px] px-0 py-1 text-[9px] font-bold cursor-pointer; border: 0; color: #637e69; }
 .tip-card button svg { width: 12px; }
 .tip-decoration { position: absolute; right: -5px; bottom: -34px; color: #e3e9df; font: 150px var(--font-serif); transform: rotate(-14deg); }
+.schedule-layout { @apply grid items-start gap-[15px]; grid-template-columns: minmax(280px, 36%) minmax(0, 1fr); }
+.schedule-layout .dates-grid button { @apply size-9 max-w-full text-[11px]; }
+.schedule-layout .dates-grid button i { @apply size-1; bottom: 4px; }
+.schedule-layout .calendar-legend, .schedule-layout .calendar-legend button { font-size: 11px; }
+.schedule-layout .calendar-legend button { min-height: 26px; }
 .schedule-full { padding-bottom: 6px; }
+.schedule-full h2 { margin-bottom: 12px; font-size: 18px; }
 .schedule-full .event-row { min-height: 68px; }
+.schedule-full .event-info strong { font-size: 12px; }
+.schedule-full .event-info small { font-size: 10px; color: #748077; }
+.schedule-full .empty-state { border-top: 1px solid #f0f2ef; color: #748077; }
 .soft-pill { @apply inline-flex px-[9px] py-1.5 rounded-full text-[9px] whitespace-nowrap; border: 1px solid #edf0ed; color: #89968d; }
 .empty-state { @apply px-2.5 py-9 text-center text-[11px]; color: #9aa49c; line-height: 1.6; }
 .panel.directory-panel { padding: 0; }
@@ -264,6 +271,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 8px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
 @media (max-width: 1050px) {
+  .schedule-layout { grid-template-columns: minmax(0, 1fr); }
+  .schedule-layout .mini-calendar { @apply w-full; }
   .sidebar { width: 220px; }
   .topbar { padding: 0 30px; }
   .app-footer { width: calc(100% - 60px); }
@@ -315,7 +324,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .mobile-brand { @apply flex items-center text-deep; font: 800 15px var(--font-heading); letter-spacing: -.5px; }
   .mobile-brand .brand-mark { @apply w-7 h-7 mr-[7px]; border-radius: 8px; }
   .mobile-brand .brand-mark svg { width: 15px; }
-  .breadcrumb, .saved-label { display: none; }
+  .saved-label { display: none; }
   .app-footer { width: calc(100% - 32px); }
   .preview-banner { @apply min-h-8.5 text-[8px] gap-1.5; }
   .preview-banner button { font-size: 8px; }

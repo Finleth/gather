@@ -1,0 +1,70 @@
+# Gather integration plan
+
+Design agreed in discovery, December 2026. This describes the target system. The [current preview](../../README.md) still stores sample data in the browser. NestJS exposes health checks and Drizzle has one users table. No accounts, migrations or deployments are created by this plan.
+
+Start with [the first end-to-end milestone](rollout.md). Use the [API contract](api.md), [database design](database.md) and [scheduling rules](scheduling.md) together. Names, payloads and implementation details are proposed defaults. Explicit product decisions take priority.
+
+## Architecture
+
+One deployment serves one church. Start with roughly four teams and three to four weekly services of three to ten segments each. Keep generation synchronous for up to 12 months and benchmark it before launch. No tenant IDs, third-party API program, native client, Google Calendar sync, SMS delivery, audit UI or persistent worker in the first release.
+
+```text
+Browser on one HTTPS origin
+  /          -> edge router -> Next.js pages and assets
+  /api/*     -> edge router -> NestJS -> Drizzle -> PostgreSQL
+                                 |----> Google identity
+                                 '----> transactional email adapter
+```
+
+The browser uses TanStack Query and fetch against relative /api URLs. The edge routes API requests directly to NestJS. Next.js serves the UI without API handlers. The first-party API is internet-reachable. NestJS must authenticate, authorize and validate every operation, with explicit exceptions for onboarding, login and recovery. Keep detailed readiness checks internal. Use the same paths locally through a development proxy. Keep existing direct local health checks working.
+
+- Add packages/shared to npm workspaces, both builds, Docker dependency installation and test configuration. Export Zod input and response schemas, inferred types, constants and time conversions. Keep Drizzle rows and the scheduler inside the API.
+- Cache server data by signed-in identity, resource and range. Keep form drafts, filters and selections in React. Clear caches on logout or account change. Disable shared caching of private responses.
+- Optimistically join a team, change simple preferences and mark notifications read. Roll back failures, then refetch affected queries. Wait for server confirmation for destructive or cross-record changes, claims, generation and publishing. Preserve edits on a stale revision and offer reload.
+- Use server time and an admin Settings page with an IANA timezone, initially America/Los_Angeles. Clients display church-local dates regardless of device timezone.
+
+## Identity and access
+
+One voluntary signup creates one schedulable account. No household profiles, guest volunteers or team leaders. Multiple relatives may share an inbox. Only members who use password sign-in need a private username, unique regardless of case. First and last names and email are required. Phone is optional.
+
+1. A setup CLI creates the initial active admin. A shared registration link can be rotated by an admin, invalidating old links. Recheck the link when completing signup.
+2. Register by username and password or Google. Selecting a valid Google account submits signup immediately using its name and email. Collect missing required fields only if the profile is incomplete. Google-only accounts have no username. Verify the selected email before entering the approval queue. A matching Google-verified address can satisfy verification. Identify Google users by [verified subject](https://developers.google.com/identity/gsi/web/guides/verify-google-id-token), never by email. Link credentials only from a reauthenticated account. A Google member may add a username and password together later and retain Google sign-in.
+3. Verified applicants see only a waiting screen until an admin approves. Keep declines for reconsideration. Approval grants immediate access, even with zero teams. Suspension blocks access and revokes sessions.
+4. For a signed-in password change, verify the current password before accepting the new one and keep the current session signed in while revoking other sessions on success. For forgotten passwords, accept a username and send a single-use, expiring link to the account's verified address. Anyone controlling a shared mailbox can recover its password accounts. Use a generic response, rate limits and [OWASP recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html). Use [Argon2id](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) for passwords.
+5. Proposed session design uses a 15-minute access JWT and a rotating refresh credential with a fixed lifetime of 30 days from login. Use Secure, HttpOnly, SameSite cookies, CSRF protection and origin checks on mutations. Validate signature, issuer, audience, expiry and current session, account and role on the server. Never persist credentials in browser storage. See [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
+
+Members may read names, team memberships and the whole published schedule. Keep contact details, usernames, availability, opt-ins and frequency out of member-facing directory and schedule responses. Members can manage their own participation. Admins have the same personal capabilities plus approvals, settings, teams, scheduling, role management and editing others' participation. Protect the active admin count transactionally.
+
+## Notifications and delivery
+
+| Event | Recipient | Delivery |
+|---|---|---|
+| Verification, reset, decline | Account holder | Email |
+| Approval | Account holder | Email and in-app |
+| Verified request pending review | Admins | Email and in-app |
+| Team join, leave or removal | Admins | Email and in-app |
+| Sabbatical, withdrawal, new staffing gap or filled vacancy | Admins | In-app |
+| Publication, assignment change, move or cancellation | Affected members | In-app |
+| Open vacancy | Eligible members | In-app |
+| Selected reminder intervals | Assigned member | In-app |
+
+Consolidate each publication or multi-change save into one notice per recipient and event category. Suppress draft scheduling alerts to members. A bell shows unread count, recent items, deep links, read controls and access to history. Poll every 60 seconds while signed in and active. Pause on hidden or idle tabs, refresh on focus, and avoid duplicate polling across tabs. Only return notices due now.
+
+Members can select multiple reminders such as 120, 1440 and 4320 minutes before their own segment starts. Precompute visibility on publication or assignment. Reconcile future reminders on preference, time, staffing or cancellation changes. Skip elapsed offsets. Delivery happens on the next fetch, with no push while closed. Store SMS consent separately, default off, and defer sending. Defer pg-boss.
+
+Persist transactional email intent with the business change. Attempt delivery after commit within the request, with deduplication and a bounded retry. Record failures for an operator retry command and allow verification resend. A delivery outage must leave the account recoverable without replaying the mutation. Without a worker, retries outside requests require operator action.
+
+## Deployment and cost checks
+
+Free hosting is a goal. These providers are candidates. Check actual quotas, data-handling settings and eligibility again before processing member data.
+
+| Environment | Deployment and isolation |
+|---|---|
+| Local | Existing Docker Compose stack plus routing and Mailpit for captured mail. Use synthetic fixtures. |
+| Preview | Vercel preview with isolated non-production database and credentials. Disable real mail, restrict OAuth redirects and never copy production member data. |
+| Hosted production | Evaluate [Vercel Services](https://vercel.com/docs/services) routing to Next.js and [NestJS](https://vercel.com/docs/frameworks/backend/nestjs). Use a dedicated managed PostgreSQL database, small connection pool and a separate migration step. Verify monorepo builds, path handling and cookies in preview. |
+| Self-hosted production | Support Docker Compose with production builds, HTTPS reverse proxy, private API and DB ports, external secrets, persistent volume, migration job, health checks, backups and restore tests. The existing development Compose file uses watch mode and needs a separate production configuration. |
+
+- [Vercel Hobby terms](https://vercel.com/legal/terms) limit use to personal or non-commercial projects. Confirm eligibility and review the model training opt-out before using real data. Monitor [invocations and requests](https://vercel.com/docs/plans/hobby). [Daemon quotas](https://vercel.com/docs/daemons/limits) rule out an always-running worker for a full free month.
+- [Neon Free](https://neon.com/pricing) currently allows 100 CU-hours per project monthly. At 0.25 CU this covers about 400 hours. A continuously awake 30-day database would use 180 CU-hours. Avoid constant DB readiness probes in hosted environments. Watch compute, storage and transfer.
+- [Resend Free](https://resend.com/pricing) currently allows 100 emails per day and 3,000 per month. Count admin fan-out during signup drives. Production sending requires [a verified domain](https://resend.com/docs/dashboard/domains/introduction). Confirm access to church DNS or choose another adapter. Domain registration may cost money.

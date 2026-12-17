@@ -1,0 +1,92 @@
+# First-party REST contract
+
+[Integration plan](README.md) · [Scheduling rules](scheduling.md) · [Database](database.md)
+
+Proposed paths below are relative to /api. The current application only has the [health checks](../../apps/api/src/app.controller.ts). Build one feature at a time with shared Zod contracts and real HTTP tests. Do not expose Drizzle rows directly.
+
+## Conventions
+
+- JSON uses camelCase, UUID identifiers, YYYY-MM-DD church dates, HH:mm wall times, ISO instants with offsets and signed minute offsets. Use inclusive date ranges. Return arrays in an items field with optional nextCursor for paged lists.
+- Member means an approved, active account. Admin includes member capabilities. Use the authenticated subject for self-service operations. Check object access on the server and filter private fields before serialization. Pending sessions can only inspect their own status and perform necessary account operations.
+- Return 200 with canonical state for updates, 201 for creation, 204 for empty success and 202 for generic recovery acknowledgments. Use 400 for invalid data, 401 for missing authentication, 403 for insufficient permissions, 404 for missing or hidden records, 409 for stale state or business conflicts and 429 for throttling.
+- Return structured errors with code, message and optional field errors, currentRevision or authorized conflict details. Keep responses free of other members' private availability reasons.
+- Use an integer revision on editable aggregates. Require expectedRevision in the body for existing aggregate edits or as a query parameter on DELETE. Under lock reject stale writes with 409 and preserve the user's unsaved input. Changes to child segments or assignments advance the occurrence revision. Self-service claims recheck current eligibility atomically.
+- Use an Idempotency-Key on commands with side effects such as publish, generate, duplicate and claim. Replay the previous result for a matching actor, key and request. Reject key reuse with different input. Reauthorize before returning any result.
+- For bulk changes, moves and destructive edits, support previewOnly and return effects, warnings and a preview token bound to the actor, inputs and affected revisions. Recompute on confirmation. Reject changed previews and never allow warnings to bypass a hard block.
+
+## Account and access
+
+| Method and path | Access and behavior |
+|---|---|
+| POST /auth/register | Public with valid invite. Accept inviteToken, firstName, lastName, email, optional phone and either a username and password pair or Google signup proof. Omit username for Google signup. Return verification or pending state. |
+| POST /auth/google | Verify Google credential. Return a session for a linked account or short-lived signup proof and profile for a valid invite. Submit a complete Google profile to /auth/register automatically on selection. Never merge by email. |
+| POST /auth/verify-email, /auth/resend-verification | Consume token or request resend for the current unverified applicant using the signup session. Issue one admin review notification on verification. |
+| POST /auth/login, /auth/refresh, /auth/logout | Username and password login, refresh rotation or session revocation. Set or expire cookies. |
+| POST /auth/forgot-password, /auth/reset-password | Request by username for accounts with password sign-in or submit a single-use token plus new password. Revoke sessions on reset. |
+| GET /me | Own status and permitted capabilities. Include personal settings only for approved users. Return a nullable username and the enabled sign-in methods. |
+| PATCH /me, POST /me/link-google | Update own profile or explicitly link credentials after reauthentication. Verify changed email before replacing the verified address. |
+| POST /me/link-password | Active Google-only account. Require recent Google reauthentication. Add a unique username and password hash together, keeping the Google identity and current session. |
+| POST /me/password | Active password account. Verify currentPassword against the stored hash, validate newPassword, then update the hash and revoke only the other sessions in one transaction. Keep the current session signed in. Failed validation leaves sessions intact. |
+| POST /admin/registration-link/rotate | Admin. Issue new shared /join link and revoke the previous token. Keep invite secrets out of logs. |
+| GET /admin/approvals?status=pending | Admin. Verified pending or retained declined accounts. |
+| POST /admin/approvals/{id}/approve, /admin/approvals/{id}/decline | Admin. Apply decision, record audit and notify the applicant. |
+| PATCH /admin/users/{id}/access | Admin. Change role or suspension status under the active-admin safeguard. |
+| GET /settings, PATCH /settings | Members read workspace timezone. Admin edits it after reviewing impact. |
+
+## Directory and participation
+
+| Method and path | Access and behavior |
+|---|---|
+| GET /people?teamId=… | Member. Return id, firstName, lastName and team IDs. No private usernames, contact details or preferences. |
+| GET /teams, GET /teams/{id} | Member. Team details and available recurring segments for joining members. Exclude other people's opt-ins. |
+| POST /teams, PATCH /teams/{id}, DELETE /teams/{id} | Admin. Enforce unique names and return dependency counts on blocked deletion. |
+| POST /teams/{id}/join, /teams/{id}/leave | Member self-service. Join without opt-ins. Preview future removals before confirmed leave. |
+| POST /admin/teams/{id}/members/{userId}/remove | Admin. Same effects as confirmed leave. |
+| GET /me/participation, PATCH /me/participation | Member. Segment opt-ins and relative frequencies. Removing preferences preserves commitments. |
+| POST /me/unavailability, DELETE /me/unavailability/{date} | Member. Add inclusive date range or remove a local day. Return changed assignments and vacancies. |
+| POST /me/sabbaticals, PATCH /me/sabbaticals/{id} | Member. Start, schedule or end a sabbatical. Preview affected commitments. |
+| GET /me/notification-preferences, PATCH /me/notification-preferences | Member. reminderMinutes array and smsOptIn. SMS delivery deferred. |
+
+Admins can use the same participation, unavailability and sabbatical routes with /admin/users/{userId} replacing /me. Log actor and subject separately.
+
+## Scheduling
+
+| Method and path | Access and behavior |
+|---|---|
+| GET /services, GET /services/{id} | Admin. Recurring definitions including conditional weeks and team staffing. |
+| POST /services, PATCH /services/{id}, DELETE /services/{id} | Admin. Create or preview and apply scoped template changes. Preserve published records on deletion. |
+| POST /services/{id}/segments, PATCH or DELETE /services/{id}/segments/{segmentId} | Admin. Edit recurring segments using parent revision. |
+| GET /schedules?from=…&to=…&teamId=… | Member. Visible occurrences by actual dates. Include published cancellations. Admin may include drafts. A filtered result is a projection. |
+| GET /occurrences/{id} | Member for published data, admin for drafts. Fetch complete occurrence before editing. |
+| POST /schedules/generate | Admin. Drafts within a range, with mode fill, regenerate or reset. Skip published occurrences. Reject explicit published regeneration attempts. Return changed records, skipped exceptions, conflicts and shortages. |
+| POST /schedules/fill | Admin. Explicitly fill shortages in published occurrences. Keep existing assignments. |
+| POST /schedules/publish | Admin. Accept a range or occurrenceIds, exclusively. Publish drafts and consolidate notifications. |
+| POST /occurrences, PATCH /occurrences/{id} | Admin. Create one-off draft or move and rename. Preserve originalDate and segment offsets. |
+| POST /occurrences/{id}/cancel, /occurrences/{id}/restore, /occurrences/{id}/duplicate | Admin. Preserve suppression keys. Duplicate into an unstaffed one-off draft on a chosen date. |
+| POST /occurrences/{id}/segments, PATCH /occurrences/{id}/segments/{segmentId}, POST /occurrences/{id}/segments/{segmentId}/cancel | Admin. Manage date-specific additions, staffing, timing and cancellations. |
+| PUT /segments/{id}/assignments | Admin. Replace just this dated segment's roster with userIds, confirming warnings explicitly. |
+| POST /assignments/{id}/withdraw | Member owning the assignment. Remove immediately, exclude from autofill and alert admins. |
+| GET /vacancies, GET /segments/{id}/suggestions | Member sees eligible openings. Admin sees suggested replacements for a dated segment. |
+| POST /segments/{id}/claim | Member. Intent is fill or volunteer. Check eligibility under lock. Return current roster or a conflict when an opening has already closed. |
+| GET /notifications?cursor=…, GET /notifications/unread-count | Member. Own uncanceled notices with visibleAt due. |
+| POST /notifications/{id}/read, /notifications/read-all | Member. Mark only own visible notices read. |
+
+## Example exchange
+
+POST /schedules/generate for a draft range
+
+```json
+{"from":"2027-01-01","to":"2027-01-31","mode":"regenerate","previewOnly":true}
+```
+
+Example response
+
+```json
+{"wouldCreate":12,"wouldUpdate":2,"skippedPublished":3,"shortages":[],"conflicts":[],"previewToken":"example"}
+```
+
+On confirmation, send the same range and mode with previewOnly false, the token and an idempotency key. A stale edit returns HTTP 409, for example
+
+```json
+{"code":"STALE_REVISION","message":"Another admin saved changes. Reload before saving.","currentRevision":8}
+```
