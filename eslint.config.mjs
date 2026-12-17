@@ -16,7 +16,7 @@ export default defineConfig([
   ]),
   js.configs.recommended,
   {
-    files: ['apps/**/*.{ts,tsx}'],
+    files: ['apps/**/*.{ts,tsx}', 'packages/**/*.ts'],
     extends: [tseslint.configs.recommended],
   },
   {

@@ -1,3 +1,4 @@
+import { serverAccounts } from '../_accounts/mode';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { PasswordForm } from '../_accounts/PasswordForm';
 
@@ -39,6 +40,8 @@ export function PasswordSettings({ hasPassword }: { hasPassword: boolean }) {
     ? 'Changing your password signs you out of other tabs only.'
     : 'Add a username and password to sign in without Google.';
   if (state === 'saved') hint = 'Password change simulated. You’re still signed in here.';
+  if (serverAccounts) hint = state === 'saved' ? 'Password updated. You’re still signed in here.'
+    : 'Changing your password signs you out of other sessions.';
   if (state === 'added') hint = 'You can now sign in with Google or your username and password.';
 
   return <div ref={panel} className="settings-row">

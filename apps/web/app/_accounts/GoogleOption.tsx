@@ -1,7 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { serverAccounts } from './mode';
 import { googleProfiles, register, signInWithGoogle, storageError, useAccounts, type GoogleProfile } from './preview';
 
 export function GoogleMark() {
@@ -36,6 +37,7 @@ export function GoogleChoices({ linked = false, onChoose, onCancel }: {
 }
 
 export function GoogleOption({ signup = false }: { signup?: boolean }) {
+  const statusId = useId();
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState('');
   const router = useRouter();
@@ -63,9 +65,12 @@ export function GoogleOption({ signup = false }: { signup?: boolean }) {
     <div className="auth-divider">or</div>
     {choosing ? <GoogleChoices linked={!signup} onChoose={choose}
       onCancel={() => { setChoosing(false); setError(''); }} /> :
-      <button type="button" className="google-button" onClick={() => setChoosing(true)}>
+      <button type="button" className="google-button" disabled={serverAccounts}
+        aria-describedby={serverAccounts ? statusId : undefined}
+        onClick={serverAccounts ? undefined : () => setChoosing(true)}>
         <GoogleMark /> Continue with Google
       </button>}
+    {serverAccounts && <small id={statusId}>Coming soon</small>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }

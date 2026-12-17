@@ -1,7 +1,18 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { GoogleChoices, GoogleMark } from '../_accounts/GoogleOption';
 import { PasswordField } from '../_accounts/Fields';
 import { googleProfiles, googleTaken, linkGoogle, storageError, type GoogleProfile, type PreviewAccount } from '../_accounts/preview';
+
+export function GoogleLinkRow({ onLink }: { onLink?: () => void }) {
+  const hint = useId();
+  return <div className="settings-row">
+    <span className="settings-label">Google</span>
+    <span className="settings-hint" id={hint}>{onLink ? 'Sign in with your Google account.' : 'Coming soon'}</span>
+    <button type="button" className="settings-button" aria-describedby={hint} disabled={!onLink} onClick={onLink}>
+      <GoogleMark /> Link Google
+    </button>
+  </div>;
+}
 
 export function GoogleSettings({ account }: { account: PreviewAccount }) {
   const [choosing, setChoosing] = useState(false);
@@ -30,11 +41,7 @@ export function GoogleSettings({ account }: { account: PreviewAccount }) {
     <span className="google-linked"><GoogleMark /> {linked.email === account.email ? 'Linked' : linked.email}</span>
   </div>;
 
-  if (!choosing) return <div className="settings-row">
-    <span className="settings-label">Google</span>
-    <span className="settings-hint">Sign in with your Google account.</span>
-    <button className="settings-button" onClick={() => setChoosing(true)}><GoogleMark /> Link Google</button>
-  </div>;
+  if (!choosing) return <GoogleLinkRow onLink={() => setChoosing(true)} />;
 
   return <div className="settings-detail">
     {selected ? <form method="post" className="auth-form" onSubmit={confirm}

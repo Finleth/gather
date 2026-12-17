@@ -119,6 +119,18 @@ export function withSegments(event: ScheduledEvent, segments: EventSegment[]): S
   return { ...event, segments, personIds: [...new Set(segments.flatMap(segment => segment.personIds))] };
 }
 
+export function filterSchedule(events: ScheduledEvent[], slots: Slot[], teamId: string) {
+  return events.flatMap(event => {
+    if (teamId === 'all') return [event];
+    if (event.segments) {
+      const segments = event.segments.filter(segment => segmentTeamId(segment, slots) === teamId);
+      return segments.length ? [withSegments(event, segments)] : [];
+    }
+    const roleTeamId = event.slotId ? slots.find(slot => slot.id === event.slotId)?.teamId : undefined;
+    return (roleTeamId ?? event.teamId) === teamId ? [event] : [];
+  });
+}
+
 export function eventAssignments(event: ScheduledEvent, slots: Slot[]) {
   if (event.segments) return event.segments.flatMap(segment => {
     const teamId = segmentTeamId(segment, slots);

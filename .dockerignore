@@ -3,6 +3,9 @@
 !package.json
 !package-lock.json
 !eslint.config.mjs
+!packages/
+!packages/shared/
+!packages/shared/**
 !apps/
 !apps/api/
 !apps/api/**

@@ -9,23 +9,13 @@ import { ParticipationEditor } from './ParticipationEditor';
 import { ApprovalQueue } from './ApprovalQueue';
 import { InviteLink } from './InviteLink';
 import { signOut, type PreviewAccount } from '../_accounts/preview';
-import { WorkspaceAccountLink } from './WorkspaceAccountLink';
-import { fullDate, localDate, monthDate, dateLabel, compareTimes, compareServices, toTimeInputValue, formatTimeInputValue, eventStaffing, eventPersonIds, segmentTeamId, withSegments, enforceTeamAssignments, normalizeServiceEvents } from './schedule';
+import { WorkspaceShell, type Section } from './WorkspaceShell';
+import { fullDate, localDate, monthDate, dateLabel, compareTimes, compareServices, toTimeInputValue, formatTimeInputValue, eventStaffing, eventPersonIds, filterSchedule, withSegments, enforceTeamAssignments, normalizeServiceEvents } from './schedule';
 import { initialTeams, initialServices, initialSlots, initialPeople, defaultServiceDraft, initialEvents } from './fixtures';
 import { MonthCalendar, EventRow } from './Calendar';
 import { ServiceEditor } from './ServiceEditor';
 import { ServiceSetupForm, RecurringServiceGroup } from './RecurringServices';
 import { buildSchedule } from './generateSchedule';
-
-type Section = 'Overview' | 'Schedule' | 'Teams' | 'People' | 'Services' | 'Approvals';
-
-const workspaceNavigation = [
-  { section: 'Overview', icon: 'overview' },
-  { section: 'Schedule', icon: 'calendar' },
-  { section: 'Teams', icon: 'people' },
-  { section: 'People', icon: 'people' },
-  { section: 'Services', icon: 'calendar' },
-] as const;
 
 function loadState<T>(key: string, fallback: T): T {
   if (typeof window === 'undefined') return fallback;
@@ -135,15 +125,7 @@ export default function SchedulerPreview({ accounts, viewer }: {
   const teamPeople = people;
   const teamEvents = events;
   const nextEvents = useMemo(() => [...teamEvents].filter(event => event.date >= today).sort((a, b) => a.date.localeCompare(b.date) || compareTimes(a.time, b.time)), [teamEvents, today]);
-  const scheduleEvents = useMemo(() => teamEvents.flatMap(event => {
-    if (scheduleTeamFilter === 'all') return [event];
-    if (event.segments) {
-      const segments = event.segments.filter(segment => segmentTeamId(segment, slots) === scheduleTeamFilter);
-      return segments.length ? [withSegments(event, segments)] : [];
-    }
-    const roleTeamId = event.slotId ? slots.find(slot => slot.id === event.slotId)?.teamId : undefined;
-    return (roleTeamId ?? event.teamId) === scheduleTeamFilter ? [event] : [];
-  }), [teamEvents, scheduleTeamFilter, slots]);
+  const scheduleEvents = useMemo(() => filterSchedule(teamEvents, slots, scheduleTeamFilter), [teamEvents, scheduleTeamFilter, slots]);
   const dayEvents = scheduleEvents.filter(event => event.date === scheduleDate).sort((a, b) => compareTimes(a.time, b.time));
   const directoryPeople = useMemo(() => people.filter(person => peopleTeamFilter === 'all' || person.teams.includes(peopleTeamFilter)), [people, peopleTeamFilter]);
   const orderedServices = useMemo(() => [...services].sort(compareServices), [services]);
@@ -348,46 +330,18 @@ export default function SchedulerPreview({ accounts, viewer }: {
   }
 
   return (
-    <main className="workspace flex min-h-screen">
-      <aside className="sidebar">
-        <a className="brand" href="#home" onClick={event => { event.preventDefault(); setSection('Overview'); }}>
-          <span className="brand-mark"><Icon name="people" /></span>
-          <span>gather<span className="brand-dot">.</span><small>team scheduling</small></span>
-        </a>
-        <div className="nav-label">WORKSPACE</div>
-        <nav className="primary-nav workspace-nav" aria-label="Main navigation">
-          {workspaceNavigation.map(({ section: item, icon }) => (
-            <button
-              key={item}
-              className="nav-item"
-              aria-label={item}
-              aria-current={section === item ? 'page' : undefined}
-              onClick={() => {
-                if (item === 'Schedule') return openSchedule();
-                setSection(item);
-                document.scrollingElement?.scrollTo(0, 0);
-              }}
-            >
-              <Icon name={icon} />
-              <span className="nav-text">{item}</span>
-              {item === 'Schedule' && <span className="nav-count">{nextEvents.length}</span>}
-            </button>
-          ))}
-        </nav>
-        <div className="nav-label admin-label">ADMIN</div>
-        <nav className="primary-nav" aria-label="Admin navigation">
-          <button className="nav-item" aria-label="Account approvals" aria-current={section === 'Approvals' ? 'page' : undefined} onClick={() => setSection('Approvals')}><Icon name="check" /><span className="nav-text">Account approvals</span>{approvals.length > 0 && <span className="approval-count">{approvals.length}</span>}</button>
-        </nav>
-        <div className="mt-auto"><div className="help-card"><span className="help-icon">✳</span><strong>Need a hand?</strong><p>Learn how to get your team started.</p><button onClick={() => notify('Help center coming soon.')}>Visit help center <Icon name="arrow" /></button></div>
-          <WorkspaceAccountLink account={viewer} />
-        </div>
-      </aside>
-
-      <section className="flex min-w-0 flex-1 flex-col">
-        <header className="topbar"><div className="mobile-brand"><span className="brand-mark"><Icon name="people" /></span> gather<span className="brand-dot">.</span></div><div className="ml-auto flex items-center gap-5 compact:gap-3"><Link href="/login" onClick={signOut} className="text-button no-underline">Sign out</Link><span className="saved-label"><i /> Saved just now</span><button className="icon-button" aria-label="Notifications" onClick={() => setSection('Approvals')}>♧{approvals.length > 0 && <i />}</button>
-            <WorkspaceAccountLink account={viewer} compact />
-          </div></header>
-        <div className="mx-auto w-[min(1160px,calc(100%-88px))] flex-1 pt-[22px] pb-11 reduced:w-[calc(100%-60px)] narrow:w-[calc(100%-44px)] compact:w-[calc(100%-32px)] compact:pt-[15px]">
+    <>
+      <WorkspaceShell viewer={viewer} section={section} admin pending={approvals.length} upcoming={nextEvents.length}
+        navigate={next => next === 'Schedule' ? openSchedule() : setSection(next)}
+        help={<div className="help-card"><span className="help-icon">✳</span><strong>Need a hand?</strong>
+          <p>Learn how to get your team started.</p>
+          <button onClick={() => notify('Help center coming soon.')}>Visit help center <Icon name="arrow" /></button>
+        </div>}
+        toolbar={<>
+          <Link href="/login" onClick={signOut} className="text-button no-underline">Sign out</Link>
+          <span className="saved-label"><i /> Saved just now</span>
+          <button className="icon-button" aria-label="Notifications" onClick={() => setSection('Approvals')}>♧{approvals.length > 0 && <i />}</button>
+        </>}>
           <div className="preview-banner"><span className="preview-spark">✦</span><span><strong>Workspace preview</strong> · Changes are saved in this browser.</span><button onClick={() => { for (const key of Object.keys(localStorage)) {
             if (key.startsWith('community-scheduler-')) localStorage.removeItem(key);
           }
@@ -401,7 +355,7 @@ export default function SchedulerPreview({ accounts, viewer }: {
               <div className="stat-card"><div className="stat-top"><span>Upcoming events</span><span className="stat-icon peach"><Icon name="calendar" /></span></div><div className="stat-value">{nextEvents.length}<small> this month</small></div><div className="stat-foot"><span className="stat-note">Next up</span><strong>{nextEvents[0] ? dateLabel(nextEvents[0].date, { month: 'short', day: 'numeric' }) : '—'}</strong></div></div>
               <div className="stat-card"><div className="stat-top"><span>Pending approvals</span><span className="stat-icon lavender"><Icon name="check" /></span></div><div className="stat-value">{approvals.length}<small> {approvals.length === 1 ? 'request' : 'requests'}</small></div><div className="stat-foot"><button className="inline-link" onClick={() => setSection('Approvals')}>Review requests <Icon name="arrow" /></button></div></div>
             </div>
-            <div className="mt-[15px] grid grid-cols-[minmax(0,1.5fr)_minmax(280px,.85fr)] gap-[15px] reduced:grid-cols-[minmax(0,1.3fr)_minmax(250px,.9fr)] narrow:grid-cols-[minmax(0,1.15fr)_minmax(220px,.85fr)] compact:mt-2.5 compact:grid-cols-1 compact:gap-2.5">
+            <div className="overview-schedule">
               <section className="panel schedule-panel"><div className="flex items-center justify-between gap-4"><div><div className="panel-kicker">UP NEXT</div><h2>Upcoming schedule</h2></div><button className="text-button" onClick={() => openSchedule()}>View schedule <Icon name="arrow" /></button></div>
                 {nextEvents.slice(0, 5).map(event => <EventRow key={event.id} event={event} people={people.filter(person => eventPersonIds(event).includes(person.id))} slot={teamSlots.find(item => item.id === event.slotId)} onClick={() => openEvent(event)} />)}
                 {nextEvents.length === 0 && <div className="empty-state">No events scheduled yet. Generate your first schedule to get started.</div>}
@@ -409,7 +363,7 @@ export default function SchedulerPreview({ accounts, viewer }: {
               </section>
               {today && <MonthCalendar today={today} events={teamEvents} onSelect={openSchedule} />}
             </div>
-            <div className="mt-[15px] grid grid-cols-[minmax(0,1.4fr)_minmax(270px,.9fr)] gap-[15px] narrow:grid-cols-1 compact:mt-2.5 compact:gap-2.5">
+            <div className="overview-people">
               <section className="panel team-panel">
                 <div className="flex items-center justify-between gap-4">
                   <h2>People</h2>
@@ -465,9 +419,7 @@ export default function SchedulerPreview({ accounts, viewer }: {
           </>}
 
           {section === 'Approvals' && <ApprovalQueue accounts={accounts} onInvite={() => setModal('invite')} notify={notify} />}
-        </div>
-        <footer className="app-footer"><span>gather<span className="brand-dot">.</span></span><span>Made for teams that serve together.</span></footer>
-      </section>
+      </WorkspaceShell>
 
       {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) { setModal(null); setSelectedEvent(null); } }}><section className="modal-card" role="dialog" aria-modal="true">
         <button className="modal-close" aria-label="Close" onClick={() => { setModal(null); setSelectedEvent(null); }}><Icon name="close" /></button>
@@ -517,6 +469,6 @@ export default function SchedulerPreview({ accounts, viewer }: {
         />}
       </section></div>}
       {toast && <div className="toast"><span>✓</span>{toast}</div>}
-    </main>
+    </>
   );
 }

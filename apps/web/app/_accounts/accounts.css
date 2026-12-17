@@ -77,7 +77,14 @@
   font: 500 14px/20px Roboto, Arial, sans-serif;
   cursor: pointer;
 }
-.google-button:hover { background: #f7f9f8; }
+.google-button:enabled:hover { background: #f7f9f8; }
+.google-button:disabled, .settings-button:disabled {
+  background: #f7f9f8;
+  border-color: #dfe6df;
+  color: var(--muted);
+  cursor: not-allowed;
+}
+.google-option > small { display: block; margin-top: 6px; text-align: center; color: var(--muted); }
 .auth-divider {
   display: flex;
   align-items: center;
@@ -212,14 +219,14 @@
 .member-home nav { display: flex; align-items: center; gap: 24px; }
 .member-content { width: min(760px, 100% - 40px); margin: clamp(32px, 6vh, 64px) auto; }
 .settings-sections { display: grid; gap: 20px; margin-top: 26px; }
-.settings-sections section {
+.settings-card {
   min-width: 0;
   background: white;
   border: 1px solid #e0e7de;
   border-radius: 16px;
-  padding: 0 26px 4px;
+  padding: 6px 32px 10px;
 }
-.settings-sections h2 {
+.settings-card h2 {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -227,7 +234,7 @@
   padding: 22px 0 16px;
   font: 700 18px Manrope, Arial, sans-serif;
 }
-.settings-sections h2 svg { color: var(--forest); }
+.settings-card h2 svg { color: var(--forest); }
 .settings-row {
   display: grid;
   grid-template-columns: 135px minmax(0, 1fr);
@@ -307,7 +314,7 @@
   .auth-content { width: min(100% - 48px, 420px); padding: 34px 0 18px; }
   .auth-notice { max-width: 420px; padding: 0 22px 25px; }
   .member-content { margin: 34px auto; }
-  .settings-sections section { padding-inline: 18px; }
+  .settings-card { padding-inline: 22px; }
 }
 
 @media (max-width: 620px) {

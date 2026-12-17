@@ -22,6 +22,18 @@ it('shows the Gather slogan on the sign-in page', () => {
   expect(screen.getByRole('complementary')).toHaveTextContent(/Many hands\.\s*One body\./);
 });
 
+it('reserves the roomier settings cards for the signed-in account page', () => {
+  const view = render(<Login />);
+  expect(view.container.querySelector('.settings-card')).toBeNull();
+  view.rerender(<Join />);
+  expect(view.container.querySelector('.settings-card')).toBeNull();
+
+  signIn('alex');
+  view.rerender(<Account />);
+  expect(screen.getByRole('region', { name: 'My profile' })).toHaveClass('settings-card');
+  expect(screen.getByRole('region', { name: 'Sign-in details' })).toHaveClass('settings-card');
+});
+
 it('signs in as a sample member, edits their profile and signs out', async () => {
   const user = userEvent.setup();
   const view = render(<Login />);

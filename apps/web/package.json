@@ -9,9 +9,12 @@
     "start": "next start",
     "lint": "eslint . --max-warnings 0",
     "test": "jest",
-    "test:watch": "jest --watch"
+    "test:watch": "jest --watch",
+    "prebuild": "npm run build --workspace @gather/shared"
   },
   "dependencies": {
+    "@gather/shared": "0.1.0",
+    "@tanstack/react-query": "^5.108.8",
     "next": "^15.1.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

@@ -1,5 +1,8 @@
 'use client';
 
+import { serverAccounts } from '../_accounts/mode';
+import { ServerWorkspace } from '../_accounts/ServerWorkspace';
+
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
@@ -10,6 +13,10 @@ import { ApplicationStatus } from './ApplicationStatus';
 import { AccountSettings } from './AccountSettings';
 
 export default function Account() {
+  return serverAccounts ? <ServerWorkspace settings /> : <PreviewAccount />;
+}
+
+function PreviewAccount() {
   const { account } = useRequiredSession('account');
   const router = useRouter();
 

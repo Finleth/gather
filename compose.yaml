@@ -2,6 +2,9 @@ services:
   web:
     build: .
     init: true
+    environment:
+      API_ORIGIN: http://api:3001
+      NEXT_PUBLIC_ACCOUNT_MODE: server
     command: npm run dev --workspace @gather/web -- --hostname 0.0.0.0
     ports:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
@@ -21,6 +24,8 @@ services:
     ports:
       - "127.0.0.1:${API_PORT:-3001}:3001"
     environment:
+      SMTP_HOST: mailpit
+      AUTH_SECRET: ${AUTH_SECRET:-gather-local-only-do-not-use-in-production}
       WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
       DATABASE_URL: postgresql://gather:gather@db:5432/gather
     depends_on:
@@ -35,6 +40,12 @@ services:
       timeout: 5s
       start_period: 30s
       retries: 5
+
+  mailpit:
+    image: axllent/mailpit:v1
+    ports:
+      - "127.0.0.1:${SMTP_PORT:-1025}:1025"
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
 
   db:
     image: postgres:18-bookworm

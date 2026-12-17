@@ -3,20 +3,23 @@
   "private": true,
   "version": "0.1.0",
   "workspaces": [
-    "apps/*"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
     "db:generate": "npm run db:generate --workspace @gather/api --",
     "db:migrate": "npm run db:migrate --workspace @gather/api",
-    "dev": "concurrently -k -n web,api -c blue,green \"npm run dev --workspace @gather/web\" \"npm run start:dev --workspace @gather/api\"",
-    "dev:web": "npm run dev --workspace @gather/web",
-    "dev:api": "npm run start:dev --workspace @gather/api",
+    "dev": "npm run build:shared && NEXT_PUBLIC_ACCOUNT_MODE=server concurrently -k -n web,api -c blue,green \"npm run dev --workspace @gather/web\" \"npm run start:dev --workspace @gather/api\"",
+    "dev:web": "npm run build:shared && npm run dev --workspace @gather/web",
+    "dev:api": "npm run build:shared && npm run start:dev --workspace @gather/api",
     "build": "npm run build --workspace @gather/api && npm run build --workspace @gather/web",
-    "typecheck": "npm run typecheck --workspaces",
+    "typecheck": "npm run build:shared && npm run typecheck --workspaces",
     "lint": "npm run lint --workspaces",
     "start": "concurrently -k -n web,api -c blue,green \"npm run start --workspace @gather/web\" \"npm run start:prod --workspace @gather/api\"",
-    "test": "npm run test --workspaces --if-present",
-    "test:watch": "concurrently -k -n web,api -c blue,green \"npm run test:watch --workspace @gather/web\" \"npm run test:watch --workspace @gather/api\""
+    "test": "npm run build:shared && npm run test --workspaces --if-present",
+    "test:watch": "concurrently -k -n web,api -c blue,green \"npm run test:watch --workspace @gather/web\" \"npm run test:watch --workspace @gather/api\"",
+    "build:shared": "npm run build --workspace @gather/shared",
+    "admin:setup": "npm run build:shared && npm run admin:setup --workspace @gather/api"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

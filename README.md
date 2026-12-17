@@ -1,8 +1,10 @@
 # Gather
 
-Gather is a team scheduling app with a Next.js preview and a NestJS API using Drizzle and PostgreSQL.
+Gather is a team scheduling app with a Next.js frontend and a NestJS API using Drizzle and PostgreSQL.
 
-## Current preview
+**Already created an admin?** Run `docker compose up -d --build --wait`, then open [Gather sign-in](http://localhost:3000/login) with your username and password. See [local accounts](#local-accounts) for invitations, approval and recovery.
+
+## Standalone demo
 
 Open the [public Gather demo](https://gather-two-cyan.vercel.app/login) or run `npm run dev:web` and [sign in locally](http://localhost:3000/login). Use `alex` or `jordan` with any sample password.
 
@@ -12,7 +14,7 @@ Signed-out visits to the dashboard and account settings redirect to sign-in. Sig
 
 Use sample information only. The browser checks the selected preview account and simulates email links. It does not store passwords or verify them against an account.
 
-### Try the account flow
+### Try the preview account flow
 
 1. Open [Join Gather](http://localhost:3000/join) or copy the invitation from **People → Invite someone** on the [dashboard](http://localhost:3000/). Family members can share an email address. Password sign-in requires a username that is unique regardless of case.
 2. For password signup, complete the form, select **Create account** and follow **Preview verification link**. For Google signup, choose **Continue with Google** below the form. Selecting a sample Google account immediately submits its name and email for admin approval and opens the waiting screen. You can add a phone number after approval.
@@ -35,7 +37,7 @@ Account details and decisions stay in local storage. Each tab remembers the sele
 - To add a one-off segment to a generated service, open the service in Schedule and select **Add segment**. The segment stays on that date when you regenerate the schedule and leaves the recurring service unchanged.
 - Preview changes are saved in the current browser using local storage.
 
-The preview uses sample data. Google sign-in and linking are simulated locally. Real accounts, secure authentication, shared server-side data and calendar synchronization are pending.
+The preview uses sample data. Google sign-in and linking are simulated locally. Use [local accounts](#local-accounts) for database-backed password sign-in. Demo accounts and schedules stay separate.
 
 ## Development
 
@@ -57,9 +59,40 @@ If another app uses these ports, set `WEB_PORT`, `API_PORT`, or `DB_PORT` in a r
 - `docker compose exec api npm test`, `docker compose exec api npm run typecheck`, and `docker compose exec api npm run lint` run the workspace checks in the image.
 - `docker compose down` stops and removes the containers while keeping the database volume.
 
+### Local accounts
+
+Compose and `npm run dev` use the account API. The standalone `npm run dev:web` and hosted demo use the browser preview. Use synthetic test details locally. No demo accounts or schedules are imported.
+
+Rebuild the containers after changing dependencies, npm scripts, shared schemas or Next.js configuration. If npm reports a missing script or the UI still shows the demo, run `docker compose up -d --build --wait`. This preserves the database volume.
+
+Start the Compose stack. On a fresh database, create the first active admin once by piping a JSON object into the setup command. The following credentials are disposable examples.
+
+```sh
+printf '%s\n' '{"username":"localadmin","password":"example-only","firstName":"Test","lastName":"Admin","email":"admin@example.test"}' | docker compose exec -T api npm run admin:setup
+```
+
+With Node on the host, pipe the same input into `npm run admin:setup`. The command trusts the operator to confirm the admin email. It refuses to run if any user exists. Keep real passwords out of shell history and command arguments.
+
+### Try the account flow
+
+1. Open [sign-in](http://localhost:3000/login) and use the admin username and password. Sign-in opens the [workspace overview](http://localhost:3000/) with a calendar and the current number of pending approvals.
+2. From **Overview** or **People**, select **Invite someone** → **Create invitation link** → **Copy link**. Save the link before closing the dialog. Creating another invalidates the old one. A shared link can be used by multiple volunteers.
+3. Open the copied link in a separate browser profile or private window. Tabs in one profile share the same account. Register with a unique username and password. Families can share an inbox.
+4. Open [Mailpit](http://localhost:8025), find the verification message, and open its link in the volunteer profile. Choose **Verify email**. The original signup tab updates automatically. Use **Resend email** if needed. Only the newest link works and it expires after 24 hours.
+5. In the admin workspace, open **Account approvals** in the sidebar or **Approvals** at the top on mobile. **Approve** or **Decline** the request. The **Declined** tab lets you reconsider it. Approval opens the workspace for the volunteer.
+6. Select your initials to open [Account settings](http://localhost:3000/account). Update your name or phone, or change your password. A password change signs out other sessions. For a forgotten password, choose **Forgot password?** on the sign-in screen, enter your username and follow the newest reset link in Mailpit within 30 minutes. Recovery signs out every session for that account.
+
+Use the sidebar or the bottom navigation on mobile to switch between **Overview**, **Schedule**, **Teams** and **People**. Admins also have **Services**, invitations and account approvals. You can bookmark a section such as [Schedule](http://localhost:3000/#schedule). The calendar uses the church timezone.
+
+The local workspace shows read-only sample teams, services and segments. Select an upcoming service to see its segments, or open a team’s schedule to filter the calendar. Sunday and Wednesday services run from today through the end of next month. The bell shows a sample notification. No volunteers are assigned. The directory and active people count stay unavailable until the directory API is connected. Invitations, account approvals and profile updates use real accounts.
+
+The local app uses password sign-in. **Continue with Google** is marked **Coming soon** and disabled on sign-in, invited signup and forgot-password screens. Under **Account settings → Sign-in details**, **Link Google** is also disabled and marked **Coming soon**. The standalone demo still simulates Google sign-in, signup and linking. The [API contract](docs/integration/api.md) describes endpoints and request headers.
+
+Compose captures mail locally. Override `SMTP_PORT` and `MAILPIT_PORT` for host ports. For direct development, set `WEB_ORIGIN` to the web origin, `API_ORIGIN` to the internal API origin and `AUTH_SECRET` to a stable random secret if access tokens must survive an API restart. The direct API defaults to a process-local key. Compose uses a development-only key. Production requires HTTPS and a separate secret of at least 32 characters. Production mail and web routing are pending.
+
 ### Database migrations
 
-The schema in [schema.ts](apps/api/src/database/schema.ts) defines a single application table, `users`. Each user has a generated UUID, a unique email, a name and a creation timestamp. The preview still uses browser storage.
+The [identity schema](apps/api/src/database/schema.ts) includes users, sessions, invitations, verification tokens, workspace settings, email deliveries, notifications and audit records. Migration `0001_identity` stops if it finds legacy rows. Reconcile their identities explicitly before proceeding. Never import browser preview data.
 
 After editing the schema, run these commands with the API container running.
 
@@ -70,21 +103,23 @@ docker compose exec api npm run db:migrate
 docker compose exec api npm run test:e2e --workspace @gather/api
 ```
 
-Commit the migration SQL and metadata alongside the schema change. The end-to-end tests use the configured database and roll back their test inserts.
+Commit the migration SQL and metadata alongside the schema change. Run tests only on disposable local PostgreSQL. The schema test rolls back its inserts. The onboarding tests require permission to create and drop a temporary database. They simulate SMTP failures and check persistence across API restarts.
 
 ### Run the apps directly
 
-Install dependencies with `npm install`. Run `docker compose up -d --wait db` and `npm run db:migrate` from the project root. The API and Drizzle Kit default to the local Gather database on port 5432. Export `DATABASE_URL` in your shell to use a different database, or `DB_PORT` to change the local port.
+Install dependencies with `npm install`. Run `docker compose up -d --wait db mailpit` and `npm run db:migrate` from the project root. The API and Drizzle Kit default to the local Gather database on port 5432. Export `DATABASE_URL` in your shell to use a different database, or `DB_PORT` to change the local port.
 
-Run `npm run dev` and leave it running while you edit. The web app refreshes as you save, and the API recompiles and restarts when its source changes. You can skip `npm run build` during development.
+Run `npm run dev` and leave it running while you edit. It sets `NEXT_PUBLIC_ACCOUNT_MODE=server` for the frontend. The web app refreshes as you save, and the API recompiles and restarts when its source changes. You can skip `npm run build` during development.
 
 - Web app: `http://localhost:3000`
 - API health check: `http://localhost:3001`
 
-Use `npm run dev:web` or `npm run dev:api` to watch a single app.
+Use `npm run dev:web` for the standalone demo or `npm run dev:api` for the API alone. With a separately running API, use `NEXT_PUBLIC_ACCOUNT_MODE=server npm run dev:web` to connect the frontend.
+
+Root development, test and build scripts compile `@gather/shared`. Run `npm run build:shared` after editing contracts or before using workspace commands directly.
 
 Run `npm run typecheck` from the project root to check TypeScript in both apps and their tests without building. To check just one app, run `npm run typecheck --workspace @gather/web` or `npm run typecheck --workspace @gather/api`.
 
 Run `npm run lint` to lint both apps and their tests. ESLint checks TypeScript in both workspaces and applies React Hooks and Next.js rules to the web app. Warnings and errors both fail the check. To lint one app, run `npm run lint --workspace @gather/web` or `npm run lint --workspace @gather/api`.
 
-The API exposes `GET /` for process health and `GET /health/db` for database readiness.
+Alongside the [account routes](docs/integration/api.md), the API exposes `GET /` for process health and `GET /health/db` for database readiness.

@@ -1,3 +1,4 @@
+import { serverAccounts } from './mode';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Icon } from '../_components/Icon';
@@ -11,8 +12,8 @@ export function Brand() {
   </div>;
 }
 
-export function AuthLayout({ title, intro, children }: {
-  title: string; intro?: ReactNode; children: ReactNode;
+export function AuthLayout({ title, intro, notice, children }: {
+  title: string; intro?: ReactNode; notice?: ReactNode; children: ReactNode;
 }) {
   return <main className="auth">
     <div className="auth-shell">
@@ -27,7 +28,7 @@ export function AuthLayout({ title, intro, children }: {
         {children}
       </section>
     </div>
-    <div className="auth-notice"><strong>Local preview</strong> · Use sample details only. Passwords are ignored and emails are simulated.</div>
+    {(notice || !serverAccounts) && <div className="auth-notice">{notice ?? <><strong>Local preview</strong> · Use sample details only. Passwords are ignored and emails are simulated.</>}</div>}
   </main>;
 }
 

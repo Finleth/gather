@@ -57,7 +57,7 @@ export function ServiceSetupForm({ draft, onChange, onSubmit }: { draft: Service
   );
 }
 
-export function RecurringServiceGroup({ service, roles, teams, events, onEditService, onAddRole, onEditRole }: { service: RecurringService; roles: Slot[]; teams: Team[]; events: ScheduledEvent[]; onEditService: () => void; onAddRole: () => void; onEditRole: (slot: Slot) => void }) {
+export function RecurringServiceGroup({ service, roles, teams, events, onEditService, onAddRole, onEditRole }: { service: RecurringService; roles: Slot[]; teams: Team[]; events: ScheduledEvent[]; onEditService?: () => void; onAddRole?: () => void; onEditRole?: (slot: Slot) => void }) {
   const [expanded, setExpanded] = useState(false);
   const rolesId = useId();
   const toggleLabel = expanded ? 'Hide segments' : 'Show segments';
@@ -82,10 +82,10 @@ export function RecurringServiceGroup({ service, roles, teams, events, onEditSer
           </div>
           <p>{service.repeatMode === 'monthly-date' ? `Day ${service.dayOfMonth} of each month` : dayNames[service.day]} · {service.time} · {roles.length} {roles.length === 1 ? 'segment' : 'segments'}</p>
         </div>
-        <div className="heading-actions flex gap-2 compact:w-full">
+        {onEditService && onAddRole && <div className="heading-actions flex gap-2 compact:w-full">
           <button className="button secondary small-button" onClick={onEditService}><Icon name="edit" /> Edit service</button>
           <button className="button primary small-button" onClick={onAddRole}><Icon name="plus" /> Add segment</button>
-        </div>
+        </div>}
       </div>
       <div id={rolesId} className="mt-4" hidden={!expanded}>
         {expanded && (roles.length ? (
@@ -107,7 +107,7 @@ export function RecurringServiceGroup({ service, roles, teams, events, onEditSer
                     <span>{staffingLabel}</span>
                     <span>{upcomingCount} upcoming</span>
                   </p>
-                  <button className="row-action" aria-label={`Edit ${slot.name}`} onClick={() => onEditRole(slot)}><Icon name="edit" /></button>
+                  {onEditRole && <button className="row-action" aria-label={`Edit ${slot.name}`} onClick={() => onEditRole(slot)}><Icon name="edit" /></button>}
                 </li>
               );
             })}

@@ -2,7 +2,9 @@
 
 [Integration plan](README.md) · [API](api.md) · [Scheduling](scheduling.md)
 
-Proposed relational model. Use UUID entity keys, timestamptz for instants, date for local calendar days, time without timezone for service wall times, and integer minutes for offsets. Include creation and update timestamps where applicable. Mutable aggregates have an incrementing revision. Child mutations bump the parent revision in the same transaction.
+[Migration 0001](../../apps/api/drizzle/0001_identity.sql) implements password identity, sessions, registration links, tokens and singleton settings. It locks the legacy table and halts on populated databases before changing data. Shared email addresses are allowed. Login names are unique under PostgreSQL lower(). The initial admin command locks the settings row and checks for existing users in the same transaction.
+
+Audit entries currently store actor, entity, action and timestamp. Email deliveries store recipient user ID, entity ID, kind, deduplication key, status, attempts and timestamps. Account notifications store recipient, related entity, kind, deduplication key and visibility/read times. Password reset and verification use separate token purposes and store only digests. Both password changes and recovery invalidate outstanding recovery tokens. Password and profile changes increment the user revision. The additional fields and tables below describe the target model. Use UUID entity keys, timestamptz for instants, date for local calendar days, time without timezone for service wall times, and integer minutes for offsets. Include creation and update timestamps where applicable. Mutable aggregates have an incrementing revision. Child mutations bump the parent revision in the same transaction.
 
 ## Identity and membership
 

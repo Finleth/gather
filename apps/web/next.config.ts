@@ -2,5 +2,12 @@ import type { NextConfig } from 'next';
 import { PHASE_DEVELOPMENT_SERVER } from 'next/constants';
 
 export default function nextConfig(phase: string): NextConfig {
-  return phase === PHASE_DEVELOPMENT_SERVER ? { distDir: '.next-dev' } : {};
+  if (phase !== PHASE_DEVELOPMENT_SERVER) return {};
+  const api = process.env.API_ORIGIN ?? 'http://127.0.0.1:3001';
+  return {
+    distDir: '.next-dev',
+    async rewrites() {
+      return [{ source: '/api/:path*', destination: `${api}/api/:path*` }];
+    },
+  };
 }

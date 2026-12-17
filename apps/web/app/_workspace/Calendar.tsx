@@ -69,8 +69,8 @@ export function MonthCalendar({ today, selectedDate, events, onSelect }: {
 export function EventRow({ event, people, slot, onClick }: { event: ScheduledEvent; people: Person[]; slot?: Slot; onClick: () => void }) {
   const staffing = eventStaffing(event, slot);
   const assigned = people.length === 0 ? 'Unassigned' : people.length === 1 ? people[0].name : `${people.length} assigned`;
-  const details = event.oneOff && event.segments
-    ? `${event.time} · One-off service · ${event.segments.length} ${event.segments.length === 1 ? 'segment' : 'segments'}`
-    : event.segments ? `${event.time} · ${event.segments.length} segments · ${people.length} people assigned` : `${event.time} · ${staffing.mode === 'all' ? 'All available' : `${staffing.count} needed`}`;
+  const details = event.segments
+    ? `${event.time} · ${event.oneOff ? 'One-off service · ' : ''}${event.segments.length} ${event.segments.length === 1 ? 'segment' : 'segments'}`
+    : `${event.time} · ${staffing.mode === 'all' ? 'All available' : `${staffing.count} needed`}`;
   return <button className={`event-row ${event.segments ? 'service-event-row' : ''}`} onClick={onClick}><div className="event-date flex w-[31px] flex-none flex-col items-center gap-0.5"><strong>{dateLabel(event.date, { day: '2-digit' })}</strong><small>{dateLabel(event.date, { month: 'short' }).toUpperCase()}</small></div><span className="h-[29px] w-[3px] flex-none rounded-sm" style={{ background: slot?.color ?? '#b88361' }} /><span className="event-info flex min-w-0 flex-1 flex-col gap-1"><strong>{event.title}</strong><small>{details}</small></span><span className="assigned-person assigned-group">{people.slice(0, 3).map(person => <Avatar key={person.id} person={person} size="small" />)}<span>{assigned}</span></span><span className="event-open"><Icon name="arrow" /></span></button>;
 }

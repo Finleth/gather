@@ -1,8 +1,10 @@
 # Gather integration plan
 
-Design agreed in discovery, December 2026. This describes the target system. The [current preview](../../README.md) still stores sample data in the browser. NestJS exposes health checks and Drizzle has one users table. No accounts, migrations or deployments are created by this plan.
+Design agreed in discovery, December 2026. This describes the target system. The [local application](../../README.md#local-accounts) uses PostgreSQL and TanStack Query for password signup, verification, approval, profile editing, recovery and sessions. The [standalone demo](../../README.md#standalone-demo) stores sample data in the browser. The production demo remains isolated from this API.
 
 Start with [the first end-to-end milestone](rollout.md). Use the [API contract](api.md), [database design](database.md) and [scheduling rules](scheduling.md) together. Names, payloads and implementation details are proposed defaults. Explicit product decisions take priority.
+
+The local application and standalone demo share [workspace navigation](../../apps/web/app/_workspace/WorkspaceShell.tsx). The [signed-in workspace](../../apps/web/app/_workspace/MemberWorkspace.tsx) reads the account, church timezone and admin review queue from the API. The [sample schedule](../../apps/web/app/_workspace/SampleSchedule.tsx) uses shared team and service templates to generate read-only events with no volunteers. The bell shows a sample notification. The directory stays empty until connected. Sample identities, stored assignments and editing tools stay in the standalone demo.
 
 ## Architecture
 
@@ -18,7 +20,7 @@ Browser on one HTTPS origin
 
 The browser uses TanStack Query and fetch against relative /api URLs. The edge routes API requests directly to NestJS. Next.js serves the UI without API handlers. The first-party API is internet-reachable. NestJS must authenticate, authorize and validate every operation, with explicit exceptions for onboarding, login and recovery. Keep detailed readiness checks internal. Use the same paths locally through a development proxy. Keep existing direct local health checks working.
 
-- Add packages/shared to npm workspaces, both builds, Docker dependency installation and test configuration. Export Zod input and response schemas, inferred types, constants and time conversions. Keep Drizzle rows and the scheduler inside the API.
+- The packages/shared workspace exports Zod schemas and inferred types for password onboarding. Extend it with shared constants and time conversions as needed. Keep Drizzle rows and the scheduler inside the API.
 - Cache server data by signed-in identity, resource and range. Keep form drafts, filters and selections in React. Clear caches on logout or account change. Disable shared caching of private responses.
 - Optimistically join a team, change simple preferences and mark notifications read. Roll back failures, then refetch affected queries. Wait for server confirmation for destructive or cross-record changes, claims, generation and publishing. Preserve edits on a stale revision and offer reload.
 - Use server time and an admin Settings page with an IANA timezone, initially America/Los_Angeles. Clients display church-local dates regardless of device timezone.

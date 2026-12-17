@@ -58,7 +58,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .help-card button svg { width: 13px; }
 .account-button { @apply w-full flex items-center gap-2.5 bg-transparent text-left cursor-pointer; border: 0; border-top: 1px solid #f0f1ed; padding: 14px 7px 2px; }
 .user-avatar, .top-avatar { @apply w-8 h-8 grid place-items-center flex-none rounded-[50%] text-[10px] font-bold; background: #dfe7dc; color: #56715d; }
-.account-button > span:nth-child(2) { flex: 1; }
+.account-button > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
 .more { color: #8c9790; letter-spacing: 1px; font-size: 12px; }
 .topbar { @apply h-17 px-11 py-0 bg-white flex items-center; border-bottom: 1px solid #edf0ec; }
 .saved-label { @apply flex items-center gap-1.5 text-[10px]; color: #98a29b; }
@@ -101,6 +101,24 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .inline-link svg, .text-button svg, .calendar-legend button svg { @apply w-3 h-3; }
 .panel { padding: 19px; }
 .panel h2, .tip-card h2 { margin: 5px 0 0; color: #35443a; font: 700 15px var(--font-heading); letter-spacing: -.25px; }
+.overview-schedule { @apply mt-[15px] grid grid-cols-[minmax(0,1.5fr)_minmax(280px,.85fr)] gap-[15px] reduced:grid-cols-[minmax(0,1.3fr)_minmax(250px,.9fr)] narrow:grid-cols-[minmax(0,1.15fr)_minmax(220px,.85fr)] compact:mt-2.5 compact:grid-cols-1 compact:gap-2.5; }
+.overview-people { @apply mt-[15px] grid grid-cols-[minmax(0,1.4fr)_minmax(270px,.9fr)] gap-[15px] narrow:grid-cols-1 compact:mt-2.5 compact:gap-2.5; }
+.workspace-empty { @apply flex flex-col items-center justify-center text-center gap-2 py-10 px-2 text-xs text-soft; }
+.workspace-empty strong { @apply text-[13px] text-deep; }
+.workspace-empty .stat-icon { @apply size-10 rounded-xl mb-1; }
+.workspace-settings { max-width: 760px; margin: 34px auto 0; }
+.workspace .account-button[aria-current="page"] { background: #edf4ee; border-radius: 8px; }
+.workspace .mobile-approvals { display: none; }
+.notification-button { @apply grid size-7 p-0 place-items-center cursor-pointer text-soft bg-transparent; border: 0; }
+.notification-panel { @apply fixed m-0 text-xs text-soft shadow-md; inset: 60px 44px auto auto; width: min(280px, calc(100% - 34px)); }
+.approval-row .member-copy { overflow-wrap: anywhere; }
+.approvals-panel > p[role] { @apply text-xs px-5 text-soft; }
+.modal-card.invitation { position: fixed; margin: auto; width: min(440px, calc(100% - 32px)); }
+.modal-card.invitation::backdrop { background: #1e2b2366; backdrop-filter: blur(3px); }
+.invitation .modal-intro { @apply text-xs leading-relaxed text-soft; }
+.invitation [role=status] { @apply text-xs text-center text-soft; }
+.invitation .modal-submit { margin-top: 18px; }
+.tip-decoration { pointer-events: none; }
 .schedule-panel { padding-bottom: 0; }
 .event-row { @apply w-full min-h-[61px] px-0 py-2 flex items-center gap-[11px] bg-transparent text-left cursor-pointer; border: 0; border-bottom: 1px solid #f0f2ef; }
 .event-row:hover .event-info strong { color: #58745f; }
@@ -307,7 +325,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .sidebar > :not(.workspace-nav) { display: none; }
   .workspace-nav {
     flex: 1;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
   }
   .nav-item {
     height: auto;
@@ -321,6 +340,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .workspace-nav .nav-text { display: block; }
   .toast { bottom: calc(var(--mobile-nav-height) + 12px); }
   .topbar { @apply h-14.5 px-[17px] py-0; }
+  .workspace .mobile-approvals { display: inline-flex; }
+  .mobile-approvals[aria-current="page"] { text-decoration: underline; text-underline-offset: 4px; }
+  .notification-panel { inset: 52px 17px auto auto; }
+  .topbar .text-button { white-space: nowrap; }
+  .mobile-approvals .approval-count { display: inline; }
   .mobile-brand { @apply flex items-center text-deep; font: 800 15px var(--font-heading); letter-spacing: -.5px; }
   .mobile-brand .brand-mark { @apply w-7 h-7 mr-[7px]; border-radius: 8px; }
   .mobile-brand .brand-mark svg { width: 15px; }
@@ -356,9 +380,11 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .app-footer { padding-bottom: 15px; }
   .app-footer > span:last-child { font-size: 8px; }
   .slot-card { min-height: 202px; }
-  .approval-row { @apply px-[13px] py-[11px] gap-1.5; }
-  .approval-row .member-copy { margin-right: auto; }
-  .approval-row .member-copy small { @apply overflow-hidden text-ellipsis whitespace-nowrap; max-width: 140px; }
+  .approvals-panel .directory-toolbar { @apply flex-wrap gap-2 px-0; }
+  .approval-row { @apply px-0 py-4 gap-2 flex-wrap justify-end; }
+  .approval-row .member-copy strong { font-size: 13px; }
+  .approval-row .member-copy small { font-size: 11px; }
+  .approval-row .small-button { @apply min-h-9 px-3 text-xs; }
   .small-button { @apply min-h-[29px] px-2 py-0 text-[8px]; }
   .modal-backdrop { @apply items-end p-2; }
   .modal-card { max-height: calc(100vh - 20px); padding: 23px 20px; border-radius: 14px 14px 9px 9px; }

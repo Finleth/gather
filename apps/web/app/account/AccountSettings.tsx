@@ -1,15 +1,17 @@
-import { GoogleSettings } from './GoogleSettings';
+import { GoogleLinkRow, GoogleSettings } from './GoogleSettings';
 import { PasswordSettings } from './PasswordSettings';
 import type { PreviewAccount } from '../_accounts/preview';
 import { Icon } from '../_components/Icon';
-import { ProfileSettings } from './ProfileSettings';
+import { ProfileSettings, type ProfileProps } from './ProfileSettings';
 
-export function AccountSettings({ account }: { account: PreviewAccount }) {
+export function AccountSettings({ account, onSave }: ProfileProps & {
+  account: PreviewAccount | (ProfileProps['account'] & { email: string; username?: string });
+}) {
   return <>
     <h1>Account settings</h1>
     <div className="settings-sections">
-      <ProfileSettings account={account} />
-      <section aria-labelledby="signin-heading">
+      <ProfileSettings account={account} onSave={onSave} />
+      <section className="settings-card" aria-labelledby="signin-heading">
         <h2 id="signin-heading"><Icon name="lock" /> Sign-in details</h2>
         {account.username && <div className="settings-row">
           <span className="settings-label">Username</span>
@@ -20,7 +22,7 @@ export function AccountSettings({ account }: { account: PreviewAccount }) {
           <span className="settings-value">{account.email}</span>
         </div>
         <PasswordSettings hasPassword={Boolean(account.username)} />
-        <GoogleSettings account={account} />
+        {'requested' in account ? <GoogleSettings account={account} /> : <GoogleLinkRow />}
       </section>
     </div>
   </>;

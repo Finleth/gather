@@ -1,0 +1,204 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { useQuery } from '@tanstack/react-query';
+import type { ActiveAccount } from '@gather/shared';
+import { api } from '../_accounts/api';
+import { AdminTools, Invitation, useApprovals } from '../_accounts/AdminTools';
+import { Icon } from '../_components/Icon';
+import { EventRow, MonthCalendar } from './Calendar';
+import { initialSlots, initialTeams } from './fixtures';
+import { TeamFilter } from './PeopleDirectory';
+import { SampleDay, sampleEvents, SampleServices, SampleTeams } from './SampleSchedule';
+import { filterSchedule, fullDate } from './schedule';
+import { sectionFromHash, WorkspaceShell, type Section } from './WorkspaceShell';
+
+function useChurchDate(userId: string, enabled: boolean) {
+  const settings = useQuery({
+    queryKey: ['settings', userId], enabled,
+    queryFn: async () => new Intl.DateTimeFormat('sv-SE', { timeZone: (await api('settings')).timezone }),
+    staleTime: 60000,
+  });
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    if (!enabled) return;
+    const timer = window.setInterval(() => setNow(new Date()), 60000);
+    return () => window.clearInterval(timer);
+  }, [enabled]);
+  return { today: settings.data?.format(now), failed: settings.isError, retry: settings.refetch };
+}
+
+function DirectoryPlaceholder() {
+  return <div className="workspace-empty">
+    <span className="stat-icon green"><Icon name="people" /></span>
+    <strong>The directory isn’t available yet</strong>
+    <span>This is where you’ll find people and the teams they serve on.</span>
+  </div>;
+}
+
+function Summary({ title, icon, color, value, action, onClick }: {
+  title: string; icon: string; color: string; value?: number; action: string; onClick: () => void;
+}) {
+  return <div className="stat-card">
+    <div className="stat-top"><span>{title}</span><span className={'stat-icon ' + color}><Icon name={icon} /></span></div>
+    <div className="stat-value">{value ?? '—'}</div>
+    <div className="stat-foot"><button className="inline-link" onClick={onClick}>{action} <Icon name="arrow" /></button></div>
+  </div>;
+}
+
+type Props = {
+  user: ActiveAccount;
+  logout: () => void;
+  error: string;
+  settings?: ReactNode;
+};
+
+export function MemberWorkspace({ user, settings, logout, error }: Props) {
+  const router = useRouter();
+  const [section, setSection] = useState(() => sectionFromHash(window.location.hash, user.isAdmin));
+  const [team, setTeam] = useState('all');
+  const [day, setDay] = useState('');
+  const [inviting, setInviting] = useState(false);
+  const pending = useApprovals(user.id, 'pending', user.isAdmin);
+  const count = pending.data?.length;
+  const showSamples = !settings && section !== 'People' && section !== 'Approvals';
+  const { today, failed, retry } = useChurchDate(user.id, showSamples);
+  const events = useMemo(() => today ? sampleEvents(today) : [], [today]);
+  const visible = filterSchedule(events, initialSlots, team);
+  const selected = day || visible[0]?.date || today;
+
+  useEffect(() => {
+    function followHash() {
+      setSection(sectionFromHash(window.location.hash, user.isAdmin));
+      setDay('');
+      setTeam('all');
+      setInviting(false);
+    }
+    window.addEventListener('popstate', followHash);
+    window.addEventListener('hashchange', followHash);
+    return () => {
+      window.removeEventListener('popstate', followHash);
+      window.removeEventListener('hashchange', followHash);
+    };
+  }, [user.isAdmin]);
+
+  function navigate(next: Section, date = '', teamId = 'all') {
+    const url = next === 'Overview' ? '/' : '/#' + next.toLowerCase();
+    if (settings) return router.push(url);
+    if (section !== next) window.history.pushState(null, '', url);
+    setTeam(teamId);
+    setDay(date);
+    setSection(next);
+    document.scrollingElement?.scrollTo(0, 0);
+  }
+
+  const invite = user.isAdmin && <button className="button primary" onClick={() => setInviting(true)}>
+    <Icon name="plus" /> Invite someone
+  </button>;
+  const calendar = today
+    ? <MonthCalendar today={today} events={visible} selectedDate={section === 'Schedule' ? selected : undefined}
+        onSelect={date => navigate('Schedule', date, team)} />
+    : <div className="panel empty-state" role="status">
+        {failed ? <>Calendar unavailable. <button className="text-button" onClick={() => retry()}>Retry calendar</button></>
+          : 'Loading calendar…'}
+      </div>;
+
+  function content() {
+    if (settings) return <div className="member-home workspace-settings">{settings}</div>;
+    if (section === 'Approvals' && user.isAdmin) {
+      return <AdminTools userId={user.id} pending={pending} onInvite={() => setInviting(true)} />;
+    }
+    if (section === 'Schedule') return <>
+      <div className="page-heading">
+        <div><h1>Schedule</h1><p>Select a day to see its services and segments.</p></div>
+        <TeamFilter value={team} teams={initialTeams} label="Filter schedule by team" onChange={setTeam} />
+      </div>
+      <div className="schedule-layout">
+        {calendar}
+        {selected && <SampleDay date={selected} events={visible} />}
+      </div>
+    </>;
+    if (section === 'Teams') return <SampleTeams onSchedule={id => navigate('Schedule', '', id)} />;
+    if (section === 'Services' && user.isAdmin) return today ? <SampleServices events={events} /> : calendar;
+    if (section === 'People') return <>
+      <div className="page-heading">
+        <div><div className="eyebrow">SHARED DIRECTORY</div><h1>People</h1></div>
+        {invite}
+      </div>
+      <section className="panel"><DirectoryPlaceholder /></section>
+    </>;
+    return <>
+      <div className="page-heading">
+        <div>
+          <div className="eyebrow">{today && fullDate.format(new Date(today)).toUpperCase()}</div>
+          <h1>Welcome, {user.firstName} <span>✦</span></h1>
+          <p>Here’s what’s coming up.</p>
+        </div>
+        {invite}
+      </div>
+      <div className="grid grid-cols-[repeat(3,1fr)] gap-[15px] compact:grid-cols-1 compact:gap-[9px]">
+        <Summary title="Active people" icon="people" color="green" action="View directory" onClick={() => navigate('People')} />
+        <Summary title="Upcoming events" value={today ? events.length : undefined} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
+        {user.isAdmin
+          ? <Summary title="Pending approvals" icon="check" color="lavender" value={count} action="Review requests" onClick={() => navigate('Approvals')} />
+          : <Summary title="Teams" value={initialTeams.length} icon="people" color="lavender" action="View teams" onClick={() => navigate('Teams')} />}
+      </div>
+      <div className="overview-schedule">
+        <section className="panel schedule-panel">
+          <div className="flex items-center justify-between gap-4">
+            <div><div className="panel-kicker">UP NEXT</div><h2>Upcoming schedule</h2></div>
+            <button className="text-button" onClick={() => navigate('Schedule')}>View schedule <Icon name="arrow" /></button>
+          </div>
+          {events.slice(0, 5).map(event => <EventRow key={event.id} event={event} people={[]}
+            onClick={() => navigate('Schedule', event.date)} />)}
+          {!today && <div className="empty-state">{failed ? 'Schedule unavailable.' : 'Loading services…'}</div>}
+        </section>
+        {calendar}
+      </div>
+      <div className="overview-people">
+        <section className="panel team-panel">
+          <div className="flex items-center justify-between gap-4">
+            <h2>People</h2>
+            <button className="text-button" onClick={() => navigate('People')}>View people <Icon name="arrow" /></button>
+          </div>
+          <DirectoryPlaceholder />
+        </section>
+        <section className="tip-card">
+          <span className="tip-orbit">✳</span><div className="panel-kicker">A LITTLE NUDGE</div>
+          <h2>{user.isAdmin ? 'Bring your team together.' : 'Keep your profile up to date.'}</h2>
+          <p>{user.isAdmin ? 'Send an invitation link, then review each request after email verification.'
+            : 'You can update your name, phone number and password in account settings.'}</p>
+          <button onClick={() => user.isAdmin ? navigate('Approvals') : router.push('/account')}>
+            {user.isAdmin ? 'Review account requests' : 'Edit my profile'} <Icon name="arrow" />
+          </button>
+          <div className="tip-decoration">✳</div>
+        </section>
+      </div>
+    </>;
+  }
+
+  return <WorkspaceShell viewer={user} admin={user.isAdmin} section={settings ? 'Account' : section}
+    navigate={navigate} pending={count} upcoming={today ? events.length : undefined}
+    help={<div className="help-card">
+      <span className="help-icon">✳</span><strong>Need a hand?</strong>
+      <p>{user.isAdmin ? 'New requests appear after volunteers verify their email.' : 'Select your initials to update your profile or password.'}</p>
+    </div>}
+    toolbar={<>
+      <button className="text-button" onClick={logout}>Sign out</button>
+      {user.isAdmin && <button className="text-button mobile-approvals" aria-current={!settings && section === 'Approvals' ? 'page' : undefined} onClick={() => navigate('Approvals')}>
+        Approvals {!!count && <span className="approval-count">{count}</span>}
+      </button>}
+      <button className="notification-button" aria-label="Notifications" popoverTarget="notifications"><Icon name="bell" /></button>
+      <div className="panel notification-panel" id="notifications" popover="auto">
+        <strong>Sample notification</strong>
+        <p className="mb-0">The Sunday and Wednesday schedules are ready to view.</p>
+      </div>
+    </>}>
+    {error && <p role="alert">{error}</p>}
+    {showSamples && <div className="preview-banner py-2 text-[11px] text-soft">
+      <span className="preview-spark">✦</span>
+      <span><strong>Sample data</strong> · Teams and schedules are read-only. No volunteers are assigned.</span>
+    </div>}
+    {content()}
+    {user.isAdmin && inviting && <Invitation onClose={() => setInviting(false)} />}
+  </WorkspaceShell>;
+}

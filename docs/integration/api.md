@@ -2,7 +2,11 @@
 
 [Integration plan](README.md) · [Scheduling rules](scheduling.md) · [Database](database.md)
 
-Proposed paths below are relative to /api. The current application only has the [health checks](../../apps/api/src/app.controller.ts). Build one feature at a time with shared Zod contracts and real HTTP tests. Do not expose Drizzle rows directly.
+Paths below are relative to /api. The [local account controller](../../apps/api/src/accounts/accounts.controller.ts) implements password signup, verification and resend, login, refresh, logout, password recovery, GET /me, PATCH /me, POST /me/password, GET /settings, invitation rotation, approval listing and decisions. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
+
+During local development send the configured Origin and X-Gather-Request header with value 1 for every POST or PATCH. The API limits each mutation route to 20 requests per minute per source IP in one process. A development proxy can share a single IP across callers. Review proxy trust and shared throttling before deployment. Cookies use the /api path, HttpOnly and SameSite=Lax, with Secure on HTTPS. Refresh rotates the credential without extending the original 30-day lifetime.
+
+Rotation returns an inviteToken for registration. Verification emails carry a 24-hour token in the URL fragment. The development verification page sends it only on confirmation. Invite links use `/join#invite=…` and recovery links use `/reset-password#token=…`. The browser removes fragments after reading them. GET /me returns only status before approval. Active accounts receive their own profile, username, ID, revision and admin flag. PATCH /me requires firstName, lastName, phone (empty to clear) and expectedRevision. A stale revision returns 409. Email changes are pending. GET /settings currently returns the church timezone. Build one feature at a time with shared Zod contracts and real HTTP tests. Do not expose Drizzle rows directly.
 
 ## Conventions
 
@@ -22,7 +26,7 @@ Proposed paths below are relative to /api. The current application only has the 
 | POST /auth/google | Verify Google credential. Return a session for a linked account or short-lived signup proof and profile for a valid invite. Submit a complete Google profile to /auth/register automatically on selection. Never merge by email. |
 | POST /auth/verify-email, /auth/resend-verification | Consume token or request resend for the current unverified applicant using the signup session. Issue one admin review notification on verification. |
 | POST /auth/login, /auth/refresh, /auth/logout | Username and password login, refresh rotation or session revocation. Set or expire cookies. |
-| POST /auth/forgot-password, /auth/reset-password | Request by username for accounts with password sign-in or submit a single-use token plus new password. Revoke sessions on reset. |
+| POST /auth/forgot-password, /auth/reset-password | POST a username for a generic 202 response. Verified password accounts receive a 30-minute single-use link. Submit token and newPassword for 204. A new request supersedes older links. A successful reset revokes all sessions for the affected user. |
 | GET /me | Own status and permitted capabilities. Include personal settings only for approved users. Return a nullable username and the enabled sign-in methods. |
 | PATCH /me, POST /me/link-google | Update own profile or explicitly link credentials after reauthentication. Verify changed email before replacing the verified address. |
 | POST /me/link-password | Active Google-only account. Require recent Google reauthentication. Add a unique username and password hash together, keeping the Google identity and current session. |

@@ -19,6 +19,21 @@ export function ApprovalQueue({ accounts, onInvite, notify }: {
     }
   }
 
+  return <ApprovalList rows={rows} filter={filter} setFilter={setFilter} decide={decide} onInvite={onInvite}
+    feedback={error && <p role="alert">{error}</p>} />;
+}
+
+type Applicant = { id: string; firstName: string; lastName: string; email: string; requested?: string };
+export function ApprovalList({ rows, filter, setFilter, decide, onInvite, feedback, busy, loading }: {
+  rows?: Applicant[];
+  filter: 'pending' | 'declined';
+  setFilter: (filter: 'pending' | 'declined') => void;
+  decide: (id: string, status: 'declined' | 'active') => void;
+  onInvite: () => void;
+  feedback?: React.ReactNode;
+  busy?: boolean;
+  loading?: boolean;
+}) {
   return <>
     <div className="page-heading">
       <div>
@@ -38,24 +53,25 @@ export function ApprovalQueue({ accounts, onInvite, notify }: {
             </button>
           ))}
         </div>
-        <strong>{rows.length} {rows.length === 1 ? 'request' : 'requests'}</strong>
+        <strong>{!loading && rows && <>{rows.length} {rows.length === 1 ? 'request' : 'requests'}</>}</strong>
       </div>
-      {error && <p role="alert">{error}</p>}
-      {rows.map(account => {
+      {feedback}
+      {loading && <p className="empty-state">Loading requests…</p>}
+      {rows?.map(account => {
         const name = `${account.firstName} ${account.lastName}`.trim();
         return <div className="approval-row" key={account.id}>
           <span className="avatar approval-avatar">{account.firstName[0]}{account.lastName[0]}</span>
-          <span className="member-copy flex min-w-0 flex-1 flex-col gap-1">
+          <span className="member-copy flex min-w-0 flex-1 compact:flex-[1_1_calc(100%-44px)] flex-col gap-1">
             <strong>{name}</strong>
-            <small>{account.email} · Requested {account.requested.toLowerCase()}</small>
+            <small>{account.email}{account.requested && ' · Requested ' + account.requested.toLowerCase()}</small>
           </span>
-          {filter === 'pending' && <button className="button secondary small-button" aria-label={`Decline ${name}`}
+          {filter === 'pending' && <button className="button secondary small-button" disabled={busy} aria-label={`Decline ${name}`}
             onClick={() => decide(account.id, 'declined')}>Decline</button>}
-          <button className="button primary small-button" aria-label={`Approve ${name}`}
+          <button className="button primary small-button" disabled={busy} aria-label={`Approve ${name}`}
             onClick={() => decide(account.id, 'active')}><Icon name="check" /> Approve</button>
         </div>;
       })}
-      {!rows.length && <p className="empty-state">{filter === 'pending' ? 'You’re all caught up. New requests will appear here.' : 'No declined requests.'}</p>}
+      {rows?.length === 0 && <p className="empty-state">{filter === 'pending' ? 'You’re all caught up. New requests will appear here.' : 'No declined requests.'}</p>}
     </section>
     <div className="approval-info"><span>i</span><p>Approved members start with no teams. You can reconsider declined requests at any time.</p></div>
   </>;
