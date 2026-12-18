@@ -1,10 +1,10 @@
 # Gather integration plan
 
-Design agreed in discovery, December 2026. This describes the target system. The [local application](../../README.md#local-accounts) uses PostgreSQL and TanStack Query for password and Google signup, verification, approval, profile editing, credential linking, recovery and sessions. Google requires a configured OAuth client. The [standalone demo](../../README.md#standalone-demo) stores sample data in the browser. The hosted application uses the account API.
+Design agreed in discovery, December 2026. This describes the target system. The [local application](../../README.md#local-accounts) uses PostgreSQL and TanStack Query for password and Google signup, verification, approval, profile editing, credential linking, recovery, sessions and account access management. Google requires a configured OAuth client. The [standalone demo](../../README.md#standalone-demo) stores sample data in the browser. The hosted application uses the account API.
 
 Start with [the first end-to-end milestone](rollout.md). Use the [API contract](api.md), [database design](database.md) and [scheduling rules](scheduling.md) together. Names, payloads and implementation details are proposed defaults. Explicit product decisions take priority.
 
-The local application and standalone demo share [workspace navigation](../../apps/web/app/_workspace/WorkspaceShell.tsx). The [signed-in workspace](../../apps/web/app/_workspace/MemberWorkspace.tsx) reads the account, church timezone and admin review queue from the API. The [sample schedule](../../apps/web/app/_scheduling/sampleEvents.ts) uses shared team and service templates to generate read-only events with no volunteers. The bell shows a sample notification. The directory stays empty until connected. Sample identities, stored assignments and editing tools stay in the standalone demo.
+The local application and standalone demo share [workspace navigation](../../apps/web/app/_workspace/WorkspaceShell.tsx). The [signed-in workspace](../../apps/web/app/_workspace/MemberWorkspace.tsx) reads the account, church timezone, People directory and admin review queue from the API. The [sample schedule](../../apps/web/app/_scheduling/sampleEvents.ts) uses shared team and service templates to generate read-only events with no volunteers. The bell shows a sample notification. Active members and admins use the same People directory and Overview people summary. Admins receive additional access-management fields and actions. Team membership and participation data await integration. Sample identities, stored assignments and editing tools stay in the standalone demo.
 
 ## Feature map
 
@@ -14,10 +14,11 @@ Next.js routes live in [apps/web/app](../../apps/web/app). The underscore folder
 |---|---|---|
 | Sign-in, sessions and password recovery | `_accounts` | [AuthModule](../../apps/api/src/auth/auth.module.ts) |
 | Signup, verification, invitations, Google linking and approvals | `_accounts`, `google/return`, `verify-email` | [AccountsModule](../../apps/api/src/accounts/accounts.module.ts) |
+| Administrative roles and suspension | `_people/ServerPeopleDirectory.tsx` | [UsersModule](../../apps/api/src/users/users.module.ts) |
 | Profile and sign-in settings | `account` | [UsersModule](../../apps/api/src/users/users.module.ts) |
 | Workspace timezone | `_settings` | [SettingsModule](../../apps/api/src/settings/settings.module.ts) |
 | Account notices | `_notifications` | [NotificationsModule](../../apps/api/src/notifications/notifications.module.ts) records notices during onboarding. The bell still shows sample content. |
-| Teams and directory | `_teams`, `_people` | Team fixtures. Sample people are exclusive to the standalone demo. |
+| Teams and directory | `_teams`, `_people` | Team fixtures and the role-aware People API in UsersModule. Sample people are exclusive to the standalone demo. |
 | Participation and unavailable dates | `_availability` | Standalone demo only |
 | Service templates and segment editing | `_services` | Templates shared by both modes. Editing is exclusive to the standalone demo. |
 | Calendar, generation and team filtering | `_scheduling` | Browser scheduling helpers and read-only samples pending API integration |
@@ -55,7 +56,7 @@ One voluntary signup creates one schedulable account. No household profiles, gue
 4. For a signed-in password change, verify the current password before accepting the new one and keep the current session signed in while revoking other sessions on success. For forgotten passwords, accept a username and send a single-use, expiring link to the account's verified address. Anyone controlling a shared mailbox can recover its password accounts. Use a generic response, rate limits and [OWASP recovery guidance](https://cheatsheetseries.owasp.org/cheatsheets/Forgot_Password_Cheat_Sheet.html). Use [Argon2id](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) for passwords.
 5. Proposed session design uses a 15-minute access JWT and a rotating refresh credential with a fixed lifetime of 30 days from login. Use Secure, HttpOnly, SameSite cookies, CSRF protection and origin checks on mutations. Validate signature, issuer, audience, expiry and current session, account and role on the server. Never persist credentials in browser storage. See [OWASP session guidance](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html).
 
-Members may read names, team memberships and the whole published schedule. Keep contact details, usernames, availability, opt-ins and frequency out of member-facing directory and schedule responses. Members can manage their own participation. Admins have the same personal capabilities plus approvals, settings, teams, scheduling, role management and editing others' participation. Protect the active admin count transactionally.
+Members may read names, roles, team memberships and the whole published schedule. Keep contact details, usernames, availability, opt-ins and frequency out of member-facing directory and schedule responses. Members can manage their own participation. Admins have the same personal capabilities plus approvals, settings, teams, scheduling, role management and editing others' participation. The shared People directory reads one endpoint using the current account's existing admin flag. Members see active accounts' names, roles and status. Admins additionally see the active admin count, suspended accounts, email addresses and revisions for access management. Access changes protect the active admin count transactionally and audit the actor and affected account. Suspension revokes all sessions and unused recovery links. Reactivation requires a fresh sign-in.
 
 ## Notifications and delivery
 

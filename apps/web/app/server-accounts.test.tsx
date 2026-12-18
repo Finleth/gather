@@ -19,6 +19,10 @@ const member = {
   id: '7e1eda60-2952-4777-b578-a3969d99d3dc', status: 'active', isAdmin: false,
   firstName: 'Cleo', lastName: 'Lee', email: 'family@example.test', phone: null, username: 'cleo', revision: 1, googleLinked: false,
 };
+const publicPerson = ({ id, firstName, lastName, isAdmin }: typeof member) => ({ id, firstName, lastName, isAdmin, status: 'active' });
+const publicMember = publicPerson(member);
+const publicAdmin = { ...publicMember, id: 'ad3d4523-345f-4d4f-9469-e00adfd55dae', firstName: 'Kai', isAdmin: true };
+const memberDirectory = { canManageAccess: false, items: [publicMember, publicAdmin] };
 const token = 'g'.repeat(43);
 
 beforeEach(() => {
@@ -93,7 +97,7 @@ it('requires an invitation and submits its fragment with the password', async ()
 
 it('rechecks approval on focus and keeps invitations and approvals admin-only', async () => {
   http.mockResolvedValueOnce(reply({ status: 'pending' })).mockImplementation(async path =>
-    reply(path === '/api/settings' ? { timezone: 'America/Los_Angeles' } : member));
+    reply(path === '/api/settings' ? { timezone: 'America/Los_Angeles' } : path === '/api/people' ? memberDirectory : member));
   const view = render(<Account />);
   expect(await screen.findByText('Awaiting approval')).toBeInTheDocument();
   await act(async () => { window.dispatchEvent(new Event('focus')); });
@@ -147,6 +151,7 @@ it('allows admins to issue an invitation and approve a verified request', async 
   http.mockImplementation(async (url: string) => {
     if (url === '/api/me') return reply({ ...member, isAdmin: true });
     if (url === '/api/settings') return reply({ timezone: 'America/Los_Angeles' });
+    if (url === '/api/people') return reply({ canManageAccess: true, items: [] });
     if (url.endsWith('rotate')) return reply({ inviteToken: token }, 201);
     if (url.endsWith('/approve')) return reply({ status: 'active' });
     return reply({ items: [{ id: member.id, firstName: 'Kai', lastName: 'Lee', email: member.email }] });
@@ -197,10 +202,10 @@ it('requests recovery without exposing a preview link and resets using the email
 
 it('rotates only once when a workspace session has expired', async () => {
   http.mockResolvedValueOnce(reply({}, 401)).mockResolvedValueOnce(reply({})).mockResolvedValueOnce(reply(member))
-    .mockResolvedValueOnce(reply({ timezone: 'America/Los_Angeles' }));
+    .mockResolvedValueOnce(reply({ timezone: 'America/Los_Angeles' })).mockResolvedValueOnce(reply(memberDirectory));
   render(<Dashboard />);
   expect(await screen.findByText(/Welcome, Cleo/)).toBeInTheDocument();
-  expect(http.mock.calls.map(call => call[0])).toEqual(['/api/me', '/api/auth/refresh', '/api/me', '/api/settings']);
+  expect(http.mock.calls.map(call => call[0])).toEqual(['/api/me', '/api/auth/refresh', '/api/me', '/api/settings', '/api/people']);
   expect(mockReplace).not.toHaveBeenCalled();
 });
 
@@ -267,7 +272,8 @@ it('shows sample teams and schedules without preview users, assignments or admin
   const saved = JSON.stringify([{ name: 'Demo Volunteer' }]);
   localStorage.setItem(previewKey, saved);
   window.history.replaceState(null, '', '/#approvals');
-  http.mockImplementation(async path => reply(path === '/api/settings' ? { timezone: 'America/Los_Angeles' } : member));
+  http.mockImplementation(async path => reply(path === '/api/settings' ? { timezone: 'America/Los_Angeles' }
+    : path === '/api/people' ? memberDirectory : member));
   render(<Dashboard />);
   const nav = within(await screen.findByRole('navigation', { name: 'Main navigation' }));
   expect(nav.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
@@ -282,6 +288,7 @@ it('shows sample teams and schedules without preview users, assignments or admin
   expect(screen.queryByRole('navigation', { name: 'Admin navigation' })).toBeNull();
   expect(nav.queryByText('Services')).toBeNull();
   expect(screen.getByRole('heading', { name: 'Upcoming schedule' })).toBeInTheDocument();
+  expect(await screen.findByText('Kai Lee')).toBeVisible();
   expect(screen.queryByText(/workspace preview|reset demo|saved just now|demo volunteer|generate schedule/i)).toBeNull();
   expect(screen.getByText('Sample data')).toBeInTheDocument();
   const services = await screen.findAllByRole('button', { name: /Sunday morning service/ });
@@ -302,7 +309,18 @@ it('shows sample teams and schedules without preview users, assignments or admin
   await user.click(screen.getByRole('button', { name: 'Today' }));
   expect(document.querySelector('[aria-current=date]')).toHaveAttribute('aria-pressed', 'true');
   await user.click(nav.getByText('People'));
-  expect(screen.getByText(/directory isn’t available yet/i)).toBeInTheDocument();
+  const table = await screen.findByRole('table');
+  for (const column of ['Person', 'Events', 'Teams', 'Unavailable', 'Role', 'Status']) {
+    expect(within(table).getByRole('columnheader', { name: column })).toBeInTheDocument();
+  }
+  expect(within(table).getByText('Kai Lee')).toBeVisible();
+  expect(within(table).getByText('Admin')).toBeVisible();
+  expect(screen.getByText('2 people')).toBeVisible();
+  expect(screen.queryByText(/^\d+ active admins?$/)).toBeNull();
+  expect(screen.queryByText(/^\d+ active$/)).toBeNull();
+  expect(screen.queryByRole('columnheader', { name: 'Account actions' })).toBeNull();
+  expect(screen.queryByText(member.email)).toBeNull();
+  expect(within(table).queryByRole('button')).toBeNull();
   expect(screen.queryByText(/Demo Volunteer|Invite someone|Emily Chen|Sample data/i)).toBeNull();
   await user.click(nav.getByText('Teams'));
   expect(screen.getByText('Welcome team')).toBeInTheDocument();
@@ -334,7 +352,7 @@ it('groups account settings and sign out in the avatar dropdown and dismisses it
   const user = userEvent.setup();
   http.mockImplementation(async path => {
     if (path === '/api/auth/logout') return reply(null, 204);
-    return reply(path === '/api/settings' ? { timezone: 'America/Los_Angeles' } : member);
+    return reply(path === '/api/settings' ? { timezone: 'America/Los_Angeles' } : path === '/api/people' ? memberDirectory : member);
   });
   render(<Dashboard />);
   const toggle = await screen.findByRole('button', { name: 'Account menu', expanded: false });
@@ -369,4 +387,115 @@ it('keeps settings in the workspace and sends navigation back to the dashboard',
   expect(screen.getByRole('link', { name: 'Cleo Lee account settings' })).toHaveAttribute('aria-current', 'page');
   await user.click(screen.getByRole('button', { name: 'Teams' }));
   expect(mockRouter.push).toHaveBeenCalledWith('/#teams');
+});
+
+it('shows access management in the People directory, confirms changes and reloads after a conflict', async () => {
+  const user = userEvent.setup();
+  const owner = { ...member, isAdmin: true };
+  const { id, firstName, lastName, email, revision } = member;
+  const subject = { id: 'ad3d4523-345f-4d4f-9469-e00adfd55dae', firstName: 'Kai', lastName, email,
+    status: 'active', isAdmin: false, revision };
+  const row = { ...subject };
+  const ownerRow = { id, firstName, lastName, email, status: 'active', isAdmin: true, revision };
+  const endpoint = `/api/admin/users/${row.id}/access`;
+  http.mockImplementation(async (path: string, options) => {
+    if (path === '/api/me') return reply(owner);
+    if (path === '/api/people') return reply({ canManageAccess: true, items: [ownerRow, row] });
+    if (path === endpoint) {
+      const input = JSON.parse(options.body);
+      if (input.status === 'suspended') {
+        row.revision++;
+        return reply({ code: 'STALE_REVISION' }, 409);
+      }
+      Object.assign(row, { status: input.status, isAdmin: input.isAdmin, revision: row.revision + 1 });
+      return reply(row);
+    }
+    if (path === '/api/settings') return reply({ timezone: 'America/Los_Angeles' });
+    return reply({ items: [] });
+  });
+  render(<Dashboard />);
+  await user.click(await screen.findByRole('button', { name: 'Account approvals' }));
+  expect(screen.queryByRole('button', { name: 'Manage account access' })).toBeNull();
+  expect(http.mock.calls.some(([url]) => url === '/api/admin/users')).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'People' }));
+  expect(await screen.findByRole('heading', { name: 'People' })).toBeVisible();
+  const directory = await screen.findByRole('table');
+  for (const column of ['Person', 'Events', 'Teams', 'Unavailable', 'Role', 'Status', 'Account actions']) {
+    expect(within(directory).getByRole('columnheader', { name: column })).toBeInTheDocument();
+  }
+  expect(await screen.findByText('Kai Lee')).toBeVisible();
+  const kai = within(directory).getByRole('row', { name: /Kai Lee/ });
+  expect(within(kai).getByText('Member')).toBeVisible();
+  expect(within(kai).getByText('Active')).toBeVisible();
+  expect(within(kai).getAllByText('—')).toHaveLength(3);
+  expect(screen.getByRole('combobox', { name: 'Filter people by team' })).toBeDisabled();
+  expect(screen.getByText('2 people')).toBeVisible();
+  expect(screen.queryByText(/^\d+ active$/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Invite someone' })).toBeVisible();
+  expect(screen.getByText('1 active admin')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Make Cleo Lee a member' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Make Kai Lee an admin' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent('Kai Lee');
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  expect(http.mock.calls.some(([url]) => url === endpoint)).toBe(false);
+  await user.click(screen.getByRole('button', { name: 'Make Kai Lee an admin' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+  expect(await screen.findByText('2 active admins')).toBeVisible();
+  expect(within(kai).getByText('Admin')).toBeVisible();
+  expect(http).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'active', isAdmin: true, expectedRevision: 1 }) }));
+  // Admins are protected at two. A real race can still cause a stale response.
+  expect(screen.getByRole('button', { name: 'Suspend Kai Lee' })).toBeDisabled();
+  Object.assign(row, { isAdmin: false, revision: 3 });
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Suspend Kai Lee' })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'Suspend Kai Lee' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/account changed/i);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Suspend Kai Lee' })).toBeEnabled();
+});
+
+it('reactivates suspended accounts and removes admin controls after self-demotion', async () => {
+  const user = userEvent.setup();
+  const owner = { ...member, isAdmin: true };
+  const ownerRow = { id: owner.id, firstName: owner.firstName, lastName: owner.lastName, email: owner.email,
+    status: 'active', isAdmin: true, revision: 1 };
+  const other = { ...ownerRow, id: '0dca0208-9350-49fa-8bb3-a5019a5059fc', firstName: 'Kai' };
+  const third = { ...ownerRow, id: 'fc66399f-c594-40f2-9c48-da5ccd9cc024', firstName: 'Jo' };
+  const subject = { ...ownerRow, id: 'ad3d4523-345f-4d4f-9469-e00adfd55dae', firstName: 'Pat', isAdmin: false, status: 'suspended' };
+  const rows = [ownerRow, other, third, subject];
+  http.mockImplementation(async (path: string, options) => {
+    if (path === '/api/me') return reply(owner);
+    if (path === '/api/people') return reply(owner.isAdmin ? { canManageAccess: true, items: rows }
+      : { canManageAccess: false, items: rows.filter(row => row.status === 'active').map(({ id, firstName, lastName, isAdmin }) =>
+        ({ id, firstName, lastName, isAdmin, status: 'active' })) });
+    if (path === '/api/settings') return reply({ timezone: 'America/Los_Angeles' });
+    if (path.endsWith('/access')) {
+      const row = rows.find(account => path.includes(account.id))!;
+      const input = JSON.parse(options.body);
+      Object.assign(row, { status: input.status, isAdmin: input.isAdmin, revision: row.revision + 1 });
+      if (row.id === owner.id) Object.assign(owner, { isAdmin: row.isAdmin, revision: row.revision });
+      return reply(row);
+    }
+    return reply({ items: [] });
+  });
+  render(<Dashboard />);
+  await user.click(await screen.findByRole('button', { name: 'People' }));
+  await user.click(await screen.findByRole('button', { name: 'Reactivate Pat Lee' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+  expect(await screen.findByRole('button', { name: 'Suspend Pat Lee' })).toBeEnabled();
+  await user.click(screen.getByRole('button', { name: 'Suspend Pat Lee' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+  expect(await screen.findByRole('button', { name: 'Reactivate Pat Lee' })).toBeEnabled();
+  await user.click(screen.getByRole('button', { name: 'Make Cleo Lee a member' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+  const directory = await screen.findByRole('table');
+  expect(within(directory).getByText('Kai Lee')).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'People' })).toBeVisible();
+  expect(screen.queryByRole('navigation', { name: 'Admin navigation' })).toBeNull();
+  expect(screen.queryByRole('columnheader', { name: 'Account actions' })).toBeNull();
+  expect(screen.queryByText(/^\d+ active admins?$/)).toBeNull();
+  expect(screen.queryByText(owner.email)).toBeNull();
+  expect(screen.queryByText('Pat Lee')).toBeNull();
 });

@@ -39,6 +39,7 @@ function ProtectedPage({ settings }: { settings: boolean }) {
     };
     const unsubscribe = listenForIdentityChanges(() => {
       client.removeQueries({ queryKey: ['approvals'] });
+      client.removeQueries({ queryKey: ['people'] });
       void client.resetQueries({ queryKey: ['me'] });
     });
     window.addEventListener('focus', refresh);
@@ -91,7 +92,7 @@ function ProtectedPage({ settings }: { settings: boolean }) {
     </AuthLayout>;
   }
 
-  return <MemberWorkspace key={user.id} user={user} settings={settings && <Settings user={user} />}
+  return <MemberWorkspace key={`${user.id}:${user.isAdmin}`} user={user} settings={settings && <Settings user={user} />}
     error={error} logout={logout} />;
 }
 

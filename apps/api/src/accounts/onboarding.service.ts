@@ -4,7 +4,7 @@ import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { Registration } from '@gather/shared';
 import { DatabaseService, type Transaction } from '../database/database.service';
 import { accountTokens, auditLog, registrationLinks, users } from '../database/schema';
-import { lockWorkspace } from '../database/workspace-lock';
+import { lockAdminWorkspace } from '../database/workspace-lock';
 import { DeliveryService } from '../mail/delivery.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { prepareLink } from '../auth/account-links';
@@ -31,7 +31,7 @@ export class OnboardingService {
   async rotate(actorId: string) {
     const inviteToken = secretToken();
     await this.database.db.transaction(async tx => {
-      await lockWorkspace(tx);
+      await lockAdminWorkspace(tx, actorId);
       await tx.update(registrationLinks).set({ revokedAt: new Date() }).where(isNull(registrationLinks.revokedAt));
       const [link] = await tx.insert(registrationLinks).values({
         createdBy: actorId, tokenDigest: digest(inviteToken),
@@ -122,6 +122,7 @@ export class OnboardingService {
 
   async decide(actorId: string, id: string, status: 'active' | 'declined') {
     const delivery = await this.database.db.transaction(async tx => {
+      await lockAdminWorkspace(tx, actorId);
       const [user] = await tx.update(users).set({ status, revision: sql`${users.revision} + 1` })
         .where(and(eq(users.id, id), inArray(users.status, status === 'active' ? ['pending', 'declined'] : ['pending'])))
         .returning();

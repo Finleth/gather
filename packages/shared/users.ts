@@ -13,6 +13,23 @@ export const accountStatus = z.union([
   }),
 ]);
 
+export const accountAccessUpdate = z.strictObject({
+  status: z.enum(['active', 'suspended']), isAdmin: z.boolean(), expectedRevision: z.int().positive(),
+});
+const directoryIdentity = { id: z.uuid(), firstName: name, lastName: name, isAdmin: z.boolean() };
+export const directoryPerson = z.strictObject({ ...directoryIdentity, status: z.literal('active') });
+export const managedAccount = z.strictObject({
+  ...directoryIdentity, email: z.email(), status: z.enum(['active', 'suspended']), revision: z.int().positive(),
+});
+export const managedAccounts = z.strictObject({ items: z.array(managedAccount) });
+export const peopleDirectory = z.discriminatedUnion('canManageAccess', [
+  z.strictObject({ canManageAccess: z.literal(false), items: z.array(directoryPerson) }),
+  z.strictObject({ canManageAccess: z.literal(true), items: z.array(managedAccount) }),
+]);
+
 export type ProfileUpdate = z.infer<typeof profileUpdate>;
 export type AccountStatus = z.infer<typeof accountStatus>;
 export type ActiveAccount = Extract<AccountStatus, { status: 'active' }>;
+export type AccountAccessUpdate = z.infer<typeof accountAccessUpdate>;
+export type ManagedAccount = z.infer<typeof managedAccount>;
+export type DirectoryPerson = z.infer<typeof directoryPerson>;

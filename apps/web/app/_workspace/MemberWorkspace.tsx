@@ -4,7 +4,7 @@ import type { ActiveAccount } from '@gather/shared';
 import { AdminTools, Invitation, useApprovals } from '../_accounts/AdminTools';
 import { Icon } from '../_components/Icon';
 import { NotificationButton } from '../_notifications/NotificationButton';
-import { DirectoryPlaceholder } from '../_people/DirectoryPlaceholder';
+import { DirectoryIdentity, ServerPeopleDirectory, usePeopleDirectory } from '../_people/ServerPeopleDirectory';
 import { EventRow, MonthCalendar } from '../_scheduling/Calendar';
 import { SampleDay } from '../_scheduling/SampleDay';
 import { sampleEvents } from '../_scheduling/sampleEvents';
@@ -44,6 +44,8 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
   const count = pending.data?.length;
   const showSamples = !settings && section !== 'People' && section !== 'Approvals';
   const { today, failed, retry } = useChurchDate(user.id, showSamples);
+  const directory = usePeopleDirectory(user, !settings && (section === 'Overview' || section === 'People'));
+  const activePeople = directory.isError ? undefined : directory.data?.items.filter(person => person.status === 'active');
   const events = useMemo(() => today ? sampleEvents(today) : [], [today]);
   const visible = filterSchedule(events, initialSlots, team);
   const selected = day || visible[0]?.date || today;
@@ -101,13 +103,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
     </>;
     if (section === 'Teams') return <SampleTeams onSchedule={id => navigate('Schedule', '', id)} />;
     if (section === 'Services' && user.isAdmin) return today ? <SampleServices events={events} /> : calendar;
-    if (section === 'People') return <>
-      <div className="page-heading">
-        <div><div className="eyebrow">SHARED DIRECTORY</div><h1>People</h1></div>
-        {invite}
-      </div>
-      <section className="panel"><DirectoryPlaceholder /></section>
-    </>;
+    if (section === 'People') return <ServerPeopleDirectory user={user} accounts={directory} onInvite={() => setInviting(true)} />;
     return <>
       <div className="page-heading">
         <div>
@@ -118,7 +114,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
         {invite}
       </div>
       <div className="grid grid-cols-[repeat(3,1fr)] gap-[15px] compact:grid-cols-1 compact:gap-[9px]">
-        <Summary title="Active people" icon="people" color="green" action="View directory" onClick={() => navigate('People')} />
+        <Summary title="Active people" value={activePeople?.length} icon="people" color="green" action="View directory" onClick={() => navigate('People')} />
         <Summary title="Upcoming events" value={today ? events.length : undefined} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
         {user.isAdmin
           ? <Summary title="Pending approvals" icon="check" color="lavender" value={count} action="Review requests" onClick={() => navigate('Approvals')} />
@@ -142,7 +138,14 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
             <h2>People</h2>
             <button className="text-button" onClick={() => navigate('People')}>View people <Icon name="arrow" /></button>
           </div>
-          <DirectoryPlaceholder />
+          {activePeople?.length ? <div className="mt-2 divide-y divide-line">
+            {activePeople.slice(0, 4).map(person => <div className="team-member" key={person.id}>
+              <DirectoryIdentity person={person} viewerId={user.id} />
+              <span className="text-xs text-soft">{person.isAdmin ? 'Admin' : 'Member'}</span>
+            </div>)}
+          </div> : <p className="empty-state" role="status">{directory.isError ? <>
+            Directory unavailable. <button className="text-button" onClick={() => directory.refetch()}>Try again</button>
+          </> : directory.isPending ? 'Loading people…' : 'No active people.'}</p>}
         </section>
         <section className="tip-card">
           <span className="tip-orbit">✳</span><div className="panel-kicker">A LITTLE NUDGE</div>

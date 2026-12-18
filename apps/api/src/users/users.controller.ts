@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { passwordChange, profileUpdate } from '@gather/shared';
+import { accountAccessUpdate, passwordChange, profileUpdate } from '@gather/shared';
 import { PasswordService } from '../auth/password.service';
 import { statusOf } from '../auth/account-status';
 import { UsersService } from './users.service';
@@ -36,5 +36,25 @@ export class UsersController {
     const input = passwordChange.safeParse(body);
     if (!input.success) throw new BadRequestException();
     await this.passwords.change(user, input.data.currentPassword, input.data.newPassword);
+  }
+
+  @Get('admin/users')
+  async adminUsers(@Req() req: Request) {
+    await this.sessions.current(req, 'admin');
+    return this.users.adminUsers();
+  }
+
+  @Get('people')
+  async people(@Req() req: Request) {
+    const viewer = await this.sessions.current(req, 'member');
+    return this.users.people(viewer.isAdmin);
+  }
+
+  @Patch('admin/users/:id/access')
+  async changeAccess(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = await this.sessions.current(req, 'admin');
+    const input = accountAccessUpdate.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return this.users.changeAccess(actor.id, id, input.data);
   }
 }

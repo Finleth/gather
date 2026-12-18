@@ -88,7 +88,7 @@ With Node on the host, pipe the same input into `npm run admin:setup`. The comma
 
 Use the sidebar or the bottom navigation on mobile to switch between **Overview**, **Schedule**, **Teams** and **People**. Admins also have **Services**, invitations and account approvals. You can bookmark a section such as [Schedule](http://localhost:3000/#schedule). The calendar uses the church timezone.
 
-The local workspace shows read-only sample teams, services and segments. Select an upcoming service to see its segments, or open a team’s schedule to filter the calendar. Sunday and Wednesday services run from today through the end of next month. The bell shows a sample notification. No volunteers are assigned. The directory and active people count stay unavailable until the directory API is connected. Invitations, account approvals and profile updates use real accounts.
+The local workspace shows read-only sample teams, services and segments. Select an upcoming service to see its segments, or open a team’s schedule to filter the calendar. Sunday and Wednesday services run from today through the end of next month. The bell shows a sample notification. No volunteers are assigned. Everyone with an active account can view approved members in People and see the active people count and preview on Overview. Team membership and participation details are planned for the next milestone. Invitations, account approvals and profile updates use real accounts.
 
 The local app also supports real Google sign-in when configured. See [Google SSO setup](docs/integration/hosting.md#google-sign-in). Enable it with a development OAuth client and an exact callback URL of `http://localhost:3000/api/auth/google/callback`. For Compose, run `cp -n .env.example .env` at the repository root if you do not already have a local `.env` file. Edit `.env` with your real OAuth credentials and enable the flag, then run `docker compose up -d --build --wait`.
 
@@ -108,6 +108,12 @@ Without the web build flag, the Google options show **Unavailable**. The standal
 
 Compose captures mail locally. Override `SMTP_PORT` and `MAILPIT_PORT` for host ports. For direct development, set `WEB_ORIGIN` to the web origin, `API_ORIGIN` to the internal API origin and `AUTH_SECRET` to a stable random secret if access tokens must survive an API restart. The direct API defaults to a process-local key. Compose uses a development-only key. Production requires HTTPS, a separate secret of at least 32 characters, a database URL and Resend configuration.
 
+### Manage account access
+
+Open **People** in the workspace navigation. Members and admins use the same directory table. All active accounts can see approved members' names, roles and active status. The toolbar shows the number of listed people. Admins also see the active admin count, email addresses, suspended accounts and account actions. Select **Make admin**, **Make member**, **Suspend** or **Reactivate** in the person's row, then confirm the change. The event, team and unavailable-date columns display placeholders, and the team filter will become available with the teams integration.
+
+Promote a second admin before circulating the registration link more broadly. Reducing the active admin count through demotion or suspension must leave at least two active admins. A suspension signs the account out of all browser sessions, invalidates outstanding password-reset links and blocks password and Google sign-in. Reactivation restores sign-in access with the saved role, and the member must sign in again. Role changes affect server permissions immediately. Applicants still need approval before access can be managed here.
+
 ### Database migrations
 
 The [identity schema](apps/api/src/database/schema.ts) includes users, sessions, invitations, verification tokens, workspace settings, email deliveries, notifications and audit records. Migration `0001_identity` stops if it finds legacy rows. Reconcile their identities explicitly before proceeding. Never import browser preview data.
@@ -121,7 +127,7 @@ docker compose exec api npm run db:migrate
 docker compose exec api npm run test:e2e --workspace @gather/api
 ```
 
-Commit the migration SQL and metadata alongside the schema change. Run tests only on disposable local PostgreSQL. The schema test rolls back its inserts. The onboarding and Google integration tests require permission to create and drop temporary databases. They simulate SMTP and Google responses and exercise account persistence, session handling and approval.
+Commit the migration SQL and metadata alongside the schema change. Run tests only on disposable local PostgreSQL. The schema test rolls back its inserts. The onboarding, Google and account-access integration tests require permission to create and drop temporary databases. They exercise account persistence, session handling, approval, administrative permissions and competing role changes. The onboarding and Google tests simulate SMTP and Google responses.
 
 ### Run the apps directly
 

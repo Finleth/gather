@@ -1,7 +1,7 @@
 import { accountStatus, type AccountStatus } from '@gather/shared';
 
 export class ApiError extends Error {
-  constructor(public status: number) {
+  constructor(public status: number, public code?: string) {
     super(status === 429 ? 'Too many requests. Try again in a minute.' : 'Something went wrong. Please try again.');
   }
 }
@@ -45,7 +45,10 @@ export async function api(path: string, body?: unknown, method?: 'PATCH') {
     response = await send(path, body, method);
     if (response.status === 401) return expireSession();
   }
-  if (!response.ok) throw new ApiError(response.status);
+  if (!response.ok) {
+    const details = response.status === 409 ? await response.json().catch(() => null) : null;
+    throw new ApiError(response.status, typeof details?.code === 'string' ? details.code : undefined);
+  }
   return response.status === 204 || path === 'auth/refresh' ? undefined : response.json();
 }
 

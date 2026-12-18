@@ -11,7 +11,7 @@ import { GoogleOAuth, type GoogleIdentity } from '../src/auth/google-oauth';
 import { AccountMail } from '../src/mail/account-mail';
 import { DatabaseService } from '../src/database/database.service';
 import { databaseUrl } from '../src/database/database-url';
-import { users, auditLog } from '../src/database/schema';
+import { auditLog } from '../src/database/schema';
 
 const origin = 'http://localhost:3000';
 const headers = { Origin: origin, 'X-Gather-Request': '1' };
@@ -108,12 +108,19 @@ describe('Google account integration', () => {
     const other = browser();
     expect(outcome(await callback(other, await start(other, { intent: 'login' }), 'volunteer'))).toBe('active');
     expect((await other.get('/api/me')).body.id).toBe(member.id);
-    const { db } = app.get(DatabaseService);
-    await db.update(users).set({ status: 'suspended' }).where(eq(users.id, member.id));
+    const setAccess = (status: 'active' | 'suspended', expectedRevision: number) =>
+      admin.patch(`/api/admin/users/${member.id}/access`).set(headers).send({ status, isAdmin: false, expectedRevision }).expect(200);
+    const { body: blocked } = await setAccess('suspended', member.revision);
+    await applicant.get('/api/me').expect(401);
+    await other.get('/api/me').expect(401);
+    await other.post('/api/auth/refresh').set(headers).expect(401);
     const suspended = browser();
     expect(outcome(await callback(suspended, await start(suspended, { intent: 'login' }), 'volunteer'))).toBe('failed');
     await suspended.get('/api/me').expect(401);
-    await db.update(users).set({ status: 'active' }).where(eq(users.id, member.id));
+    await setAccess('active', blocked.revision);
+    await other.get('/api/me').expect(401);
+    await other.post('/api/auth/refresh').set(headers).expect(401);
+    expect(outcome(await callback(suspended, await start(suspended, { intent: 'login' }), 'volunteer'))).toBe('active');
   }, 20000);
 
   it('requires password reauthentication and prevents linking an already-owned Google identity', async () => {

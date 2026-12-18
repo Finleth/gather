@@ -125,8 +125,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .notification-panel { @apply fixed m-0 text-xs text-soft shadow-md; inset: 60px 44px auto auto; width: min(280px, calc(100% - 34px)); }
 .approval-row .member-copy { overflow-wrap: anywhere; }
 .approvals-panel > p[role] { @apply text-xs px-5 text-soft; }
-.modal-card.invitation { position: fixed; margin: auto; width: min(440px, calc(100% - 32px)); }
-.modal-card.invitation::backdrop { background: #1e2b2366; backdrop-filter: blur(3px); }
+.account-access-panel > p[role] { @apply text-xs px-5 text-soft; }
+.account-access-panel .button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+.modal-card.invitation, .modal-card.account-access-dialog { position: fixed; margin: auto; width: min(440px, calc(100% - 32px)); }
+.modal-card.invitation::backdrop, .modal-card.account-access-dialog::backdrop { background: #1e2b2366; backdrop-filter: blur(3px); }
 .invitation .modal-intro { @apply text-xs leading-relaxed text-soft; }
 .invitation [role=status] { @apply text-xs text-center text-soft; }
 .invitation .modal-submit { margin-top: 18px; }
@@ -388,7 +390,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .assigned-person .avatar { @apply w-5 h-5; }
   .event-open { display: none; }
   .mini-calendar { padding: 15px; }
-  .tip-card { @apply p-[17px] min-h-42.5; }
+  .tip-card { @apply p-[17px] min-h-42.5; padding-right: 100px; }
+  .tip-decoration { width: 80px; font-size: 80px; line-height: 1; text-align: center; bottom: -12px; }
   .app-footer { padding-bottom: 15px; }
   .app-footer > span:last-child { font-size: 8px; }
   .slot-card { min-height: 202px; }

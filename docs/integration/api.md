@@ -9,7 +9,7 @@ Paths below are relative to `/api`. Five controllers implement the local and hos
 | [Accounts](../../apps/api/src/accounts/accounts.controller.ts) | Password signup, email verification and resend, invitation rotation, approval listing and decisions |
 | [Auth](../../apps/api/src/auth/auth.controller.ts) | Login, refresh, logout, forgot password and reset password |
 | [Google](../../apps/api/src/accounts/google.controller.ts) | Google sign-in, invited signup, missing profile details, explicit linking and password setup |
-| [Users](../../apps/api/src/users/users.controller.ts) | GET and PATCH `/me`, POST `/me/password` |
+| [Users](../../apps/api/src/users/users.controller.ts) | GET and PATCH `/me`, POST `/me/password`, GET `/people`, GET `/admin/users`, PATCH `/admin/users/{id}/access` |
 | [Settings](../../apps/api/src/settings/settings.controller.ts) | GET `/settings` |
 
 All five controllers apply the [request guard](../../apps/api/src/auth/request.guard.ts). The [session service](../../apps/api/src/auth/session.service.ts) checks the current database session and enforces self, member or admin access on protected operations.
@@ -47,8 +47,11 @@ Rotation returns an inviteToken for registration. Verification emails carry a 24
 | POST /admin/registration-link/rotate | Admin. Issue new shared /join link and revoke the previous token. Keep invite secrets out of logs. |
 | GET /admin/approvals?status=pending | Admin. Verified pending or retained declined accounts. |
 | POST /admin/approvals/{id}/approve, /admin/approvals/{id}/decline | Admin. Apply decision, record audit and notify the applicant. |
-| PATCH /admin/users/{id}/access | Admin. Change role or suspension status under the active-admin safeguard. |
+| GET /admin/users | Admin. Return approved and suspended accounts with `id`, `firstName`, `lastName`, `email`, `status`, `isAdmin`, `revision` in `items`. Exclude usernames, phone numbers, Google subjects, credentials and tokens. |
+| PATCH /admin/users/{id}/access | Admin. Accept `status` (`active` or `suspended`), `isAdmin` and `expectedRevision`. Return the canonical managed account. Reject applicant status changes, stale revisions and reductions below two active admins with 409. Return 404 for an unknown account. |
 | GET /settings, PATCH /settings | Members read workspace timezone. Admin edits it after reviewing impact. |
+
+Access changes lock the workspace, recheck the acting admin, lock the target and write role/status changes, audit entries and revision atomically. If an active admin would be demoted or suspended, at least two active admins must remain. Bootstrap can begin with one active admin and promote a second. A suspended account retains its saved role unless explicitly changed. Suspension revokes all of the account's sessions and unused reset tokens. Reactivation permits a fresh sign-in. Unchanged requests return the current record without advancing its revision. Conflict codes are `STALE_REVISION`, `ACTIVE_ADMIN_MINIMUM` and `ACCOUNT_NOT_APPROVED`. Directory and schedule access follow their separate member-facing contracts.
 
 The server OAuth flow uses authorization code, PKCE, a random state and nonce, and signed, HTTP-only cookies that expire after ten minutes. The callback verifies the Google JWT signature, issuer, audience, expiry, subject and nonce. The code exchange and provider credentials remain on the API. Google identity is resolved by the unique subject. Shared email never merges accounts. For invited signup, an authoritative verified Gmail or Workspace address starts pending and triggers the normal admin review notice. Other addresses follow Gather's email verification flow. Access to protected resources depends on the existing status and session checks. The Google callback is a GET because Google redirects the browser to it. The state check protects the callback, while the standard origin and request-header guard applies to the flow start and all follow-up POSTs.
 
@@ -56,7 +59,8 @@ The server OAuth flow uses authorization code, PKCE, a random state and nonce, a
 
 | Method and path | Access and behavior |
 |---|---|
-| GET /people?teamId=… | Member. Return id, firstName, lastName and team IDs. No private usernames, contact details or preferences. |
+| GET /people | Member. Return `canManageAccess: false` and active accounts' `id`, `firstName`, `lastName`, `isAdmin` and `status` in `items`. Admin responses return `canManageAccess: true`, include suspended accounts and add `email` and `revision`. Both responses exclude usernames, credentials, phone numbers and participation preferences. |
+| GET /people?teamId=… | Planned team integration. Add team IDs to directory entries and filter by membership. |
 | GET /teams, GET /teams/{id} | Member. Team details and available recurring segments for joining members. Exclude other people's opt-ins. |
 | POST /teams, PATCH /teams/{id}, DELETE /teams/{id} | Admin. Enforce unique names and return dependency counts on blocked deletion. |
 | POST /teams/{id}/join, /teams/{id}/leave | Member self-service. Join without opt-ins. Preview future removals before confirmed leave. |
