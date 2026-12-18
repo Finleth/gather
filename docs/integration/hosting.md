@@ -16,8 +16,35 @@ The two older Vercel URLs, `gather-two-cyan.vercel.app` and `gather-accounts.ver
 | `DATABASE_URL` | Neon pooled connection for the API, up to four connections per instance. |
 | `DATABASE_URL_UNPOOLED` | Direct connection preferred by Drizzle Kit for migrations. |
 | `RESEND_API_KEY` and `MAIL_FROM` | Production mail via Resend from `accounts@gather.warnerchurch.com`. |
+| `RESEND_TEMPLATE_VERIFY`, `RESEND_TEMPLATE_RESET`, `RESEND_TEMPLATE_PENDING`, `RESEND_TEMPLATE_ACTIVE`, `RESEND_TEMPLATE_DECLINED` | Optional published Resend template IDs or aliases for individual account email types. |
 
 The API runs in Portland near Neon in Oregon. Keep credentials server-side. Development uses Mailpit. Use a disposable database and a mail sandbox for any future preview environment.
+
+## Email templates
+
+All five account emails use the [shared Gather HTML layout](../../apps/api/src/mail/templates/layout.ts) and [message definitions](../../apps/api/src/mail/templates/account-email.ts). The layout uses Gather's sage and forest green palette, a wordmark, action buttons and copyable links. It renders a plain-text alternative alongside the HTML. Production sends both through the Resend API by default. Development captures both in Mailpit, even when hosted template settings are present.
+
+When ready to manage an individual design in Resend, [create or import a template](https://resend.com/docs/dashboard/templates/introduction) with its own subject and the following variable contract.
+
+| Email | Server environment variable | Template variables |
+|---|---|---|
+| Email verification | `RESEND_TEMPLATE_VERIFY` | `ACTION_URL` containing the complete verification URL with the token fragment |
+| Password reset | `RESEND_TEMPLATE_RESET` | `ACTION_URL` containing the complete reset URL with the token fragment |
+| Admin review request | `RESEND_TEMPLATE_PENDING` | `ACTION_URL` pointing to the account approvals page |
+| Account approved | `RESEND_TEMPLATE_ACTIVE` | `ACTION_URL` pointing to the Gather workspace |
+| Account declined | `RESEND_TEMPLATE_DECLINED` | None |
+
+For linked templates, add the string variable `ACTION_URL` and use `{{{ACTION_URL}}}` in the button href and fallback link. Use the exact URL supplied by the API. Include the 24-hour verification or 30-minute reset expiry and appropriate instructions in the template copy. Keep click tracking disabled for the account sending domain so these links go directly to Gather.
+
+To export the verification HTML as a starting point, run from `apps/api` with dependencies installed:
+
+```sh
+npx ts-node -e 'import { renderAccountEmail } from "./src/mail/templates/account-email"; console.log(renderAccountEmail({ kind: "verify", actionUrl: "{{{ACTION_URL}}}" }).html)' > /tmp/gather-verify.html
+```
+
+Create the template with the exported HTML or Resend's editor, define its subject and variables, test with synthetic URLs, and publish it. Set the corresponding environment variable in Vercel and deploy. The API will then send the configured template ID or alias and variables to Resend, which renders the message using the published version. The sender remains controlled by `MAIL_FROM`. With no configured template ID, the API uses the code-defined design. Remove the ID and redeploy to revert an email to its built-in template. Subsequent design edits can be published in Resend without redeploying Gather. See the [send email API](https://resend.com/docs/api-reference/emails/send-email) and [template variables](https://resend.com/docs/dashboard/templates/template-variables) for the provider contract.
+
+Templates managed in Resend are exercised with test sends in Resend. The local code templates remain available in Mailpit. Preserve the link's complete fragment and check that opening a verification link still requires confirmation. The delivery ledger and idempotency key remain the same in both production modes.
 
 ## Release
 

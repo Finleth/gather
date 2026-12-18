@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { createTransport } from 'nodemailer';
+import { renderAccountEmail, type AccountEmail } from './templates/account-email';
 
 @Injectable()
 export class AccountMail {
@@ -15,11 +16,15 @@ export class AccountMail {
     }
   }
 
-  async send(to: string, subject: string, text: string, deliveryId: string) {
+  async send(to: string, message: AccountEmail, deliveryId: string) {
     if (this.smtp) {
-      await this.smtp.sendMail({ from: 'Gather <accounts@gather.test>', to, subject, text });
+      await this.smtp.sendMail({ from: 'Gather <accounts@gather.test>', to, ...renderAccountEmail(message) });
       return;
     }
+    const templateId = process.env[`RESEND_TEMPLATE_${message.kind.toUpperCase()}`]?.trim();
+    const content = templateId ? {
+      template: { id: templateId, variables: 'actionUrl' in message ? { ACTION_URL: message.actionUrl } : {} },
+    } : renderAccountEmail(message);
     const response = await fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
@@ -27,7 +32,7 @@ export class AccountMail {
         'Content-Type': 'application/json',
         'Idempotency-Key': deliveryId,
       },
-      body: JSON.stringify({ from: `Gather <${process.env.MAIL_FROM}>`, to, subject, text }),
+      body: JSON.stringify({ from: `Gather <${process.env.MAIL_FROM}>`, to, ...content }),
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) throw new Error(`Resend returned HTTP ${response.status}`);

@@ -14,7 +14,7 @@ Keep the [sign-in and recovery tests](../../apps/web/app/auth.test.tsx), [Google
 
 ## First milestone — two real accounts in separate browsers
 
-**Progress** — [API integration tests](../../apps/api/test/onboarding.e2e-spec.ts) cover the password journey with independent cookie jars and a real database. The [local setup](../../README.md#local-accounts) includes the initial admin CLI, Mailpit and the same verification page as hosted accounts. Email delivery retries once and records failure. Verification resend is available. Operator retries remain pending.
+**Progress** — [API integration tests](../../apps/api/test/onboarding.e2e-spec.ts) cover the password journey with independent cookie jars and a real database. The [local setup](../../README.md#local-accounts) includes the initial admin CLI, Mailpit and the same verification page as hosted accounts. Verification, reset and account notices share a branded HTML email layout with a plain-text alternative. [Email template tests](../../apps/api/src/mail/account-mail.spec.ts) cover rendering and Resend routing. Email delivery retries once and records failure. Verification resend is available. Operator retries remain pending.
 
 The [server account UI tests](../../apps/web/app/server-accounts.test.tsx) cover the connected sign-in, signup, waiting, workspace navigation, account settings and recovery screens. Compose and the combined development command select server accounts. The development proxy forwards /api to NestJS. TanStack Query checks waiting applicants every five seconds and admin queues every ten seconds while visible, and refreshes on focus.
 

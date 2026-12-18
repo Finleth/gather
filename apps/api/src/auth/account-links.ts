@@ -17,12 +17,9 @@ export async function prepareLink(tx: Transaction, user: Recipient, purpose: 've
   const [delivery] = await tx.insert(emailDeliveries).values({
     userId: user.id, entityId: record.id, kind: purpose, dedupeKey: purpose + ':' + record.id,
   }).returning();
-  if (purpose === 'reset') return {
-    id: delivery.id, to: user.email, subject: 'Reset your Gather password',
-    text: `Reset your password within 30 minutes: ${webOrigin()}/reset-password#token=${token}`,
-  };
+  const path = purpose === 'reset' ? 'reset-password' : 'verify-email';
   return {
-    id: delivery.id, to: user.email, subject: 'Verify your Gather email',
-    text: `Confirm your email within 24 hours: ${webOrigin()}/verify-email#token=${token}`,
+    id: delivery.id, to: user.email,
+    message: { kind: purpose, actionUrl: `${webOrigin()}/${path}#token=${token}` },
   };
 }

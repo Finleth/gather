@@ -26,7 +26,15 @@ describe('Account onboarding with independent cookie jars', () => {
   let created = false;
   const original = process.env.DATABASE_URL;
   const pool = new Pool({ connectionString: databaseUrl() });
-  const send = jest.fn<Promise<void>, [string, string, string]>().mockResolvedValue(undefined);
+  const send = jest.fn<Promise<void>, Parameters<AccountMail['send']>>().mockResolvedValue(undefined);
+
+  function lastLink(kind: 'verify' | 'reset') {
+    const message = send.mock.calls.at(-1)![1];
+    if (message.kind !== kind) throw Error(`Expected ${kind} email`);
+    const path = kind === 'verify' ? 'verify-email' : 'reset-password';
+    expect(message.actionUrl).toMatch(new RegExp(`^${origin}/${path}#token=[\\w-]+$`));
+    return new URLSearchParams(new URL(message.actionUrl).hash.slice(1)).get('token')!;
+  }
 
   async function start() {
     const module = await Test.createTestingModule({ imports: [AppModule] })
@@ -102,7 +110,7 @@ describe('Account onboarding with independent cookie jars', () => {
     await applicant.get('/api/settings').expect(403);
     await applicant.get('/api/me').expect(200, { status: 'unverified' });
     await staff.get('/api/admin/approvals').expect(200, { items: [] });
-    const token = () => send.mock.calls.at(-1)![2].match(/token=([\w-]+)/)![1];
+    const token = () => lastLink('verify');
     const verify = (value: string) => applicant.post('/api/auth/verify-email').set(headers).send({ token: value });
     const originalToken = token();
     const resend = () => applicant.post('/api/auth/resend-verification').set(headers).expect(204);
@@ -113,6 +121,7 @@ describe('Account onboarding with independent cookie jars', () => {
     await resend();
     const latest = token();
     await verify(latest).expect(200);
+    expect(send.mock.calls.at(-1)![1]).toEqual({ kind: 'pending', actionUrl: `${origin}/#approvals` });
     await verify(latest).expect(400);
     await applicant.get('/api/me').expect(200, { status: 'pending' });
     await applicant.get('/api/settings').expect(403);
@@ -120,9 +129,11 @@ describe('Account onboarding with independent cookie jars', () => {
     expect(items).toEqual([{ id: expect.any(String), firstName: 'Jo', lastName: 'Smith', email: member.email }]);
     const decide = (action: string) => staff.post(`/api/admin/approvals/${items[0].id}/${action}`).set(headers);
     await decide('decline').expect(200);
+    expect(send.mock.calls.at(-1)![1]).toEqual({ kind: 'declined' });
     await applicant.get('/api/me').expect(200, { status: 'declined' });
     await applicant.get('/api/settings').expect(403);
     await decide('approve').expect(200);
+    expect(send.mock.calls.at(-1)![1]).toEqual({ kind: 'active', actionUrl: `${origin}/` });
     await decide('approve').expect(409);
     await applicant.get('/api/settings').expect(200, { timezone: 'America/Los_Angeles' });
     await applicant.get('/api/admin/approvals').expect(403);
@@ -185,7 +196,7 @@ describe('Account onboarding with independent cookie jars', () => {
     expect(send).not.toHaveBeenCalled();
     expect((await forgot('PAT')).body).toEqual(unknown.body);
     expect(send.mock.calls[0][0]).toBe(owner.email);
-    const token = () => send.mock.calls.at(-1)![2].match(/reset-password#token=([\w-]+)/)![1];
+    const token = () => lastLink('reset');
     const reset = (value: string) => there.post('/api/auth/reset-password').set(headers)
       .send({ token: value, newPassword: 'recovered-password' });
     const old = token();
