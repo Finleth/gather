@@ -1,39 +1,21 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { useQuery } from '@tanstack/react-query';
 import type { ActiveAccount } from '@gather/shared';
-import { api } from '../_accounts/api';
 import { AdminTools, Invitation, useApprovals } from '../_accounts/AdminTools';
 import { Icon } from '../_components/Icon';
-import { EventRow, MonthCalendar } from './Calendar';
-import { initialSlots, initialTeams } from './fixtures';
-import { TeamFilter } from './PeopleDirectory';
-import { SampleDay, sampleEvents, SampleServices, SampleTeams } from './SampleSchedule';
-import { filterSchedule, fullDate } from './schedule';
+import { NotificationButton } from '../_notifications/NotificationButton';
+import { DirectoryPlaceholder } from '../_people/DirectoryPlaceholder';
+import { EventRow, MonthCalendar } from '../_scheduling/Calendar';
+import { SampleDay } from '../_scheduling/SampleDay';
+import { sampleEvents } from '../_scheduling/sampleEvents';
+import { filterSchedule, fullDate } from '../_scheduling/schedule';
+import { initialSlots } from '../_services/fixtures';
+import { SampleServices } from '../_services/SampleServices';
+import { useChurchDate } from '../_settings/useChurchDate';
+import { initialTeams } from '../_teams/fixtures';
+import { TeamFilter } from '../_teams/TeamFilter';
+import { SampleTeams } from '../_teams/SampleTeams';
 import { sectionFromHash, WorkspaceShell, type Section } from './WorkspaceShell';
-
-function useChurchDate(userId: string, enabled: boolean) {
-  const settings = useQuery({
-    queryKey: ['settings', userId], enabled,
-    queryFn: async () => new Intl.DateTimeFormat('sv-SE', { timeZone: (await api('settings')).timezone }),
-    staleTime: 60000,
-  });
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    if (!enabled) return;
-    const timer = window.setInterval(() => setNow(new Date()), 60000);
-    return () => window.clearInterval(timer);
-  }, [enabled]);
-  return { today: settings.data?.format(now), failed: settings.isError, retry: settings.refetch };
-}
-
-function DirectoryPlaceholder() {
-  return <div className="workspace-empty">
-    <span className="stat-icon green"><Icon name="people" /></span>
-    <strong>The directory isn’t available yet</strong>
-    <span>This is where you’ll find people and the teams they serve on.</span>
-  </div>;
-}
 
 function Summary({ title, icon, color, value, action, onClick }: {
   title: string; icon: string; color: string; value?: number; action: string; onClick: () => void;
@@ -177,21 +159,16 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
   }
 
   return <WorkspaceShell viewer={user} admin={user.isAdmin} section={settings ? 'Account' : section}
-    navigate={navigate} pending={count} upcoming={today ? events.length : undefined}
+    navigate={navigate} onSignOut={logout} pending={count} upcoming={today ? events.length : undefined}
     help={<div className="help-card">
       <span className="help-icon">✳</span><strong>Need a hand?</strong>
-      <p>{user.isAdmin ? 'New requests appear after volunteers verify their email.' : 'Select your initials to update your profile or password.'}</p>
+      <p>{user.isAdmin ? 'New requests appear after volunteers verify their email.' : 'Open Account settings to update your profile or password.'}</p>
     </div>}
     toolbar={<>
-      <button className="text-button" onClick={logout}>Sign out</button>
       {user.isAdmin && <button className="text-button mobile-approvals" aria-current={!settings && section === 'Approvals' ? 'page' : undefined} onClick={() => navigate('Approvals')}>
         Approvals {!!count && <span className="approval-count">{count}</span>}
       </button>}
-      <button className="notification-button" aria-label="Notifications" popoverTarget="notifications"><Icon name="bell" /></button>
-      <div className="panel notification-panel" id="notifications" popover="auto">
-        <strong>Sample notification</strong>
-        <p className="mb-0">The Sunday and Wednesday schedules are ready to view.</p>
-      </div>
+      <NotificationButton />
     </>}>
     {error && <p role="alert">{error}</p>}
     {showSamples && <div className="preview-banner py-2 text-[11px] text-soft">

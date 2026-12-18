@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { signIn, signInWithGoogle, signOut } from './_accounts/preview';
-import { approvalsKey } from './approvals';
+import { approvalsKey } from './_accounts/approvals';
 import Account from './account/page';
 import Forgot from './forgot-password/page';
 import Join from './join/page';

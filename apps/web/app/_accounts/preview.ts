@@ -1,5 +1,5 @@
 import { useMemo, useSyncExternalStore } from 'react';
-import { approvalsKey, initialApprovals } from '../approvals';
+import { approvalsKey, initialApprovals } from './approvals';
 
 export type Profile = { firstName: string; lastName: string; phone: string };
 export type PreviewAccount = Profile & {

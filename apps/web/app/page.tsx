@@ -1,7 +1,7 @@
 'use client';
 
 import { serverAccounts } from './_accounts/mode';
-import { ServerWorkspace } from './_accounts/ServerWorkspace';
+import { ServerWorkspace } from './_workspace/ServerWorkspace';
 
 import { useRequiredSession } from './_accounts/useRequiredSession';
 import SchedulerPreview from './_workspace/SchedulerPreview';

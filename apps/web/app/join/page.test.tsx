@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { approvalsKey } from '../approvals';
+import { approvalsKey } from '../_accounts/approvals';
 import Admin from '../page';
 import { signIn } from '../_accounts/preview';
 import Account from '../account/page';

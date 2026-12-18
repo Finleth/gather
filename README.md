@@ -2,6 +2,8 @@
 
 Gather is a team scheduling app with a Next.js frontend and a NestJS API using Drizzle and PostgreSQL.
 
+See the [feature map](docs/integration/README.md#feature-map) for the frontend folders, NestJS modules and shared validation schemas.
+
 **Already created an admin?** Run `docker compose up -d --build --wait`, then open [Gather sign-in](http://localhost:3000/login) with your username and password. See [local accounts](#local-accounts) for invitations, approval and recovery.
 
 ## Standalone demo
@@ -19,7 +21,7 @@ Use sample information only. The browser checks the selected preview account and
 1. Open [Join Gather](http://localhost:3000/join) or copy the invitation from **People → Invite someone** on the [dashboard](http://localhost:3000/). Family members can share an email address. Password sign-in requires a username that is unique regardless of case.
 2. For password signup, complete the form, select **Create account** and follow **Preview verification link**. For Google signup, choose **Continue with Google** below the form. Selecting a sample Google account immediately submits its name and email for admin approval and opens the waiting screen. You can add a phone number after approval.
 3. Follow the link on the waiting screen to [sign in](http://localhost:3000/login) as `jordan` in another tab of the same browser. Select **Account approvals**. Approve the request or decline it and reconsider it under **Declined**. The applicant’s tab updates automatically.
-4. After approval, the waiting screen opens the [shared workspace](http://localhost:3000/). Members and admins currently see the same pages and actions. Select your name in the sidebar or your initials in the header to open [Account settings](http://localhost:3000/account). Select the pencil beside **My profile** to edit your first name, last name and phone in place. Select the checkmark or press Enter to save all three. Select the × or press Escape to discard the draft. Choose **Workspace** to return.
+4. After approval, the waiting screen opens the [shared workspace](http://localhost:3000/). Members and admins currently see the same pages and actions. Select your initials in the top-right corner and choose [Account settings](http://localhost:3000/account) or **Sign out**. Your name in the desktop sidebar opens settings directly. Select the pencil beside **My profile** to edit your first name, last name and phone in place. Select the checkmark or press Enter to save all three. Select the × or press Escape to discard the draft. Choose **Workspace** to return.
 5. Under **Sign-in details**, choose **Change password**. Enter a sample current password, then a different new password of at least eight characters and its confirmation. **Save password** keeps this tab signed in and signs out other tabs for the same member. **Cancel** or Escape clears the form and keeps you signed in.
 6. To try Google sign-in, select **Continue with Google** below the sign-in or forgot-password form. Jordan is already linked. To link another password account, open **Sign-in details** on that account, choose **Link Google**, select an unused sample profile and enter a sample current password. Google-only members can choose **Set up password** in **Sign-in details** to add a unique username and a sample password together. Both sign-in methods then work for the same account.
 7. For forgotten passwords, choose **Forgot password?** on the sign-in page. Enter your username and follow the simulated email link. Completing recovery while signed in signs out that member in all tabs, including the current one.
@@ -80,7 +82,7 @@ With Node on the host, pipe the same input into `npm run admin:setup`. The comma
 3. Open the copied link in a separate browser profile or private window. Tabs in one profile share the same account. Register with a unique username and password. Families can share an inbox.
 4. Open [Mailpit](http://localhost:8025), find the verification message, and open its link in the volunteer profile. Choose **Verify email**. The original signup tab updates automatically. Use **Resend email** if needed. Only the newest link works and it expires after 24 hours.
 5. In the admin workspace, open **Account approvals** in the sidebar or **Approvals** at the top on mobile. **Approve** or **Decline** the request. The **Declined** tab lets you reconsider it. Approval opens the workspace for the volunteer.
-6. Select your initials to open [Account settings](http://localhost:3000/account). Update your name or phone, or change your password. A password change signs out other sessions. For a forgotten password, choose **Forgot password?** on the sign-in screen, enter your username and follow the newest reset link in Mailpit within 30 minutes. Recovery signs out every session for that account.
+6. Select your initials in the top-right corner and choose [Account settings](http://localhost:3000/account). The same menu includes **Sign out**. Update your name or phone, or change your password. A password change signs out other sessions. For a forgotten password, choose **Forgot password?** on the sign-in screen, enter your username and follow the newest reset link in Mailpit within 30 minutes. Recovery signs out every session for that account.
 
 Use the sidebar or the bottom navigation on mobile to switch between **Overview**, **Schedule**, **Teams** and **People**. Admins also have **Services**, invitations and account approvals. You can bookmark a section such as [Schedule](http://localhost:3000/#schedule). The calendar uses the church timezone.
 
@@ -110,6 +112,8 @@ Commit the migration SQL and metadata alongside the schema change. Run tests onl
 Install dependencies with `npm install`. Run `docker compose up -d --wait db mailpit` and `npm run db:migrate` from the project root. The API and Drizzle Kit default to the local Gather database on port 5432. Export `DATABASE_URL` in your shell to use a different database, or `DB_PORT` to change the local port.
 
 Run `npm run dev` and leave it running while you edit. It sets `NEXT_PUBLIC_ACCOUNT_MODE=server` for the frontend. The web app refreshes as you save, and the API recompiles and restarts when its source changes. You can skip `npm run build` during development.
+
+The Next.js development badge is disabled so it leaves the mobile Overview button accessible.
 
 - Web app: `http://localhost:3000`
 - API health check: `http://localhost:3001`

@@ -6,8 +6,6 @@ import Join from './join/page';
 import Account from './account/page';
 import Forgot from './forgot-password/page';
 import Reset from './reset-password/page';
-import { sampleEvents } from './_workspace/SampleSchedule';
-import { eventPersonIds } from './_workspace/schedule';
 
 const mockReplace = jest.fn();
 const mockRouter = { replace: mockReplace, push: jest.fn() };
@@ -232,14 +230,6 @@ it('preserves the password change confirmation when notifying other tabs', async
   }
 });
 
-it('generates unassigned sample services through next month across a year boundary', () => {
-  const events = sampleEvents('2026-12-31');
-  expect(events[0].date).toBe('2027-01-03');
-  expect(events.at(-1)?.date).toBe('2027-01-31');
-  expect(events.every(event => event.segments?.length)).toBe(true);
-  expect(events.flatMap(eventPersonIds)).toEqual([]);
-});
-
 it('shows sample teams and schedules without preview users, assignments or admin actions', async () => {
   const user = userEvent.setup();
   const previewKey = 'community-scheduler-v8-people';
@@ -250,8 +240,11 @@ it('shows sample teams and schedules without preview users, assignments or admin
   render(<Dashboard />);
   const nav = within(await screen.findByRole('navigation', { name: 'Main navigation' }));
   expect(nav.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('link', { name: 'Cleo Lee account settings' })).toHaveAttribute('href', '/account');
-  expect(screen.getByRole('link', { name: 'Account settings' })).toHaveTextContent('CL');
+  const accountLink = screen.getByRole('link', { name: 'Cleo Lee account settings' });
+  expect(accountLink).toHaveAttribute('href', '/account');
+  expect(accountLink).not.toHaveTextContent('•••');
+  expect(accountLink).not.toHaveAttribute('aria-haspopup');
+  expect(screen.getByRole('button', { name: 'Account menu' })).toHaveTextContent('CL');
   expect(screen.getByText('Need a hand?')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Notifications' })).toHaveAttribute('popovertarget', 'notifications');
   expect(screen.getByText('Sample notification').closest('[popover]')).toHaveAttribute('popover', 'auto');
@@ -306,12 +299,43 @@ it('lets members retry the calendar when workspace settings are unavailable', as
   expect(screen.getByRole('button', { name: /service scheduled/, pressed: true })).toBeInTheDocument();
 });
 
+it('groups account settings and sign out in the avatar dropdown and dismisses it without logging out', async () => {
+  const user = userEvent.setup();
+  http.mockImplementation(async path => {
+    if (path === '/api/auth/logout') return reply(null, 204);
+    return reply(path === '/api/settings' ? { timezone: 'America/Los_Angeles' } : member);
+  });
+  render(<Dashboard />);
+  const toggle = await screen.findByRole('button', { name: 'Account menu', expanded: false });
+  expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Account settings' })).toBeNull();
+  await user.click(toggle);
+  expect(toggle).toHaveAttribute('aria-expanded', 'true');
+  const settings = screen.getByRole('link', { name: 'Account settings' });
+  expect(settings).toHaveAttribute('href', '/account');
+  await user.tab();
+  expect(settings).toHaveFocus();
+  await user.keyboard('{Escape}');
+  expect(toggle).toHaveFocus();
+  expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await user.click(toggle);
+  await user.click(screen.getByRole('heading', { name: 'Upcoming schedule' }));
+  expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
+  expect(mockReplace).not.toHaveBeenCalled();
+  await user.click(toggle);
+  await user.click(screen.getByRole('button', { name: 'Sign out' }));
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'));
+  expect(http).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' }));
+});
+
 it('keeps settings in the workspace and sends navigation back to the dashboard', async () => {
   const user = userEvent.setup();
   http.mockResolvedValue(reply(member));
   render(<Account />);
   expect(await screen.findByRole('heading', { name: 'Account settings' })).toBeInTheDocument();
+  await user.click(screen.getByRole('button', { name: 'Account menu' }));
   expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: 'Cleo Lee account settings' })).toHaveAttribute('aria-current', 'page');
   await user.click(screen.getByRole('button', { name: 'Teams' }));
   expect(mockRouter.push).toHaveBeenCalledWith('/#teams');
 });

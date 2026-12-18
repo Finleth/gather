@@ -7,7 +7,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { bootstrapAdmin } from '../src/accounts/bootstrap';
-import { AccountMail } from '../src/accounts/mail';
+import { AccountMail } from '../src/mail/account-mail';
 import { DatabaseService } from '../src/database/database.service';
 import { hash } from '@node-rs/argon2';
 import { eq } from 'drizzle-orm';

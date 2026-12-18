@@ -1,7 +1,7 @@
 'use client';
 
 import { serverAccounts } from '../_accounts/mode';
-import { ServerWorkspace } from '../_accounts/ServerWorkspace';
+import { ServerWorkspace } from '../_workspace/ServerWorkspace';
 
 import Link from 'next/link';
 import { useEffect, useRef } from 'react';
@@ -9,6 +9,7 @@ import { useRouter } from 'next/navigation';
 import { Brand } from '../_accounts/AuthLayout';
 import { signOut } from '../_accounts/preview';
 import { useRequiredSession } from '../_accounts/useRequiredSession';
+import { AccountMenu } from '../_workspace/WorkspaceAccountLink';
 import { ApplicationStatus } from './ApplicationStatus';
 import { AccountSettings } from './AccountSettings';
 
@@ -35,7 +36,7 @@ function PreviewAccount() {
       <Brand />
       <nav aria-label="Member navigation">
         <Link className="auth-link" href="/">Workspace</Link>
-        <button onClick={signOut} className="auth-link">Sign out</button>
+        <AccountMenu account={account} current onSignOut={signOut} />
       </nav>
     </header>
     <div className="member-content" key={account.id}>

@@ -49,7 +49,9 @@ it('signs in as a sample member, edits their profile and signs out', async () =>
   expect(screen.getByRole('heading', { name: /Good morning, Alex/ })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Account approvals' })).toBeVisible();
   expect(screen.getByRole('button', { name: 'Generate schedule' })).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Sign out' })).toHaveAttribute('href', '/login');
+  expect(screen.queryByText('Sign out')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Account menu' }));
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
   expect(screen.getByRole('link', { name: /Alex Morgan/ })).toHaveAttribute('href', '/account');
   expect(screen.queryByText('My profile')).toBeNull();
@@ -68,6 +70,7 @@ it('signs in as a sample member, edits their profile and signs out', async () =>
   expect(screen.getByRole('heading', { name: /Good morning, Sam/ })).toBeVisible();
   updated.unmount();
   render(<Account />);
+  await user.click(screen.getByRole('button', { name: 'Account menu' }));
   await user.click(screen.getByRole('button', { name: 'Sign out' }));
   expect(mockReplace).toHaveBeenLastCalledWith('/login');
   expect(JSON.stringify([localStorage, sessionStorage])).not.toContain('sample-password');
@@ -151,10 +154,12 @@ it('signs out only after a successful reset and invalidates other tabs for that 
   expect(screen.getByText('alex@example.com')).toBeVisible();
 });
 
-it('keeps the admin’s own profile when using the shared workspace', () => {
+it('keeps the admin’s own profile when using the shared workspace', async () => {
+  const user = userEvent.setup();
   expect(signIn('jordan')).toBe('/');
   const workspace = render(<Workspace />);
   expect(screen.getByRole('heading', { name: /Good morning, Jordan/ })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Account menu' }));
   expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
   workspace.unmount();
   render(<Account />);

@@ -30,3 +30,6 @@ export class DatabaseService implements OnModuleDestroy {
     await this.pool.end();
   }
 }
+
+export type Database = DatabaseService['db'];
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];

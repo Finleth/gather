@@ -1,15 +1,8 @@
 import { hash } from '@node-rs/argon2';
 import { passwordAccount } from '@gather/shared';
-import { DatabaseService } from '../database/database.service';
-import { settings, users, auditLog } from '../database/schema';
-
-export type Database = DatabaseService['db'];
-export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0];
-
-export async function lockWorkspace(tx: Transaction) {
-  const [workspace] = await tx.select().from(settings).for('update');
-  if (!workspace) throw new Error('Missing workspace settings');
-}
+import type { Database } from '../database/database.service';
+import { lockWorkspace } from '../database/workspace-lock';
+import { users, auditLog } from '../database/schema';
 
 export class AlreadyInitialized extends Error {}
 

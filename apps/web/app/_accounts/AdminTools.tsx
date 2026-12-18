@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { approvalList, invitation } from '@gather/shared';
-import { ApprovalList } from '../_workspace/ApprovalQueue';
+import { ApprovalList } from './ApprovalQueue';
 import { Icon } from '../_components/Icon';
 import { api, ApiError, message } from './api';
 

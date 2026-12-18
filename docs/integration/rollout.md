@@ -18,7 +18,7 @@ Keep the [sign-in and recovery tests](../../apps/web/app/auth.test.tsx), [Google
 
 The [server account UI tests](../../apps/web/app/server-accounts.test.tsx) cover the connected sign-in, signup, waiting, workspace navigation, account settings and recovery screens. Compose and the combined development command select server accounts. The development proxy forwards /api to NestJS. TanStack Query checks waiting applicants every five seconds and admin queues every ten seconds while visible, and refreshes on focus.
 
-Active accounts land on Overview at `/` and open settings at `/account` from the same navigation. Schedule, Teams and People use `/#schedule`, `/#teams` and `/#people`. Only admins see Services and Account approvals, issue invitations or review requests. The calendar reads the church timezone from `GET /api/settings`. The local workspace labels read-only sample teams, services, schedules and notifications. Generate events from today through the end of next month with an empty roster and no saved events. Keep People empty and the active count unavailable until integrated. Replace each sample view as its API becomes available. Never use sample records as a fallback for failed requests.
+Active accounts land on Overview at `/`. Select the initials in the top bar for **Account settings** (`/account`) and **Sign out**. The desktop sidebar links directly to settings. Waiting applicants can sign out from their status screen. Schedule, Teams and People use `/#schedule`, `/#teams` and `/#people`. Only admins see Services and Account approvals, issue invitations or review requests. The calendar reads the church timezone from `GET /api/settings`. The local workspace labels read-only sample teams, services, schedules and notifications. Generate events from today through the end of next month with an empty roster and no saved events. Keep People empty and the active count unavailable until integrated. Replace each sample view as its API becomes available. Never use sample records as a fallback for failed requests.
 
 In server mode, `/login`, invited `/join` and `/forgot-password` show a disabled **Continue with Google** button labeled **Coming soon**. The Google row under **Sign-in details** on `/account` shows the same status with a disabled **Link Google** button. Only the standalone demo opens the sample account chooser.
 
@@ -49,6 +49,8 @@ An admin created by CLI copies a revocable invitation. In a different browser a 
 Implement notification and audit writes with each originating feature. The full notification screen lands later. Defer the audit screen, worker queue and external SMS transport.
 
 ## Checks for every implementation increment
+
+The [module tests](../../apps/api/src/feature-modules.spec.ts) check that each HTTP feature resolves its own dependencies and that anonymous requests cannot read workspace data. The [schedule tests](../../apps/web/app/_scheduling/schedule.test.ts) cover sample generation and filtering. The [segment editor tests](../../apps/web/app/_services/SegmentForm.test.tsx) cover validation and edits to recurring service weeks.
 
 - Run the smallest relevant failing test, implement the change, rerun it and refactor with the suite green. Test shared Zod contracts at both client and server boundaries.
 - Run npm test, npm run typecheck and npm run lint at the repository root. Add shared package checks to the workspace scripts when introduced.

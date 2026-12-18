@@ -1,0 +1,12 @@
+import type { Person } from './types';
+
+export const initialPeople: Person[] = [
+  { id: 'emily', name: 'Emily Chen', initials: 'EC', color: '#d9e7d8', email: 'emily.chen@example.com', frequency: { greeter: 100, prelude: 100, orchestra: 100, hymn4: 100 }, slots: ['greeter', 'donuts', 'prelude', 'orchestra', 'hymns', 'hymn4'], teams: ['welcome', 'music'], blackouts: [], active: true },
+  { id: 'noah', name: 'Noah Williams', initials: 'NW', color: '#e8ded2', email: 'noah.williams@example.com', frequency: { greeter: 75, donuts: 75, prelude: 75, orchestra: 100, hymns: 100, hymn4: 100 }, slots: ['greeter', 'donuts', 'prelude', 'orchestra', 'hymns', 'hymn4'], teams: ['welcome', 'music'], blackouts: [], active: true },
+  { id: 'maya', name: 'Maya Patel', initials: 'MP', color: '#e8dce2', email: 'maya.patel@example.com', frequency: { greeter: 50, donuts: 50, prelude: 100, orchestra: 100, hymns: 100, offertory: 100 }, slots: ['greeter', 'donuts', 'prelude', 'orchestra', 'hymns', 'offertory'], teams: ['welcome', 'music'], blackouts: [], active: true },
+  { id: 'james', name: 'James Brooks', initials: 'JB', color: '#dbe3e9', email: 'james.brooks@example.com', frequency: { donuts: 100, prelude: 100, orchestra: 100, hymn4: 100, offertory: 100 }, slots: ['donuts', 'prelude', 'orchestra', 'hymns', 'hymn4', 'offertory'], teams: ['welcome', 'music'], blackouts: [], active: true },
+  { id: 'olivia', name: 'Olivia Garcia', initials: 'OG', color: '#f0e6cf', email: 'olivia.garcia@example.com', frequency: { greeter: 75, donuts: 75, prelude: 100, orchestra: 100, offertory: 100 }, slots: ['greeter', 'donuts', 'prelude', 'orchestra', 'offertory'], teams: ['welcome', 'music'], blackouts: ['2026-12-18', '2026-12-19', '2026-12-20'], active: true },
+  { id: 'ava', name: 'Ava Thompson', initials: 'AT', color: '#dce8e3', email: 'ava.thompson@example.com', frequency: { cleanup: 100 }, slots: ['setup', 'cleanup'], teams: ['operations'], blackouts: [], active: true },
+  { id: 'liam', name: 'Liam Davis', initials: 'LD', color: '#e9e0d7', email: 'liam.davis@example.com', frequency: { cleanup: 75 }, slots: ['setup', 'cleanup'], teams: ['operations'], blackouts: [], active: true },
+  { id: 'grace', name: 'Grace Wilson', initials: 'GW', color: '#e5e1ef', email: 'grace.wilson@example.com', frequency: { cleanup: 100 }, slots: ['setup', 'cleanup'], teams: ['operations'], blackouts: [], active: true },
+];

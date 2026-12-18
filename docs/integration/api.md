@@ -2,7 +2,16 @@
 
 [Integration plan](README.md) · [Scheduling rules](scheduling.md) · [Database](database.md)
 
-Paths below are relative to /api. The [local account controller](../../apps/api/src/accounts/accounts.controller.ts) implements password signup, verification and resend, login, refresh, logout, password recovery, GET /me, PATCH /me, POST /me/password, GET /settings, invitation rotation, approval listing and decisions. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
+Paths below are relative to `/api`. Four controllers implement the local account flow. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
+
+| Controller | Implemented operations |
+|---|---|
+| [Accounts](../../apps/api/src/accounts/accounts.controller.ts) | Password signup, email verification and resend, invitation rotation, approval listing and decisions |
+| [Auth](../../apps/api/src/auth/auth.controller.ts) | Login, refresh, logout, forgot password and reset password |
+| [Users](../../apps/api/src/users/users.controller.ts) | GET and PATCH `/me`, POST `/me/password` |
+| [Settings](../../apps/api/src/settings/settings.controller.ts) | GET `/settings` |
+
+All four controllers apply the [request guard](../../apps/api/src/auth/request.guard.ts). The [session service](../../apps/api/src/auth/session.service.ts) checks the current database session and enforces self, member or admin access on protected operations.
 
 During local development send the configured Origin and X-Gather-Request header with value 1 for every POST or PATCH. The API limits each mutation route to 20 requests per minute per source IP in one process. A development proxy can share a single IP across callers. Review proxy trust and shared throttling before deployment. Cookies use the /api path, HttpOnly and SameSite=Lax, with Secure on HTTPS. Refresh rotates the credential without extending the original 30-day lifetime.
 

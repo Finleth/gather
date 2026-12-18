@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Icon } from '../_components/Icon';
-import { WorkspaceAccountLink } from './WorkspaceAccountLink';
+import { AccountMenu, WorkspaceAccountLink } from './WorkspaceAccountLink';
 
 const workspaceNavigation = [
   { section: 'Overview', icon: 'overview' },
@@ -24,6 +24,7 @@ type ShellProps = {
   viewer: { firstName: string; lastName: string };
   section: Section | 'Account';
   navigate: (section: Section) => void;
+  onSignOut: () => void;
   admin: boolean;
   pending?: number;
   upcoming?: number;
@@ -32,7 +33,7 @@ type ShellProps = {
   children: ReactNode;
 };
 
-export function WorkspaceShell({ viewer, section, navigate, admin, pending, upcoming, toolbar, help, children }: ShellProps) {
+export function WorkspaceShell({ viewer, section, navigate, onSignOut, admin, pending, upcoming, toolbar, help, children }: ShellProps) {
   const atAccount = section === 'Account';
   const items = workspaceNavigation.filter(item => admin || item.section !== 'Services');
   function select(next: Section) {
@@ -77,7 +78,7 @@ export function WorkspaceShell({ viewer, section, navigate, admin, pending, upco
         <div className="mobile-brand"><span className="brand-mark"><Icon name="people" /></span> gather<span className="brand-dot">.</span></div>
         <div className="ml-auto flex items-center gap-5 compact:gap-2">
           {toolbar}
-          <WorkspaceAccountLink account={viewer} current={atAccount} compact />
+          <AccountMenu account={viewer} current={atAccount} onSignOut={onSignOut} />
         </div>
       </header>
       <div className="mx-auto w-[min(1160px,calc(100%-88px))] flex-1 pt-[22px] pb-11 reduced:w-[calc(100%-60px)] narrow:w-[calc(100%-44px)] compact:w-[calc(100%-32px)] compact:pt-[15px]">

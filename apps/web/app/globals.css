@@ -33,13 +33,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 }
 
 @layer components {
-.sidebar { @apply w-62 bg-white flex flex-col flex-none; border-right: 1px solid #edf0ec; padding: 28px 16px 16px; }
+.sidebar { @apply w-62 bg-white flex flex-col flex-none; border-right: 1px solid #edf0ec; padding: 28px 16px 0; }
 .brand { @apply flex items-center gap-2.5 no-underline text-deep px-2.5 py-0; font: 800 20px/1 var(--font-heading); letter-spacing: -.8px; }
 .brand-mark { @apply grid place-items-center w-8.5 h-8.5 text-white; border-radius: 11px; background: #67836f; }
 .brand-dot { color: #b77b5c; }
 .brand small { @apply block mt-[5px] uppercase; color: #9aa39c; font: 500 10px var(--font-sans); letter-spacing: .12em; }
 .account-button strong { @apply block text-[12px] font-bold; }
-.account-button small { @apply block text-[10px] mt-[3px]; color: #99a19b; }
+.account-button small { @apply block text-[10px] mt-[3px] text-soft; }
 .nav-label { @apply px-[11px] py-0 mb-[9px] text-[9px] font-bold; color: #a2aaa4; letter-spacing: .14em; }
 .sidebar > .nav-label:not(.admin-label) { margin-top: 32px; }
 .admin-label { margin-top: 29px; }
@@ -56,16 +56,29 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .help-card p { @apply text-[10px] leading-normal; margin: 5px 0 13px; color: #849087; max-width: 145px; }
 .help-card button { @apply flex items-center gap-[5px] p-0 text-[10px] font-bold cursor-pointer; border: 0; background: none; color: #657d6b; }
 .help-card button svg { width: 13px; }
-.account-button { @apply w-full flex items-center gap-2.5 bg-transparent text-left cursor-pointer; border: 0; border-top: 1px solid #f0f1ed; padding: 14px 7px 2px; }
+.account-button { @apply w-full flex items-center gap-2.5 px-2 py-4 bg-transparent text-left cursor-pointer; box-shadow: inset 0 1px #f0f1ed; }
 .user-avatar, .top-avatar { @apply w-8 h-8 grid place-items-center flex-none rounded-[50%] text-[10px] font-bold; background: #dfe7dc; color: #56715d; }
 .account-button > span:nth-child(2) { flex: 1; overflow-wrap: anywhere; }
-.more { color: #8c9790; letter-spacing: 1px; font-size: 12px; }
 .topbar { @apply h-17 px-11 py-0 bg-white flex items-center; border-bottom: 1px solid #edf0ec; }
 .saved-label { @apply flex items-center gap-1.5 text-[10px]; color: #98a29b; }
 .saved-label i { @apply w-1.5 h-1.5 rounded-[50%]; background: #77a17e; }
 .icon-button { @apply relative bg-transparent cursor-pointer; border: 0; font-size: 20px; color: #79857d; transform: rotate(180deg); }
 .icon-button i { @apply absolute w-1.5 h-1.5 rounded-[50%]; top: 1px; right: 1px; background: #bc7f60; }
-.top-avatar { @apply w-[29px] h-[29px] cursor-pointer; border: 0; }
+.top-avatar { @apply size-[29px]; }
+.account-toggle { @apply flex min-h-10 items-center gap-1.5 rounded-full border-0 bg-transparent p-0 text-soft cursor-pointer; }
+.account-toggle svg { @apply size-3.5; }
+.account-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
+.account-toggle:hover .top-avatar, .account-toggle[aria-expanded=true] .top-avatar { background: #cfded1; }
+.account-dropdown {
+  @apply absolute right-0 top-full z-10 mt-1.5 w-48 rounded-xl bg-white p-1.5;
+  border: 1px solid var(--color-line);
+  box-shadow: 0 8px 24px #25362b1a;
+}
+.account-dropdown > :is(a, button) {
+  @apply flex min-h-11 w-full items-center gap-2.5 rounded-lg border-0 bg-transparent px-3 text-left text-[13px] font-semibold text-ink no-underline cursor-pointer;
+}
+.account-dropdown svg { @apply size-4 text-soft; }
+.account-dropdown > :is(a, button):is(:hover, :focus-visible) { background: var(--color-mint); }
 .mobile-brand { display: none; }
 .preview-banner { @apply flex items-center gap-[9px] min-h-[37px] px-3 py-0 text-[10px]; border: 1px solid #e8ede7; border-radius: 8px; background: #fbfcfa; color: #87928a; }
 .preview-banner strong { color: #617468; font-weight: 700; }
@@ -107,7 +120,6 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .workspace-empty strong { @apply text-[13px] text-deep; }
 .workspace-empty .stat-icon { @apply size-10 rounded-xl mb-1; }
 .workspace-settings { max-width: 760px; margin: 34px auto 0; }
-.workspace .account-button[aria-current="page"] { background: #edf4ee; border-radius: 8px; }
 .workspace .mobile-approvals { display: none; }
 .notification-button { @apply grid size-7 p-0 place-items-center cursor-pointer text-soft bg-transparent; border: 0; }
 .notification-panel { @apply fixed m-0 text-xs text-soft shadow-md; inset: 60px 44px auto auto; width: min(280px, calc(100% - 34px)); }
@@ -297,14 +309,14 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
   .assigned-person { @apply overflow-hidden text-ellipsis; max-width: 116px; }
 }
 @media (max-width: 790px) {
-  .sidebar { width: 66px; padding: 21px 9px 12px; }
+  .sidebar { width: 66px; padding: 21px 9px 0; }
   .brand { @apply justify-center p-0; }
   .brand > span:last-child, .nav-label, .nav-text, .nav-count, .approval-count, .help-card, .account-button > span:not(.user-avatar) { display: none; }
   .nav-item { @apply justify-center p-0; }
   .nav-item svg { @apply w-[19px] h-[19px]; }
   .admin-label { display: none; }
   .primary-nav + .primary-nav { @apply mt-5 pt-[17px]; border-top: 1px solid #edf0ec; }
-  .account-button { justify-content: center; padding: 12px 0 2px; }
+  .account-button { justify-content: center; padding-inline: 0; }
   .topbar { padding: 0 22px; }
   .app-footer { width: calc(100% - 44px); }
   .tip-card { min-height: 180px; }
