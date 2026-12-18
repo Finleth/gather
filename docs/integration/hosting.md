@@ -6,11 +6,15 @@
 
 [Vercel Services](../../vercel.json) passes the original `/api/*` path to NestJS. Next.js handles all other paths. The API's direct database health check stays off public routes. Use the canonical origin for sign-in, invitations and email links.
 
+Both services share the [Gather project environment variables](https://vercel.com/finleth/gather/settings/environment-variables). Scope production credentials to Production. Next.js exposes the `NEXT_PUBLIC_` values used by its client code at build time. The API reads private credentials on the server. See [Vercel Services](https://vercel.com/docs/services) and [Next.js environment variables](https://nextjs.org/docs/app/guides/environment-variables).
+
 The two older Vercel URLs, `gather-two-cyan.vercel.app` and `gather-accounts.vercel.app`, redirect to `gather.warnerchurch.com`.
 
 | Variable | Purpose |
 |---|---|
 | `NEXT_PUBLIC_ACCOUNT_MODE=server` | Select real accounts at web build time. |
+| `NEXT_PUBLIC_GOOGLE_ENABLED=true` | Enable Google account actions in the web build. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth web client credentials read by NestJS on the server. |
 | `WEB_ORIGIN=https://gather.warnerchurch.com` | Exact allowed origin and email link base, without a trailing slash. |
 | `AUTH_SECRET` | Random production signing secret of at least 32 characters, shared across instances. |
 | `DATABASE_URL` | Neon pooled connection for the API, up to four connections per instance. |
@@ -19,6 +23,25 @@ The two older Vercel URLs, `gather-two-cyan.vercel.app` and `gather-accounts.ver
 | `RESEND_TEMPLATE_VERIFY`, `RESEND_TEMPLATE_RESET`, `RESEND_TEMPLATE_PENDING`, `RESEND_TEMPLATE_ACTIVE`, `RESEND_TEMPLATE_DECLINED` | Optional published Resend template IDs or aliases for individual account email types. |
 
 The API runs in Portland near Neon in Oregon. Keep credentials server-side. Development uses Mailpit. Use a disposable database and a mail sandbox for any future preview environment.
+
+## Google sign-in
+
+Use a Google OAuth 2.0 **Web application** client in [Google Auth Platform](https://console.cloud.google.com/auth/overview). Configure the Branding, Audience and Data Access sections for Gather, including the support email and applicable app policies. Choose **External** if volunteers use personal Google accounts, and add the intended testers while the app is in testing. Request the `openid`, `email` and `profile` scopes.
+
+Create separate clients for production and local development under **Clients**. Set these exact authorized redirect URIs, each on its respective client.
+
+| Environment | Authorized redirect URI |
+|---|---|
+| Production | `https://gather.warnerchurch.com/api/auth/google/callback` |
+| Local | `http://localhost:3000/api/auth/google/callback` |
+
+If the local web port changes, update the callback to match `WEB_ORIGIN`. Google requires an exact URI match. The authorization code exchange runs on NestJS, so no authorized JavaScript origins are required for this flow. See [Google's OpenID Connect server flow](https://developers.google.com/identity/openid-connect/openid-connect).
+
+In the [Gather project environment variables](https://vercel.com/finleth/gather/settings/environment-variables), add `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `NEXT_PUBLIC_GOOGLE_ENABLED=true`, all scoped to Production. Choose Secret for `GOOGLE_CLIENT_SECRET` and Config for `GOOGLE_CLIENT_ID` and `NEXT_PUBLIC_GOOGLE_ENABLED`. Redeploy the Gather project so both services receive the updated settings. `WEB_ORIGIN` must be the canonical HTTPS web origin and `AUTH_SECRET` must be stable across instances to validate the short-lived Google cookies. Leave Google disabled in previews until a separate client and exact preview origin are configured.
+
+For local Compose, run `cp -n .env.example .env` at the repository root to create the ignored configuration from the [example](../../.env.example) if it does not already exist. Edit `.env` with `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `NEXT_PUBLIC_GOOGLE_ENABLED=true`, then run `docker compose up -d --build --wait`. For direct development, export the variables before starting the API and web app. The web flag is optional and defaults to disabled. The API rejects OAuth start requests if its credentials are absent.
+
+Test with an invited Google account, an unrelated email-sharing account, an existing username/password account and separate browser profiles. Check Google callback success, cancellation, approval, explicit linking, password setup and sign-out. Confirm that a Google-only member can still sign in before changing OAuth client configuration. Google access and refresh tokens are discarded after the identity has been verified. Gather issues its own session cookies. A third-party email address may require Gather's own email confirmation, as described in [Google's identity verification guidance](https://developers.google.com/identity/sign-in/web/backend-auth).
 
 ## Email templates
 
@@ -52,7 +75,7 @@ Templates managed in Resend are exercised with test sends in Resend. The local c
 2. Use a clean copy of the reviewed sources. Run `vercel link --scope finleth --project gather` and confirm the project and root with `vercel project inspect --scope finleth`. Keep generated credentials outside source control and deployment uploads.
 3. Check the restore point and review any pending SQL. For compatible schema changes, supply the production direct connection securely to `npm run db:migrate` as a separate step before promotion. Never run migrations on every request. The initial admin already exists. Use password recovery for that account.
 4. Run `vercel deploy --prod --skip-domain --scope finleth`. Check the staged deployment with authenticated tooling. Expect 200 for `/login` and 401 with private caching disabled for anonymous `/api/me`. Revoke any temporary automation bypass created for testing.
-5. Check that `/join`, `/verify-email`, `/forgot-password` and `/reset-password` all return 200 in server mode. Verify that opening the verification page alone leaves the token unused. Run `vercel promote <deployment-url> --scope finleth` for the tested build. Verify the canonical URL, secure session cookies, admin access and logout. If necessary, restore the previous compatible deployment and handle schema recovery separately.
+5. If Google is configured, test the [Google sign-in flow](#google-sign-in) on its authorized origin. Check that `/join`, `/verify-email`, `/forgot-password` and `/reset-password` all return 200 in server mode. Verify that opening the verification page alone leaves the token unused. Run `vercel promote <deployment-url> --scope finleth` for the tested build. Verify the canonical URL, secure session cookies, admin access and logout. If necessary, restore the previous compatible deployment and handle schema recovery separately.
 
 ## Operations
 

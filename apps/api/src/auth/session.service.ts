@@ -57,6 +57,14 @@ export class SessionService {
     return { ...user, sessionId: payload.sid as string };
   }
 
+  async currentByRefresh(req: Request) {
+    const [result] = await this.database.db.select({ user: users, sessionId: sessions.id }).from(sessions)
+      .innerJoin(users, eq(sessions.userId, users.id))
+      .where(and(eq(sessions.refreshDigest, digest(cookies(req).gather_refresh ?? '')), valid()));
+    if (!result || result.user.status !== 'active') throw new UnauthorizedException();
+    return { ...result.user, sessionId: result.sessionId };
+  }
+
   async rotate(req: Request, res: Response) {
     const refresh = secretToken();
     const [session] = await this.database.db.update(sessions)

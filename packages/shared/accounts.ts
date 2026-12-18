@@ -13,7 +13,10 @@ export const passwordAccount = credentials.extend({
   phone: z.string().trim().max(40).optional(),
 });
 export const registration = passwordAccount.extend({ inviteToken: token });
+export const googleRegister = z.strictObject({ firstName: name, lastName: name });
+export const googleProfile = z.strictObject({ firstName: z.string().max(100), lastName: z.string().max(100), email: z.email() });
 export const verification = z.strictObject({ token });
 
+export type GoogleProfile = z.infer<typeof googleProfile>;
 export type PasswordAccount = z.infer<typeof passwordAccount>;
 export type Registration = z.infer<typeof registration>;

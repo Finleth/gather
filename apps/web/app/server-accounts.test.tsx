@@ -17,7 +17,7 @@ const http = jest.fn();
 const reply = (body: unknown, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const member = {
   id: '7e1eda60-2952-4777-b578-a3969d99d3dc', status: 'active', isAdmin: false,
-  firstName: 'Cleo', lastName: 'Lee', email: 'family@example.test', phone: null, username: 'cleo', revision: 1,
+  firstName: 'Cleo', lastName: 'Lee', email: 'family@example.test', phone: null, username: 'cleo', revision: 1, googleLinked: false,
 };
 const token = 'g'.repeat(43);
 
@@ -42,8 +42,8 @@ it.each([
   render(<Page />);
   const google = await screen.findByRole('button', { name: 'Continue with Google' });
   expect(google).toBeDisabled();
-  expect(google).toHaveAccessibleDescription('Coming soon');
-  expect(screen.getByText('Coming soon')).toBeVisible();
+  expect(google).toHaveAccessibleDescription('Unavailable');
+  expect(screen.getByText('Unavailable')).toBeVisible();
   await user.click(google);
   expect(screen.queryByRole('group', { name: 'Sample Google accounts' })).toBeNull();
   expect(http).not.toHaveBeenCalled();
@@ -217,7 +217,7 @@ it('keeps profile edits when another session has saved a newer revision', async 
   expect(screen.queryByText(/sample password/i)).toBeNull();
 });
 
-it('shows Google linking as coming soon under Sign-in details for server accounts', async () => {
+it('shows Google linking as unavailable under Sign-in details for server accounts', async () => {
   const user = userEvent.setup();
   http.mockResolvedValue(reply(member));
   render(<Account />);
@@ -225,8 +225,8 @@ it('shows Google linking as coming soon under Sign-in details for server account
   expect(details.getByText('Google')).toBeVisible();
   const link = details.getByRole('button', { name: 'Link Google' });
   expect(link).toBeDisabled();
-  expect(link).toHaveAccessibleDescription('Coming soon');
-  expect(details.getByText('Coming soon')).toBeVisible();
+  expect(link).toHaveAccessibleDescription('Unavailable');
+  expect(details.getByText('Unavailable')).toBeVisible();
   await user.click(link);
   expect(screen.queryByRole('group', { name: 'Sample Google accounts' })).toBeNull();
   expect(http.mock.calls.map(([url]) => url)).toEqual(['/api/me']);

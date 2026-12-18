@@ -2,20 +2,21 @@
 
 [Integration plan](README.md) · [Scheduling rules](scheduling.md) · [Database](database.md)
 
-Paths below are relative to `/api`. Four controllers implement the local and hosted account flow. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
+Paths below are relative to `/api`. Five controllers implement the local and hosted account flow. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
 
 | Controller | Implemented operations |
 |---|---|
 | [Accounts](../../apps/api/src/accounts/accounts.controller.ts) | Password signup, email verification and resend, invitation rotation, approval listing and decisions |
 | [Auth](../../apps/api/src/auth/auth.controller.ts) | Login, refresh, logout, forgot password and reset password |
+| [Google](../../apps/api/src/accounts/google.controller.ts) | Google sign-in, invited signup, missing profile details, explicit linking and password setup |
 | [Users](../../apps/api/src/users/users.controller.ts) | GET and PATCH `/me`, POST `/me/password` |
 | [Settings](../../apps/api/src/settings/settings.controller.ts) | GET `/settings` |
 
-All four controllers apply the [request guard](../../apps/api/src/auth/request.guard.ts). The [session service](../../apps/api/src/auth/session.service.ts) checks the current database session and enforces self, member or admin access on protected operations.
+All five controllers apply the [request guard](../../apps/api/src/auth/request.guard.ts). The [session service](../../apps/api/src/auth/session.service.ts) checks the current database session and enforces self, member or admin access on protected operations.
 
 Send the configured Origin and X-Gather-Request header with value 1 for every POST or PATCH. The API limits each mutation route to 20 requests per minute per source IP in one process. A development proxy can share a single IP across callers. Review proxy trust and shared throttling before deployment. Cookies use the /api path, HttpOnly and SameSite=Lax, with Secure on HTTPS. Refresh rotates the credential without extending the original 30-day lifetime.
 
-Rotation returns an inviteToken for registration. Verification emails carry a 24-hour token in the URL fragment. The /verify-email page in server mode sends it only on confirmation. The standalone demo keeps that route unavailable. Invite links use `/join#invite=…` and recovery links use `/reset-password#token=…`. The browser removes fragments after reading them. GET /me returns only status before approval. Active accounts receive their own profile, username, ID, revision and admin flag. PATCH /me requires firstName, lastName, phone (empty to clear) and expectedRevision. A stale revision returns 409. Email changes are pending. GET /settings currently returns the church timezone. Build one feature at a time with shared Zod contracts and real HTTP tests. Do not expose Drizzle rows directly.
+Rotation returns an inviteToken for registration. Verification emails carry a 24-hour token in the URL fragment. The /verify-email page in server mode sends it only on confirmation. The standalone demo keeps that route unavailable. Invite links use `/join#invite=…` and recovery links use `/reset-password#token=…`. The browser removes fragments after reading them. GET /me returns only status before approval. Active accounts receive their own profile, nullable username, Google-linked flag, ID, revision and admin flag. PATCH /me requires firstName, lastName, phone (empty to clear) and expectedRevision. A stale revision returns 409. Email changes are pending. GET /settings currently returns the church timezone. Build one feature at a time with shared Zod contracts and real HTTP tests. Do not expose Drizzle rows directly.
 
 ## Conventions
 
@@ -31,20 +32,25 @@ Rotation returns an inviteToken for registration. Verification emails carry a 24
 
 | Method and path | Access and behavior |
 |---|---|
-| POST /auth/register | Public with valid invite. Accept inviteToken, firstName, lastName, email, optional phone and either a username and password pair or Google signup proof. Omit username for Google signup. Return verification or pending state. |
-| POST /auth/google | Verify Google credential. Return a session for a linked account or short-lived signup proof and profile for a valid invite. Submit a complete Google profile to /auth/register automatically on selection. Never merge by email. |
+| POST /auth/register | Public with valid invite. Accept inviteToken, firstName, lastName, email, optional phone, username and password. Return unverified state. |
+| POST /auth/google/start | Public. Accept `{ "intent": "login" }` or `{ "intent": "signup", "inviteToken": "…" }`. Validate the invitation for signup. Return 200 with the Google authorization `url` and set the OAuth flow cookie. |
+| GET /auth/google/callback | Validate browser-bound state, exchange the one-use code and verify the Google ID token. For login, issue a session for the linked subject. For signup, recheck the invitation and register the provided profile or issue a short-lived profile completion cookie. For linking and password setup, require the same active Gather session. Redirect with 303 to `/google/return` with the result in its fragment. |
+| GET /auth/google/profile, POST /auth/google/register | Require the signed signup cookie. GET returns Google email, firstName and lastName. POST accepts firstName and lastName, fills missing names, rechecks the invitation, creates the account, issues a session and returns 201 with status. |
 | POST /auth/verify-email, /auth/resend-verification | Consume token or request resend for the current unverified applicant using the signup session. Issue one admin review notification on verification. |
 | POST /auth/login, /auth/refresh, /auth/logout | Username and password login, refresh rotation or session revocation. Set or expire cookies. |
 | POST /auth/forgot-password, /auth/reset-password | POST a username for a generic 202 response. Verified password accounts receive a 30-minute single-use link. Submit token and newPassword for 204. A new request supersedes older links. A successful reset revokes all sessions for the affected user. |
-| GET /me | Own status and permitted capabilities. Include personal settings only for approved users. Return a nullable username and the enabled sign-in methods. |
-| PATCH /me, POST /me/link-google | Update own profile or explicitly link credentials after reauthentication. Verify changed email before replacing the verified address. |
-| POST /me/link-password | Active Google-only account. Require recent Google reauthentication. Add a unique username and password hash together, keeping the Google identity and current session. |
+| GET /me | Own status and permitted capabilities. Include personal settings only for approved users. Return a nullable username and `googleLinked` for active accounts. Keep the Google subject private. |
+| PATCH /me | Update own profile. Verify changed email before replacing the verified address when email changes are implemented. |
+| POST /me/google/start | Active member. Accept `{ "intent": "link", "currentPassword": "…" }` to reauthenticate a password account and begin explicit Google linking, or `{ "intent": "password" }` to confirm the already linked Google subject before password setup. Return 200 with authorization `url`. |
+| POST /me/link-password | Active Google-only account. Require the recent Google proof cookie for this session. Accept username and newPassword. Add the unique username and password hash together, keep the Google identity and current session, and return 204. A taken username returns 409. |
 | POST /me/password | Active password account. Verify currentPassword against the stored hash, validate newPassword, then update the hash and revoke only the other sessions in one transaction. Keep the current session signed in. Failed validation leaves sessions intact. |
 | POST /admin/registration-link/rotate | Admin. Issue new shared /join link and revoke the previous token. Keep invite secrets out of logs. |
 | GET /admin/approvals?status=pending | Admin. Verified pending or retained declined accounts. |
 | POST /admin/approvals/{id}/approve, /admin/approvals/{id}/decline | Admin. Apply decision, record audit and notify the applicant. |
 | PATCH /admin/users/{id}/access | Admin. Change role or suspension status under the active-admin safeguard. |
 | GET /settings, PATCH /settings | Members read workspace timezone. Admin edits it after reviewing impact. |
+
+The server OAuth flow uses authorization code, PKCE, a random state and nonce, and signed, HTTP-only cookies that expire after ten minutes. The callback verifies the Google JWT signature, issuer, audience, expiry, subject and nonce. The code exchange and provider credentials remain on the API. Google identity is resolved by the unique subject. Shared email never merges accounts. For invited signup, an authoritative verified Gmail or Workspace address starts pending and triggers the normal admin review notice. Other addresses follow Gather's email verification flow. Access to protected resources depends on the existing status and session checks. The Google callback is a GET because Google redirects the browser to it. The state check protects the callback, while the standard origin and request-header guard applies to the flow start and all follow-up POSTs.
 
 ## Directory and participation
 

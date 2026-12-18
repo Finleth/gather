@@ -1,5 +1,7 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { GoogleChoices, GoogleMark } from '../_accounts/GoogleOption';
+import { beginGoogle, googleEnabled } from '../_accounts/google';
+import { ApiError, message } from '../_accounts/api';
 import { PasswordField } from '../_accounts/Fields';
 import { googleProfiles, googleTaken, linkGoogle, storageError, type GoogleProfile, type PreviewAccount } from '../_accounts/preview';
 
@@ -7,7 +9,7 @@ export function GoogleLinkRow({ onLink }: { onLink?: () => void }) {
   const hint = useId();
   return <div className="settings-row">
     <span className="settings-label">Google</span>
-    <span className="settings-hint" id={hint}>{onLink ? 'Sign in with your Google account.' : 'Coming soon'}</span>
+    <span className="settings-hint" id={hint}>{onLink ? 'Sign in with your Google account.' : 'Unavailable'}</span>
     <button type="button" className="settings-button" aria-describedby={hint} disabled={!onLink} onClick={onLink}>
       <GoogleMark /> Link Google
     </button>
@@ -55,4 +57,40 @@ export function GoogleSettings({ account }: { account: PreviewAccount }) {
       </div>
     </form> : <GoogleChoices onChoose={setSelected} onCancel={cancel} />}
   </div>;
+}
+
+export function ServerGoogleSettings({ linked }: { linked: boolean }) {
+  const [opening, setOpening] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const password = useRef<HTMLInputElement>(null);
+
+  async function confirm(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      await beginGoogle({ intent: 'link', currentPassword: password.current?.value ?? '' });
+    } catch (error) {
+      setBusy(false);
+      setError(error instanceof ApiError && error.status === 400 ? 'Check your current password and try again.' : message(error));
+    }
+  }
+
+  if (linked) return <div className="settings-row">
+    <span className="settings-label">Google</span>
+    <span className="google-linked"><GoogleMark /> Linked</span>
+  </div>;
+  if (!opening) return <GoogleLinkRow onLink={googleEnabled ? () => setOpening(true) : undefined} />;
+  return <form method="post" className="auth-form settings-detail" onSubmit={confirm} onKeyDown={event => {
+    if (event.key === 'Escape' && !busy) { setOpening(false); setError(''); }
+  }}>
+    <p className="password-note">Confirm your current password, then choose the Google account to link.</p>
+    <PasswordField label="Current password" inputRef={password} login />
+    {error && <p role="alert">{error}</p>}
+    <div className="settings-actions">
+      <button type="button" className="settings-button" disabled={busy} onClick={() => { setOpening(false); setError(''); }}>Cancel</button>
+      <button className="settings-button settings-save" disabled={busy}><GoogleMark /> Continue with Google</button>
+    </div>
+  </form>;
 }

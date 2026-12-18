@@ -9,7 +9,7 @@ export const accountStatus = z.union([
   z.strictObject({
     status: z.literal('active'), revision: z.int().positive(), isAdmin: z.boolean(), id: z.uuid(),
     firstName: name, lastName: name, username: username.nullable(),
-    email: z.email(), phone: z.string().nullable(),
+    googleLinked: z.boolean(), email: z.email(), phone: z.string().nullable(),
   }),
 ]);
 

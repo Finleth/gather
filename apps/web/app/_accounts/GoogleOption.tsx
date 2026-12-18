@@ -3,6 +3,8 @@
 import { useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { serverAccounts } from './mode';
+import { beginGoogle, googleEnabled } from './google';
+import { ApiError, message } from './api';
 import { googleProfiles, register, signInWithGoogle, storageError, useAccounts, type GoogleProfile } from './preview';
 
 export function GoogleMark() {
@@ -36,10 +38,11 @@ export function GoogleChoices({ linked = false, onChoose, onCancel }: {
   </div>;
 }
 
-export function GoogleOption({ signup = false }: { signup?: boolean }) {
+export function GoogleOption({ signup = false, inviteToken }: { signup?: boolean; inviteToken?: string }) {
   const statusId = useId();
   const [choosing, setChoosing] = useState(false);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const router = useRouter();
 
   function choose(profile: GoogleProfile) {
@@ -61,16 +64,31 @@ export function GoogleOption({ signup = false }: { signup?: boolean }) {
     }
   }
 
+  async function start() {
+    if (!serverAccounts) return setChoosing(true);
+    if (signup && !inviteToken) return;
+    setBusy(true);
+    setError('');
+    try {
+      await beginGoogle(signup && inviteToken ? { intent: 'signup', inviteToken } : { intent: 'login' });
+    } catch (error) {
+      setError(signup && error instanceof ApiError && error.status === 403
+        ? 'This invitation is no longer valid. Ask an admin for a new link.' : message(error));
+      setBusy(false);
+    }
+  }
+
+  const unavailable = serverAccounts && !googleEnabled;
   return <div className="google-option">
     <div className="auth-divider">or</div>
     {choosing ? <GoogleChoices linked={!signup} onChoose={choose}
       onCancel={() => { setChoosing(false); setError(''); }} /> :
-      <button type="button" className="google-button" disabled={serverAccounts}
-        aria-describedby={serverAccounts ? statusId : undefined}
-        onClick={serverAccounts ? undefined : () => setChoosing(true)}>
+      <button type="button" className="google-button" disabled={unavailable || busy}
+        aria-describedby={unavailable ? statusId : undefined}
+        onClick={start}>
         <GoogleMark /> Continue with Google
       </button>}
-    {serverAccounts && <small id={statusId}>Coming soon</small>}
+    {unavailable && <small id={statusId}>Unavailable</small>}
     {error && <p role="alert">{error}</p>}
   </div>;
 }

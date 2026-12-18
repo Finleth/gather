@@ -2,13 +2,14 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable 
 import { hash } from '@node-rs/argon2';
 import { and, eq, gt, inArray, isNull, sql } from 'drizzle-orm';
 import type { Registration } from '@gather/shared';
-import { DatabaseService } from '../database/database.service';
+import { DatabaseService, type Transaction } from '../database/database.service';
 import { accountTokens, auditLog, registrationLinks, users } from '../database/schema';
 import { lockWorkspace } from '../database/workspace-lock';
 import { DeliveryService } from '../mail/delivery.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { prepareLink } from '../auth/account-links';
 import { SessionService } from '../auth/session.service';
+import type { GoogleIdentity } from '../auth/google-oauth';
 import { digest, secretToken } from '../auth/tokens';
 
 @Injectable()
@@ -40,13 +41,27 @@ export class OnboardingService {
     return { inviteToken };
   }
 
+  private async requireInvite(tx: Transaction, inviteToken: string) {
+    const [link] = await tx.select().from(registrationLinks).where(and(
+      eq(registrationLinks.tokenDigest, digest(inviteToken)), isNull(registrationLinks.revokedAt),
+    )).for('share');
+    if (!link) throw new ForbiddenException('Invalid invitation');
+  }
+
+  async checkInvite(inviteToken: string) {
+    await this.database.db.transaction(tx => this.requireInvite(tx, inviteToken));
+  }
+
+  private async pendingNotices(tx: Transaction, userId: string) {
+    const admins = await tx.select({ id: users.id, email: users.email }).from(users)
+      .where(and(eq(users.status, 'active'), eq(users.isAdmin, true)));
+    return Promise.all(admins.map(admin => this.notifications.prepareNotice(tx, admin, userId, 'pending')));
+  }
+
   async register({ inviteToken, password, ...profile }: Registration) {
     const passwordHash = await hash(password);
     const result = await this.database.db.transaction(async tx => {
-      const [link] = await tx.select().from(registrationLinks).where(and(
-        eq(registrationLinks.tokenDigest, digest(inviteToken)), isNull(registrationLinks.revokedAt),
-      )).for('share');
-      if (!link) throw new ForbiddenException('Invalid invitation');
+      await this.requireInvite(tx, inviteToken);
       const [user] = await tx.insert(users).values({ ...profile, passwordHash }).onConflictDoNothing().returning();
       if (!user) throw new ConflictException('Username already taken');
       await tx.insert(auditLog).values({ actorId: user.id, action: 'register', entityType: 'user', entityId: user.id });
@@ -54,6 +69,23 @@ export class OnboardingService {
     });
     await this.mail.deliver(result.delivery);
     return result.session;
+  }
+
+  async registerGoogle(inviteToken: string, identity: GoogleIdentity) {
+    const result = await this.database.db.transaction(async tx => {
+      await this.requireInvite(tx, inviteToken);
+      const status = identity.emailVerified ? 'pending' : 'unverified';
+      const [user] = await tx.insert(users).values({
+        firstName: identity.firstName, lastName: identity.lastName, email: identity.email, googleSub: identity.sub,
+        status, emailVerifiedAt: identity.emailVerified ? new Date() : null,
+      }).onConflictDoNothing().returning();
+      if (!user) throw new ConflictException('Google account already registered');
+      await tx.insert(auditLog).values({ actorId: user.id, action: 'register', entityType: 'user', entityId: user.id });
+      const deliveries = identity.emailVerified ? await this.pendingNotices(tx, user.id) : [await prepareLink(tx, user, 'verify')];
+      return { session: await this.sessions.create(tx, user.id), deliveries, status };
+    });
+    await Promise.all(result.deliveries.map(delivery => this.mail.deliver(delivery)));
+    return result;
   }
 
   async resend(id: string) {
@@ -82,9 +114,7 @@ export class OnboardingService {
       )).returning();
       if (!consumed) throw invalid;
       await tx.insert(auditLog).values({ actorId: user.id, action: 'verify', entityType: 'user', entityId: user.id });
-      const admins = await tx.select({ id: users.id, email: users.email }).from(users)
-        .where(and(eq(users.status, 'active'), eq(users.isAdmin, true)));
-      return Promise.all(admins.map(admin => this.notifications.prepareNotice(tx, admin, user.id, 'pending')));
+      return this.pendingNotices(tx, user.id);
     });
     await Promise.all(deliveries.map(delivery => this.mail.deliver(delivery)));
     return { status: 'pending' };

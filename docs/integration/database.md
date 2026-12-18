@@ -21,7 +21,7 @@ Audit entries currently store actor, entity, action and timestamp. Email deliver
 | unavailable_dates | user_id, local_date. Composite primary key. Expand inclusive ranges into days. |
 | sabbaticals | id, user_id, start_date, end_date nullable inclusive, revision. Validate ordering. Prevent overlapping periods per user. |
 
-Account transitions run from unverified to pending to active or declined. A verified Google signup can start pending. An admin may reconsider declined accounts. Suspension is separate from sabbatical. Serialize role and status changes on the singleton row. Bootstrap exactly once under that lock. Reject any reduction of the active admin count that leaves fewer than two. One admin can promote another. Three can become two. Two cannot become one.
+Account transitions run from unverified to pending to active or declined. Google signup uses the existing unique `google_sub` field and can start pending with an authoritative verified Google email. Third-party addresses use email verification. Explicit Google linking and password setup increment the member revision and write audit records in the same transaction as the credential change. Google provider tokens and the temporary OAuth flow are not stored in PostgreSQL. An admin may reconsider declined accounts. Suspension is separate from sabbatical. Serialize role and status changes on the singleton row. Bootstrap exactly once under that lock. Reject any reduction of the active admin count that leaves fewer than two. One admin can promote another. Three can become two. Two cannot become one.
 
 ## Templates and dated records
 

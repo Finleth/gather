@@ -65,6 +65,6 @@ export function RegistrationForm() {
       {error && <p role="alert">{error}</p>}
       <button disabled={busy} className="auth-action">Create account <Icon name="arrow" /></button>
     </form>
-    <GoogleOption signup />
+    <GoogleOption signup inviteToken={inviteToken} />
   </>;
 }

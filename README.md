@@ -4,7 +4,7 @@ Gather is a team scheduling app with a Next.js frontend and a NestJS API using D
 
 See the [feature map](docs/integration/README.md#feature-map) for the frontend folders, NestJS modules and shared validation schemas.
 
-**Hosted accounts** — [Sign in to Gather](https://gather.warnerchurch.com/login) with your username. New members need an invitation, email verification and admin approval. Account and approval data persist in Neon. Teams, services, schedules and the notification bell still show samples. See the [deployment runbook](docs/integration/hosting.md) for releases and email delivery.
+**Hosted accounts** — [Sign in to Gather](https://gather.warnerchurch.com/login) with your username and password or Google when configured. New members need an invitation, email verification and admin approval. Account and approval data persist in Neon. Teams, services, schedules and the notification bell still show samples. See the [deployment runbook](docs/integration/hosting.md) for releases and email delivery.
 
 **Already created an admin?** Run `docker compose up -d --build --wait`, then open [Gather sign-in](http://localhost:3000/login) with your username and password. See [local accounts](#local-accounts) for invitations, approval and recovery.
 
@@ -41,7 +41,7 @@ Account details and decisions stay in local storage. Each tab remembers the sele
 - To add a one-off segment to a generated service, open the service in Schedule and select **Add segment**. The segment stays on that date when you regenerate the schedule and leaves the recurring service unchanged.
 - Preview changes are saved in the current browser using local storage.
 
-The preview uses sample data. Google sign-in and linking are simulated locally. Use [local accounts](#local-accounts) for database-backed password sign-in. Demo accounts and schedules stay separate.
+The preview uses sample data. Google sign-in and linking are simulated locally. Use [local accounts](#local-accounts) for database-backed sign-in. Demo accounts and schedules stay separate.
 
 ## Development
 
@@ -57,7 +57,7 @@ Open [Gather](http://localhost:3000) and the [API health check](http://localhost
 
 Postgres 18 stores data in a named volume. The API receives a `DATABASE_URL` using the Compose hostname `db`. For a local database client, use `postgresql://gather:gather@localhost:5432/gather`. These credentials are for local development only. Compose applies pending Drizzle migrations before starting the API. The [database health check](http://localhost:3001/health/db) verifies the API can read the users table.
 
-If another app uses these ports, set `WEB_PORT`, `API_PORT`, or `DB_PORT` in a root `.env` file. For example, `WEB_PORT=3100` changes the web URL to `http://localhost:3100` and updates the API's allowed origin.
+For optional local configuration, create your ignored `.env` file with `cp -n .env.example .env`. The [example file](.env.example) includes Google SSO and port settings. If another app uses these ports, set `WEB_PORT`, `API_PORT`, or `DB_PORT` in `.env`. For example, `WEB_PORT=3100` changes the web URL to `http://localhost:3100` and updates the API's allowed origin.
 
 - `sh scripts/test-docker.sh` builds and starts the stack in the background, checks both HTTP endpoints, the database connection, the API watch-mode dependency and the account API through the web proxy, and leaves it running.
 - `docker compose exec api npm test`, `docker compose exec api npm run typecheck`, and `docker compose exec api npm run lint` run the workspace checks in the image.
@@ -90,7 +90,21 @@ Use the sidebar or the bottom navigation on mobile to switch between **Overview*
 
 The local workspace shows read-only sample teams, services and segments. Select an upcoming service to see its segments, or open a team’s schedule to filter the calendar. Sunday and Wednesday services run from today through the end of next month. The bell shows a sample notification. No volunteers are assigned. The directory and active people count stay unavailable until the directory API is connected. Invitations, account approvals and profile updates use real accounts.
 
-The local app uses password sign-in. **Continue with Google** is marked **Coming soon** and disabled on sign-in, invited signup and forgot-password screens. Under **Account settings → Sign-in details**, **Link Google** is also disabled and marked **Coming soon**. The standalone demo still simulates Google sign-in, signup and linking. The [API contract](docs/integration/api.md) describes endpoints and request headers.
+The local app also supports real Google sign-in when configured. See [Google SSO setup](docs/integration/hosting.md#google-sign-in). Enable it with a development OAuth client and an exact callback URL of `http://localhost:3000/api/auth/google/callback`. For Compose, run `cp -n .env.example .env` at the repository root if you do not already have a local `.env` file. Edit `.env` with your real OAuth credentials and enable the flag, then run `docker compose up -d --build --wait`.
+
+```dotenv
+NEXT_PUBLIC_GOOGLE_ENABLED=true
+GOOGLE_CLIENT_ID=your-development-client-id
+GOOGLE_CLIENT_SECRET=your-development-client-secret
+```
+
+For direct development, export the variables before running `npm run dev`. Use distinct clients and credentials for local and hosted environments. Never commit the real secret.
+
+- Select **Continue with Google** below the invited signup form. Names and email come from Google, with a short form for missing names. Google-verified Gmail and Workspace addresses enter the approval queue immediately. Other addresses receive a Gather verification email. Every new account still needs admin approval.
+- Use **Continue with Google** on sign-in or forgotten password to enter an already linked account.
+- In **Account settings → Sign-in details**, select **Link Google**, confirm the current password and choose a Google account. This retains the original Gather profile. Google-only members can select **Set up password**, confirm their Google account and add a unique username and password.
+
+Without the web build flag, the Google options show **Unavailable**. The standalone demo simulates Google sign-in, signup and linking. The [API contract](docs/integration/api.md) describes the real account routes.
 
 Compose captures mail locally. Override `SMTP_PORT` and `MAILPIT_PORT` for host ports. For direct development, set `WEB_ORIGIN` to the web origin, `API_ORIGIN` to the internal API origin and `AUTH_SECRET` to a stable random secret if access tokens must survive an API restart. The direct API defaults to a process-local key. Compose uses a development-only key. Production requires HTTPS, a separate secret of at least 32 characters, a database URL and Resend configuration.
 
@@ -107,7 +121,7 @@ docker compose exec api npm run db:migrate
 docker compose exec api npm run test:e2e --workspace @gather/api
 ```
 
-Commit the migration SQL and metadata alongside the schema change. Run tests only on disposable local PostgreSQL. The schema test rolls back its inserts. The onboarding tests require permission to create and drop a temporary database. They simulate SMTP failures and check persistence across API restarts.
+Commit the migration SQL and metadata alongside the schema change. Run tests only on disposable local PostgreSQL. The schema test rolls back its inserts. The onboarding and Google integration tests require permission to create and drop temporary databases. They simulate SMTP and Google responses and exercise account persistence, session handling and approval.
 
 ### Run the apps directly
 

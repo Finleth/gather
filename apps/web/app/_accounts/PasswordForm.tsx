@@ -35,17 +35,27 @@ export function PasswordForm(props: PasswordFormProps) {
           await api('auth/reset-password', { token: props.token, newPassword });
           props.onComplete(true);
         } else {
-          await api('me/password', { currentPassword: props.firstField.current?.value, newPassword });
+          if (props.mode === 'setup') {
+            await api('me/link-password', { username: props.firstField.current?.value.trim(), newPassword });
+          } else {
+            await api('me/password', { currentPassword: props.firstField.current?.value, newPassword });
+          }
           props.onComplete();
           window.dispatchEvent(new Event('gather-profile-updated'));
         }
         notifyIdentityChange();
       } catch (error) {
         setBusy(false);
-        setError(error instanceof ApiError && error.status === 400
-          ? props.mode === 'recovery' ? 'This link is invalid or expired. Request a new reset link.'
-            : 'Check your current password and try again.'
-          : message(error));
+        if (props.mode === 'setup' && error instanceof ApiError) {
+          if (error.status === 409) setError('That username is taken. Choose another one.');
+          else if (error.status === 403) setError('Google verification expired. Cancel and set up your password again.');
+          else setError(message(error));
+        } else {
+          setError(error instanceof ApiError && error.status === 400
+            ? props.mode === 'recovery' ? 'This link is invalid or expired. Request a new reset link.'
+              : 'Check your current password and try again.'
+            : message(error));
+        }
       }
       return;
     }

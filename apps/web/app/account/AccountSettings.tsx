@@ -1,11 +1,11 @@
-import { GoogleLinkRow, GoogleSettings } from './GoogleSettings';
+import { ServerGoogleSettings, GoogleSettings } from './GoogleSettings';
 import { PasswordSettings } from './PasswordSettings';
 import type { PreviewAccount } from '../_accounts/preview';
 import { Icon } from '../_components/Icon';
 import { ProfileSettings, type ProfileProps } from './ProfileSettings';
 
 export function AccountSettings({ account, onSave }: ProfileProps & {
-  account: PreviewAccount | (ProfileProps['account'] & { email: string; username?: string });
+  account: PreviewAccount | (ProfileProps['account'] & { email: string; username?: string; googleLinked: boolean });
 }) {
   return <>
     <h1>Account settings</h1>
@@ -22,7 +22,7 @@ export function AccountSettings({ account, onSave }: ProfileProps & {
           <span className="settings-value">{account.email}</span>
         </div>
         <PasswordSettings hasPassword={Boolean(account.username)} />
-        {'requested' in account ? <GoogleSettings account={account} /> : <GoogleLinkRow />}
+        {'requested' in account ? <GoogleSettings account={account} /> : <ServerGoogleSettings linked={account.googleLinked} />}
       </section>
     </div>
   </>;
