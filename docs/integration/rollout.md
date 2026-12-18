@@ -14,15 +14,17 @@ Keep the [sign-in and recovery tests](../../apps/web/app/auth.test.tsx), [Google
 
 ## First milestone — two real accounts in separate browsers
 
-**Progress** — [API integration tests](../../apps/api/test/onboarding.e2e-spec.ts) cover the password journey with independent cookie jars and a real database. The [local setup](../../README.md#local-accounts) includes the initial admin CLI, Mailpit and a development verification page. Email delivery retries once and records failure. Verification resend is available. Operator retries remain pending.
+**Progress** — [API integration tests](../../apps/api/test/onboarding.e2e-spec.ts) cover the password journey with independent cookie jars and a real database. The [local setup](../../README.md#local-accounts) includes the initial admin CLI, Mailpit and the same verification page as hosted accounts. Email delivery retries once and records failure. Verification resend is available. Operator retries remain pending.
 
 The [server account UI tests](../../apps/web/app/server-accounts.test.tsx) cover the connected sign-in, signup, waiting, workspace navigation, account settings and recovery screens. Compose and the combined development command select server accounts. The development proxy forwards /api to NestJS. TanStack Query checks waiting applicants every five seconds and admin queues every ten seconds while visible, and refreshes on focus.
+
+When a protected request returns 401, the client attempts to renew the session. If renewal fails, or the retried request still returns 401, the workspace clears cached account data and redirects to `/login`. Account-loading failures without an authentication error still offer a retry.
 
 Active accounts land on Overview at `/`. Select the initials in the top bar for **Account settings** (`/account`) and **Sign out**. The desktop sidebar links directly to settings. Waiting applicants can sign out from their status screen. Schedule, Teams and People use `/#schedule`, `/#teams` and `/#people`. Only admins see Services and Account approvals, issue invitations or review requests. The calendar reads the church timezone from `GET /api/settings`. The local workspace labels read-only sample teams, services, schedules and notifications. Generate events from today through the end of next month with an empty roster and no saved events. Keep People empty and the active count unavailable until integrated. Replace each sample view as its API becomes available. Never use sample records as a fallback for failed requests.
 
 In server mode, `/login`, invited `/join` and `/forgot-password` show a disabled **Continue with Google** button labeled **Coming soon**. The Google row under **Sign-in details** on `/account` shows the same status with a disabled **Link Google** button. Only the standalone demo opens the sample account chooser.
 
-**Next** — Account completion covers Google sign-in and explicit linking, administrative access controls and privacy checks. The hosted demo still uses sample data. Keep deployment, mail and production routing separate from the local walkthrough.
+**Hosted milestone** — [Hosted accounts](hosting.md) use Vercel Services, Neon and Resend. The standalone demo runs locally. Google sign-in and explicit linking, administrative access controls and privacy checks remain on the roadmap.
 
 ### Acceptance checks
 
@@ -60,5 +62,5 @@ The [module tests](../../apps/api/src/feature-modules.spec.ts) check that each H
 ## Confirm before the affected milestone
 
 - How many active volunteers and simultaneous admins should seed the load test? Use synthetic data until known.
-- Does the church control a sending domain? Decide between Resend and an existing provider after checking DNS and expected signup volume.
+- Resend has verified `gather.warnerchurch.com`. Check expected signup volume against the daily sending quota before circulating the invitation.
 - Proposed defaults for review include explicit confirmation to volunteer above target after a claim race, resolving ambiguous local times before saving, and flagging active recurring dependencies when deleting an otherwise empty team.

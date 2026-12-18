@@ -15,10 +15,10 @@ export class DeliveryService {
     for (let attempts = 1; attempts <= 2; attempts++) {
       let sent = false;
       try {
-        await this.mail.send(to, subject, text);
+        await this.mail.send(to, subject, text, id);
         sent = true;
       } catch {
-        // SMTP errors may include the recipient or verification link.
+        // Provider errors may include the recipient or verification link.
       }
       await this.database.db.update(emailDeliveries).set({
         status: sent ? 'sent' : 'failed', attempts, sentAt: sent ? new Date() : null,

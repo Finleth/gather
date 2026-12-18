@@ -2,7 +2,7 @@
 
 [Integration plan](README.md) · [Scheduling rules](scheduling.md) · [Database](database.md)
 
-Paths below are relative to `/api`. Four controllers implement the local account flow. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
+Paths below are relative to `/api`. Four controllers implement the local and hosted account flow. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
 
 | Controller | Implemented operations |
 |---|---|
@@ -13,9 +13,9 @@ Paths below are relative to `/api`. Four controllers implement the local account
 
 All four controllers apply the [request guard](../../apps/api/src/auth/request.guard.ts). The [session service](../../apps/api/src/auth/session.service.ts) checks the current database session and enforces self, member or admin access on protected operations.
 
-During local development send the configured Origin and X-Gather-Request header with value 1 for every POST or PATCH. The API limits each mutation route to 20 requests per minute per source IP in one process. A development proxy can share a single IP across callers. Review proxy trust and shared throttling before deployment. Cookies use the /api path, HttpOnly and SameSite=Lax, with Secure on HTTPS. Refresh rotates the credential without extending the original 30-day lifetime.
+Send the configured Origin and X-Gather-Request header with value 1 for every POST or PATCH. The API limits each mutation route to 20 requests per minute per source IP in one process. A development proxy can share a single IP across callers. Review proxy trust and shared throttling before deployment. Cookies use the /api path, HttpOnly and SameSite=Lax, with Secure on HTTPS. Refresh rotates the credential without extending the original 30-day lifetime.
 
-Rotation returns an inviteToken for registration. Verification emails carry a 24-hour token in the URL fragment. The development verification page sends it only on confirmation. Invite links use `/join#invite=…` and recovery links use `/reset-password#token=…`. The browser removes fragments after reading them. GET /me returns only status before approval. Active accounts receive their own profile, username, ID, revision and admin flag. PATCH /me requires firstName, lastName, phone (empty to clear) and expectedRevision. A stale revision returns 409. Email changes are pending. GET /settings currently returns the church timezone. Build one feature at a time with shared Zod contracts and real HTTP tests. Do not expose Drizzle rows directly.
+Rotation returns an inviteToken for registration. Verification emails carry a 24-hour token in the URL fragment. The /verify-email page in server mode sends it only on confirmation. The standalone demo keeps that route unavailable. Invite links use `/join#invite=…` and recovery links use `/reset-password#token=…`. The browser removes fragments after reading them. GET /me returns only status before approval. Active accounts receive their own profile, username, ID, revision and admin flag. PATCH /me requires firstName, lastName, phone (empty to clear) and expectedRevision. A stale revision returns 409. Email changes are pending. GET /settings currently returns the church timezone. Build one feature at a time with shared Zod contracts and real HTTP tests. Do not expose Drizzle rows directly.
 
 ## Conventions
 

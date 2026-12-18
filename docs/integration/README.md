@@ -1,6 +1,6 @@
 # Gather integration plan
 
-Design agreed in discovery, December 2026. This describes the target system. The [local application](../../README.md#local-accounts) uses PostgreSQL and TanStack Query for password signup, verification, approval, profile editing, recovery and sessions. The [standalone demo](../../README.md#standalone-demo) stores sample data in the browser. The production demo remains isolated from this API.
+Design agreed in discovery, December 2026. This describes the target system. The [local application](../../README.md#local-accounts) uses PostgreSQL and TanStack Query for password signup, verification, approval, profile editing, recovery and sessions. The [standalone demo](../../README.md#standalone-demo) stores sample data in the browser. The hosted application uses the account API.
 
 Start with [the first end-to-end milestone](rollout.md). Use the [API contract](api.md), [database design](database.md) and [scheduling rules](scheduling.md) together. Names, payloads and implementation details are proposed defaults. Explicit product decisions take priority.
 
@@ -22,7 +22,7 @@ Next.js routes live in [apps/web/app](../../apps/web/app). The underscore folder
 | Service templates and segment editing | `_services` | Templates shared by both modes. Editing is exclusive to the standalone demo. |
 | Calendar, generation and team filtering | `_scheduling` | Browser scheduling helpers and read-only samples pending API integration |
 
-The [root module](../../apps/api/src/app.module.ts) composes the HTTP features and health checks. Controllers validate requests and delegate to services. [DatabaseModule](../../apps/api/src/database/database.module.ts) supplies the shared Drizzle connection pool. Onboarding and password operations prepare delivery records inside their transactions. [MailModule](../../apps/api/src/mail/mail.module.ts) handles SMTP and delivery tracking after commit.
+The [root module](../../apps/api/src/app.module.ts) composes the HTTP features and health checks. Controllers validate requests and delegate to services. [DatabaseModule](../../apps/api/src/database/database.module.ts) supplies the shared Drizzle connection pool. Onboarding and password operations prepare delivery records inside their transactions. [MailModule](../../apps/api/src/mail/mail.module.ts) tracks delivery after commit using local SMTP in development and the Resend API in production.
 
 The web app and API import contracts from [@gather/shared](../../packages/shared/index.ts). The package re-exports authentication, onboarding and user contracts from `auth.ts`, `accounts.ts` and `users.ts`. Common field validators live in `fields.ts`. Add new API schemas in the corresponding feature file and export them through the package entry point.
 
@@ -78,17 +78,15 @@ Persist transactional email intent with the business change. Attempt delivery af
 
 ## Deployment and cost checks
 
-The [public demo](https://gather-two-cyan.vercel.app/login) currently runs on Vercel Hobby. The `finleth/gather` project deploys `apps/web` from `main` in `Finleth/gather`. Vercel calls this the production deployment, but it still uses browser-local sample data and simulated sign-in. Keep real member data out of the demo.
-
-Free hosting is a goal. These providers are candidates. Check actual quotas, data-handling settings and eligibility again before processing member data.
+The [hosted application](https://gather.warnerchurch.com/login) runs on Vercel in the `finleth/gather` project. The project deploys both services from `main` in `Finleth/gather`. The demo uses browser-local sample data when run locally. See the [deployment runbook](hosting.md). Review quotas, data-handling settings and eligibility before broader rollout.
 
 | Environment | Deployment and isolation |
 |---|---|
 | Local | Existing Docker Compose stack plus routing and Mailpit for captured mail. Use synthetic fixtures. |
 | Preview | Vercel preview with isolated non-production database and credentials. Disable real mail, restrict OAuth redirects and never copy production member data. |
-| Hosted production | Evaluate [Vercel Services](https://vercel.com/docs/services) routing to Next.js and [NestJS](https://vercel.com/docs/frameworks/backend/nestjs). Use a dedicated managed PostgreSQL database, small connection pool and a separate migration step. Verify monorepo builds, path handling and cookies in preview. |
+| Hosted production | Vercel Services routes requests to Next.js and NestJS. Neon hosts PostgreSQL. Resend delivers account emails. Run migrations separately. |
 | Self-hosted production | Support Docker Compose with production builds, HTTPS reverse proxy, private API and DB ports, external secrets, persistent volume, migration job, health checks, backups and restore tests. The existing development Compose file uses watch mode and needs a separate production configuration. |
 
 - [Vercel Hobby terms](https://vercel.com/legal/terms) limit use to personal or non-commercial projects. Confirm eligibility and review the model training opt-out before using real data. Monitor [invocations and requests](https://vercel.com/docs/plans/hobby). [Daemon quotas](https://vercel.com/docs/daemons/limits) rule out an always-running worker for a full free month.
 - [Neon Free](https://neon.com/pricing) currently allows 100 CU-hours per project monthly. At 0.25 CU this covers about 400 hours. A continuously awake 30-day database would use 180 CU-hours. Avoid constant DB readiness probes in hosted environments. Watch compute, storage and transfer.
-- [Resend Free](https://resend.com/pricing) currently allows 100 emails per day and 3,000 per month. Count admin fan-out during signup drives. Production sending requires [a verified domain](https://resend.com/docs/dashboard/domains/introduction). Confirm access to church DNS or choose another adapter. Domain registration may cost money.
+- [Resend Free](https://resend.com/pricing) currently allows 100 emails per day and 3,000 per month. Count admin fan-out during signup drives. Preserve the [domain verification records](https://resend.com/docs/dashboard/domains/introduction) for the sender.

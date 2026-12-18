@@ -29,7 +29,7 @@ export default function VerifyEmail() {
     }
   }
 
-  return <AuthLayout title="Confirm your email" notice="Local development · Mailpit">
+  return <AuthLayout title="Confirm your email">
     {state === 'pending' ? <><p role="status">Your email is verified. You’re waiting for admin approval.</p>
         <Link href="/account">View account status</Link></>
       : token === '' || state === 'invalid' ? <p role="alert">This link is invalid or expired. Request another verification email.</p>

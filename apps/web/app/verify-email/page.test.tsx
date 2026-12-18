@@ -1,6 +1,9 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import VerifyEmail from './VerifyEmail';
+import VerifyEmailPage from './page';
+
+jest.mock('../_accounts/mode', () => ({ serverAccounts: true }));
 
 const previous = global.fetch;
 afterEach(() => {
@@ -8,11 +11,12 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
-it('confirms a Mailpit link only on request and removes its token from the address bar', async () => {
+it('opens a hosted verification link and submits only after confirmation', async () => {
   const token = 'x'.repeat(43);
   window.history.replaceState(null, '', '/verify-email#token=' + token);
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ status: 'pending' }) });
-  render(<VerifyEmail />);
+  render(<VerifyEmailPage />);
+  expect(screen.queryByText(/Mailpit|local preview/i)).toBeNull();
   expect(fetch).not.toHaveBeenCalled();
   expect(window.location.hash).toBe('');
   await userEvent.click(screen.getByRole('button', { name: 'Verify email' }));

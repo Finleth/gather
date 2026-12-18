@@ -111,6 +111,37 @@ it('refreshes expired access and redirects when the session is revoked', async (
   expect(http.mock.calls.map(call => call[0])).toContain('/api/auth/refresh');
 });
 
+it.each([401, 403, 429, 503, 'network'] as const)(
+  'redirects from account settings when an expired session cannot be renewed (%s)',
+  async failure => {
+    http.mockResolvedValue(reply(member));
+    render(<Account />);
+    expect(await screen.findByRole('heading', { name: 'Account settings' })).toBeVisible();
+
+    http.mockImplementation(async path => {
+      if (path === '/api/auth/refresh') {
+        if (failure === 'network') throw new Error('Network unavailable');
+        return reply({}, failure);
+      }
+      return reply({}, 401);
+    });
+    await act(async () => { window.dispatchEvent(new Event('focus')); });
+    await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'));
+    expect(screen.queryByText('Unable to load your account')).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'Account settings' })).toBeNull();
+    expect(http.mock.calls.map(call => call[0])).toContain('/api/auth/refresh');
+  },
+);
+
+it('offers a retry when loading account settings fails without an authentication error', async () => {
+  http.mockResolvedValue(reply({}, 503));
+  render(<Account />);
+  expect(await screen.findByText('Unable to load your account')).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Try again' })).toBeVisible();
+  expect(mockReplace).not.toHaveBeenCalled();
+  expect(http.mock.calls.map(call => call[0])).not.toContain('/api/auth/refresh');
+});
+
 it('allows admins to issue an invitation and approve a verified request', async () => {
   const user = userEvent.setup();
   http.mockImplementation(async (url: string) => {

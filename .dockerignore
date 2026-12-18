@@ -3,6 +3,7 @@
 !package.json
 !package-lock.json
 !eslint.config.mjs
+!vercel.json
 !packages/
 !packages/shared/
 !packages/shared/**

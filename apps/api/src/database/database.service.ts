@@ -8,7 +8,8 @@ import * as schema from './schema';
 export class DatabaseService implements OnModuleDestroy {
   private readonly pool = new Pool({
     connectionString: databaseUrl(),
-    connectionTimeoutMillis: 3000,
+    max: 4,
+    connectionTimeoutMillis: 10000,
   });
   readonly db = drizzle(this.pool, { schema });
 

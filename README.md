@@ -4,13 +4,15 @@ Gather is a team scheduling app with a Next.js frontend and a NestJS API using D
 
 See the [feature map](docs/integration/README.md#feature-map) for the frontend folders, NestJS modules and shared validation schemas.
 
+**Hosted accounts** — [Sign in to Gather](https://gather.warnerchurch.com/login) with your username. New members need an invitation, email verification and admin approval. Account and approval data persist in Neon. Teams, services, schedules and the notification bell still show samples. See the [deployment runbook](docs/integration/hosting.md) for releases and email delivery.
+
 **Already created an admin?** Run `docker compose up -d --build --wait`, then open [Gather sign-in](http://localhost:3000/login) with your username and password. See [local accounts](#local-accounts) for invitations, approval and recovery.
 
 ## Standalone demo
 
-Open the [public Gather demo](https://gather-two-cyan.vercel.app/login) or run `npm run dev:web` and [sign in locally](http://localhost:3000/login). Use `alex` or `jordan` with any sample password.
+Run `npm run dev:web` and [sign in locally](http://localhost:3000/login). Use `alex` or `jordan` with any sample password.
 
-The [Gather project on Vercel](https://vercel.com/finleth/gather) builds the Next.js app in `apps/web` on Node 24. Pushes to `main` on GitHub trigger production deployments. The public demo runs without the NestJS API or PostgreSQL.
+The [Gather project on Vercel](https://vercel.com/finleth/gather) deploys Next.js and NestJS together from the repository root on Node 24. Pushes to `main` on GitHub trigger production deployments. The local demo runs without the NestJS API or PostgreSQL.
 
 Signed-out visits to the dashboard and account settings redirect to sign-in. Signup and password recovery remain public.
 
@@ -57,13 +59,13 @@ Postgres 18 stores data in a named volume. The API receives a `DATABASE_URL` usi
 
 If another app uses these ports, set `WEB_PORT`, `API_PORT`, or `DB_PORT` in a root `.env` file. For example, `WEB_PORT=3100` changes the web URL to `http://localhost:3100` and updates the API's allowed origin.
 
-- `sh scripts/test-docker.sh` builds and starts the stack in the background, checks both HTTP endpoints and the database connection, and leaves it running.
+- `sh scripts/test-docker.sh` builds and starts the stack in the background, checks both HTTP endpoints, the database connection, the API watch-mode dependency and the account API through the web proxy, and leaves it running.
 - `docker compose exec api npm test`, `docker compose exec api npm run typecheck`, and `docker compose exec api npm run lint` run the workspace checks in the image.
 - `docker compose down` stops and removes the containers while keeping the database volume.
 
 ### Local accounts
 
-Compose and `npm run dev` use the account API. The standalone `npm run dev:web` and hosted demo use the browser preview. Use synthetic test details locally. No demo accounts or schedules are imported.
+Compose and `npm run dev` use the account API. The standalone `npm run dev:web` uses the browser preview. Use synthetic test details locally. No demo accounts or schedules are imported.
 
 Rebuild the containers after changing dependencies, npm scripts, shared schemas or Next.js configuration. If npm reports a missing script or the UI still shows the demo, run `docker compose up -d --build --wait`. This preserves the database volume.
 
@@ -90,7 +92,7 @@ The local workspace shows read-only sample teams, services and segments. Select 
 
 The local app uses password sign-in. **Continue with Google** is marked **Coming soon** and disabled on sign-in, invited signup and forgot-password screens. Under **Account settings → Sign-in details**, **Link Google** is also disabled and marked **Coming soon**. The standalone demo still simulates Google sign-in, signup and linking. The [API contract](docs/integration/api.md) describes endpoints and request headers.
 
-Compose captures mail locally. Override `SMTP_PORT` and `MAILPIT_PORT` for host ports. For direct development, set `WEB_ORIGIN` to the web origin, `API_ORIGIN` to the internal API origin and `AUTH_SECRET` to a stable random secret if access tokens must survive an API restart. The direct API defaults to a process-local key. Compose uses a development-only key. Production requires HTTPS and a separate secret of at least 32 characters. Production mail and web routing are pending.
+Compose captures mail locally. Override `SMTP_PORT` and `MAILPIT_PORT` for host ports. For direct development, set `WEB_ORIGIN` to the web origin, `API_ORIGIN` to the internal API origin and `AUTH_SECRET` to a stable random secret if access tokens must survive an API restart. The direct API defaults to a process-local key. Compose uses a development-only key. Production requires HTTPS, a separate secret of at least 32 characters, a database URL and Resend configuration.
 
 ### Database migrations
 

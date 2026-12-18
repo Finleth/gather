@@ -30,14 +30,20 @@ async function refresh() {
   return navigator.locks ? navigator.locks.request('gather-refresh', rotate) : send('auth/refresh', {});
 }
 
+function expireSession(): never {
+  window.dispatchEvent(new Event('gather-expired'));
+  throw new ApiError(401);
+}
+
 export async function api(path: string, body?: unknown, method?: 'PATCH') {
   let response = await send(path, body, method);
   if (response.status === 401 && !path.startsWith('auth/')) {
     refreshing ??= refresh().finally(() => { refreshing = undefined; });
-    const renewed = await refreshing;
-    if (renewed.ok) response = await send(path, body, method);
-    else response = renewed;
-    if (response.status === 401) window.dispatchEvent(new Event('gather-expired'));
+    const renewed = await refreshing.catch(() => null);
+    // Access is already unauthorized. A failed renewal requires a new sign-in.
+    if (!renewed?.ok) return expireSession();
+    response = await send(path, body, method);
+    if (response.status === 401) return expireSession();
   }
   if (!response.ok) throw new ApiError(response.status);
   return response.status === 204 || path === 'auth/refresh' ? undefined : response.json();

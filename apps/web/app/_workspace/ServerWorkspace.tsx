@@ -22,8 +22,10 @@ function ProtectedPage({ settings }: { settings: boolean }) {
   const router = useRouter();
   const waiting = useRef(false);
   const [error, setError] = useState('');
+  const [sessionExpired, setSessionExpired] = useState(false);
   const session = useQuery({
     queryKey: ['me'], queryFn: me,
+    enabled: !sessionExpired,
     refetchInterval: query => query.state.data?.status === 'active' ? 60000 : 5000,
   });
   const user = session.data;
@@ -31,6 +33,7 @@ function ProtectedPage({ settings }: { settings: boolean }) {
   useEffect(() => {
     const refresh = () => { void client.invalidateQueries(); };
     const expired = () => {
+      setSessionExpired(true);
       client.clear();
       router.replace('/login');
     };
@@ -50,12 +53,13 @@ function ProtectedPage({ settings }: { settings: boolean }) {
   }, [client, router]);
 
   useEffect(() => {
+    if (sessionExpired) return;
     if (user === null) router.replace('/login');
     else if (user && user.status !== 'active') {
       waiting.current = true;
       if (!settings) router.replace('/account');
     } else if (user && waiting.current && settings) router.replace('/');
-  }, [router, user, settings]);
+  }, [router, user, settings, sessionExpired]);
 
   async function logout() {
     try {
@@ -68,6 +72,7 @@ function ProtectedPage({ settings }: { settings: boolean }) {
     }
   }
 
+  if (sessionExpired || user === null) return <main className="auth" aria-busy="true">Returning to sign in…</main>;
   if (session.isError) return <AuthLayout title="Unable to load your account">
     <button className="auth-action" onClick={() => session.refetch()}>Try again</button>
   </AuthLayout>;

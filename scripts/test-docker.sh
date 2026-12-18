@@ -10,3 +10,10 @@ curl -fsS "http://$(docker compose port api 3001)/" | grep -F '"status":"ok"'
 
 echo "Checking the migrated database through the API"
 curl -fsS "http://$(docker compose port api 3001)/health/db" | grep -F '"status":"ok"'
+
+echo "Checking API watch mode dependencies"
+docker compose exec -T api ps --version
+
+echo "Checking the account API through the web proxy"
+status=$(curl -sS -o /dev/null -w '%{http_code}' "http://$(docker compose port web 3000)/api/me")
+test "$status" = 401
