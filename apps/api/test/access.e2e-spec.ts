@@ -148,4 +148,72 @@ describe('Administrative account access', () => {
     expect(races.map(response => response.status).sort()).toEqual([200, 409]);
     expect(await db.select().from(users).where(and(eq(users.status, 'active'), eq(users.isAdmin, true)))).toHaveLength(2);
   }, 20000);
+
+  it('lets only admins read and edit approved profiles and protects concurrent profile changes', async () => {
+    const { db } = app.get(DatabaseService);
+    const passwordHash = await hash(password);
+    const [admin, subject, suspended, pending] = await db.insert(users).values([
+      { ...profile, username: 'profile-admin', passwordHash, isAdmin: true, status: 'active', emailVerifiedAt: new Date() },
+      { ...profile, username: 'profile-member', passwordHash, phone: '555-0100', status: 'active', emailVerifiedAt: new Date() },
+      { ...profile, username: 'profile-suspended', passwordHash, status: 'suspended', emailVerifiedAt: new Date() },
+      { ...profile, username: 'profile-pending', passwordHash, status: 'pending', emailVerifiedAt: new Date() },
+    ]).returning();
+    const staff = request.agent(app.getHttpServer());
+    const volunteer = request.agent(app.getHttpServer());
+    await staff.post('/api/auth/login').set(headers).send({ username: admin.username, password }).expect(200);
+    await volunteer.post('/api/auth/login').set(headers).send({ username: subject.username, password }).expect(200);
+    const path = `/api/admin/users/${subject.id}/profile`;
+    const input = { firstName: 'Kim', lastName: 'Lee', phone: '', expectedRevision: subject.revision };
+    const patch = (agent: typeof staff, body: object) => agent.patch(path).set(headers).send(body);
+    await request(app.getHttpServer()).get(path).expect(401);
+    await volunteer.get(path).expect(403);
+    await patch(volunteer, input).expect(403);
+    const original = {
+      id: subject.id, firstName: subject.firstName, lastName: subject.lastName, email: subject.email,
+      phone: subject.phone, isAdmin: subject.isAdmin, status: subject.status, revision: subject.revision,
+    };
+    await staff.get(path).expect(200, original);
+    await staff.get(`/api/admin/users/${pending.id}/profile`).expect(404);
+    await staff.get(`/api/admin/users/${randomUUID()}/profile`).expect(404);
+    await staff.patch(`/api/admin/users/${pending.id}/profile`).set(headers).send(input).expect(404);
+    await patch(staff, { ...input, email: 'different@example.test' }).expect(400);
+    await patch(staff, { ...input, isAdmin: true }).expect(400);
+    await patch(staff, { ...input, firstName: ' ' }).expect(400);
+    await patch(staff, { ...input, phone: '1'.repeat(41) }).expect(400);
+
+    const saved = { ...original, firstName: 'Kim', lastName: 'Lee', phone: null, revision: subject.revision + 1 };
+    await patch(staff, { ...input, firstName: ' Kim ' }).expect(200, saved);
+    await staff.get(path).expect(200, saved);
+    await patch(staff, { ...input, expectedRevision: saved.revision }).expect(200, saved);
+    const stale = await patch(staff, { ...input, firstName: 'Stale' }).expect(409);
+    expect(stale.body.code).toBe('STALE_REVISION');
+    expect((await volunteer.get('/api/me').expect(200)).body).toMatchObject({ firstName: 'Kim', lastName: 'Lee', phone: null });
+    const publicDirectory = (await volunteer.get('/api/people').expect(200)).body.items;
+    expect(publicDirectory.find((row: { id: string }) => row.id === subject.id)).toEqual({
+      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false,
+    });
+    const adminDirectory = (await staff.get('/api/people').expect(200)).body.items;
+    expect(adminDirectory.find((row: { id: string }) => row.id === subject.id)).toEqual({
+      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false, email: subject.email, revision: saved.revision,
+    });
+
+    const next = { firstName: 'Current', lastName: 'Member', phone: '555-0101', expectedRevision: saved.revision };
+    const changes = await Promise.all([
+      patch(staff, { ...next, firstName: 'Admin edit' }),
+      volunteer.patch('/api/me').set(headers).send(next),
+    ]);
+    expect(changes.map(response => response.status).sort()).toEqual([200, 409]);
+    const current = (await staff.get(path).expect(200)).body;
+    expect(current.revision).toBe(saved.revision + 1);
+    expect(current.firstName).toBe(changes[0].status === 200 ? 'Admin edit' : 'Current');
+    const audit = await db.select({ actorId: auditLog.actorId, action: auditLog.action, entityId: auditLog.entityId })
+      .from(auditLog).where(and(eq(auditLog.entityId, subject.id), eq(auditLog.action, 'profile.admin_update')));
+    expect(audit).toHaveLength(changes[0].status === 200 ? 2 : 1);
+    expect(audit).toEqual(audit.map(() => ({ actorId: admin.id, action: 'profile.admin_update', entityId: subject.id })));
+
+    const suspendedPath = `/api/admin/users/${suspended.id}/profile`;
+    expect((await staff.get(suspendedPath).expect(200)).body).toMatchObject({ status: 'suspended', phone: null });
+    expect((await staff.patch(suspendedPath).set(headers).send({ ...input, expectedRevision: suspended.revision }).expect(200)).body)
+      .toMatchObject({ status: 'suspended', firstName: 'Kim', revision: suspended.revision + 1 });
+  }, 20000);
 });

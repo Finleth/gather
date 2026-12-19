@@ -126,7 +126,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .approval-row .member-copy { overflow-wrap: anywhere; }
 .approvals-panel > p[role] { @apply text-xs px-5 text-soft; }
 .account-access-panel > p[role] { @apply text-xs px-5 text-soft; }
-.account-access-panel .button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+.account-access-panel .button:disabled, .account-access-dialog :is(.button, .text-button):disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
 .modal-card.invitation, .modal-card.account-access-dialog { position: fixed; margin: auto; width: min(440px, calc(100% - 32px)); }
 .modal-card.invitation::backdrop, .modal-card.account-access-dialog::backdrop { background: #1e2b2366; backdrop-filter: blur(3px); }
 .invitation .modal-intro { @apply text-xs leading-relaxed text-soft; }

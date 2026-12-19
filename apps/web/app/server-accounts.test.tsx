@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Login from './login/page';
 import Dashboard from './page';
@@ -318,9 +318,10 @@ it('shows sample teams and schedules without preview users, assignments or admin
   expect(screen.getByText('2 people')).toBeVisible();
   expect(screen.queryByText(/^\d+ active admins?$/)).toBeNull();
   expect(screen.queryByText(/^\d+ active$/)).toBeNull();
-  expect(screen.queryByRole('columnheader', { name: 'Account actions' })).toBeNull();
+  expect(screen.queryByRole('columnheader', { name: 'Edit profile' })).toBeNull();
   expect(screen.queryByText(member.email)).toBeNull();
   expect(within(table).queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('button', { name: /View profile for/ })).toBeNull();
   expect(screen.queryByText(/Demo Volunteer|Invite someone|Emily Chen|Sample data/i)).toBeNull();
   await user.click(nav.getByText('Teams'));
   expect(screen.getByText('Welcome team')).toBeInTheDocument();
@@ -389,7 +390,7 @@ it('keeps settings in the workspace and sends navigation back to the dashboard',
   expect(mockRouter.push).toHaveBeenCalledWith('/#teams');
 });
 
-it('shows access management in the People directory, confirms changes and reloads after a conflict', async () => {
+it('keeps one profile action per directory row and manages access inside the profile', async () => {
   const user = userEvent.setup();
   const owner = { ...member, isAdmin: true };
   const { id, firstName, lastName, email, revision } = member;
@@ -401,6 +402,7 @@ it('shows access management in the People directory, confirms changes and reload
   http.mockImplementation(async (path: string, options) => {
     if (path === '/api/me') return reply(owner);
     if (path === '/api/people') return reply({ canManageAccess: true, items: [ownerRow, row] });
+    if (path.endsWith('/profile')) return reply({ ...(path.includes(ownerRow.id) ? ownerRow : row), phone: null });
     if (path === endpoint) {
       const input = JSON.parse(options.body);
       if (input.status === 'suspended') {
@@ -420,7 +422,9 @@ it('shows access management in the People directory, confirms changes and reload
   await user.click(screen.getByRole('button', { name: 'People' }));
   expect(await screen.findByRole('heading', { name: 'People' })).toBeVisible();
   const directory = await screen.findByRole('table');
-  for (const column of ['Person', 'Events', 'Teams', 'Unavailable', 'Role', 'Status', 'Account actions']) {
+  // Keep the visually hidden profile header inside the scrollable table on mobile.
+  expect(directory.parentElement).toHaveClass('relative', 'overflow-x-auto');
+  for (const column of ['Person', 'Events', 'Teams', 'Unavailable', 'Role', 'Status', 'Edit profile']) {
     expect(within(directory).getByRole('columnheader', { name: column })).toBeInTheDocument();
   }
   expect(await screen.findByText('Kai Lee')).toBeVisible();
@@ -433,27 +437,118 @@ it('shows access management in the People directory, confirms changes and reload
   expect(screen.queryByText(/^\d+ active$/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Invite someone' })).toBeVisible();
   expect(screen.getByText('1 active admin')).toBeVisible();
-  expect(screen.getByRole('button', { name: 'Make Cleo Lee a member' })).toBeDisabled();
-  await user.click(screen.getByRole('button', { name: 'Make Kai Lee an admin' }));
-  const dialog = screen.getByRole('dialog');
-  expect(dialog).toHaveTextContent('Kai Lee');
-  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  const rowButtons = within(directory).getAllByRole('button');
+  expect(rowButtons).toHaveLength(2);
+  for (const button of rowButtons) expect(button.querySelector('svg')).toBeInTheDocument();
+  expect(within(directory).queryByRole('button', { name: /Make .*|Suspend |Reactivate / })).toBeNull();
+  await user.click(within(directory).getByRole('button', { name: 'View profile for Cleo Lee' }));
+  const ownerProfile = within(await screen.findByRole('dialog'));
+  expect(await ownerProfile.findByRole('button', { name: 'Make Cleo Lee a member' })).toBeDisabled();
+  expect(ownerProfile.getByRole('button', { name: 'Suspend Cleo Lee' })).toBeDisabled();
+  await user.click(ownerProfile.getByRole('button', { name: 'Cancel' }));
+  await user.click(within(kai).getByRole('button', { name: 'View profile for Kai Lee' }));
+  const dialog = within(await screen.findByRole('dialog'));
+  await user.type(await dialog.findByLabelText('Phone'), '555-0100');
+  await user.click(dialog.getByRole('button', { name: 'Make Kai Lee an admin' }));
+  expect(dialog.getByRole('heading', { name: 'Make an admin' })).toBeVisible();
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
   expect(http.mock.calls.some(([url]) => url === endpoint)).toBe(false);
-  await user.click(screen.getByRole('button', { name: 'Make Kai Lee an admin' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+  expect(dialog.getByLabelText('Phone')).toHaveValue('555-0100');
+  await user.click(dialog.getByRole('button', { name: 'Make Kai Lee an admin' }));
+  fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+  expect(screen.getByRole('dialog')).toBeVisible();
+  expect(dialog.getByLabelText('Phone')).toHaveValue('555-0100');
+  expect(http.mock.calls.some(([url]) => url === endpoint)).toBe(false);
+  await user.click(dialog.getByRole('button', { name: 'Make Kai Lee an admin' }));
+  await user.click(dialog.getByRole('button', { name: 'Confirm' }));
   expect(await screen.findByText('2 active admins')).toBeVisible();
   expect(within(kai).getByText('Admin')).toBeVisible();
   expect(http).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'active', isAdmin: true, expectedRevision: 1 }) }));
   // Admins are protected at two. A real race can still cause a stale response.
-  expect(screen.getByRole('button', { name: 'Suspend Kai Lee' })).toBeDisabled();
+  expect(await dialog.findByRole('button', { name: 'Suspend Kai Lee' })).toBeDisabled();
+  expect(dialog.getByLabelText('Phone')).toHaveValue('555-0100');
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
   Object.assign(row, { isAdmin: false, revision: 3 });
   await act(async () => { window.dispatchEvent(new Event('focus')); });
-  await waitFor(() => expect(screen.getByRole('button', { name: 'Suspend Kai Lee' })).toBeEnabled());
-  await user.click(screen.getByRole('button', { name: 'Suspend Kai Lee' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
-  expect(await screen.findByRole('alert')).toHaveTextContent(/account changed/i);
+  await user.click(within(kai).getByRole('button', { name: 'View profile for Kai Lee' }));
+  const editing = within(await screen.findByRole('dialog'));
+  const suspend = await editing.findByRole('button', { name: 'Suspend Kai Lee' });
+  expect(suspend).toBeEnabled();
+  await user.click(suspend);
+  await user.click(editing.getByRole('button', { name: 'Confirm' }));
+  expect(await editing.findByRole('alert')).toHaveTextContent(/account changed/i);
+  expect(editing.getByRole('button', { name: 'Suspend Kai Lee' })).toBeDisabled();
+  await user.click(editing.getByRole('button', { name: 'Reload latest' }));
+  await waitFor(() => expect(editing.getByRole('button', { name: 'Suspend Kai Lee' })).toBeEnabled());
+});
+
+it('opens private profiles for admins, preserves a stale draft and refreshes the directory after editing', async () => {
+  const user = userEvent.setup();
+  const owner = { ...member, isAdmin: true };
+  const { id, firstName, lastName, email, revision } = owner;
+  const ownerRow = { id, firstName, lastName, email, status: 'active', isAdmin: true, revision };
+  let profile = { ...ownerRow, id: publicAdmin.id, firstName: 'Kai', isAdmin: false, phone: '555-0100' as string | null };
+  const endpoint = `/api/admin/users/${profile.id}/profile`;
+  http.mockImplementation(async (path: string, options) => {
+    if (path === '/api/me') return reply(owner);
+    if (path === '/api/people') {
+      const { id, firstName, lastName, email, status, isAdmin, revision } = profile;
+      return reply({ canManageAccess: true, items: [ownerRow, { id, firstName, lastName, email, status, isAdmin, revision }] });
+    }
+    if (path === endpoint) {
+      if (options.method === 'GET') return reply(profile);
+      const input = JSON.parse(options.body);
+      if (input.expectedRevision !== profile.revision) return reply({ code: 'STALE_REVISION' }, 409);
+      profile = { ...profile, firstName: input.firstName, lastName: input.lastName, phone: input.phone || null, revision: profile.revision + 1 };
+      return reply(profile);
+    }
+    if (path === '/api/settings') return reply({ timezone: 'America/Los_Angeles' });
+    return reply({ items: [] });
+  });
+  window.history.replaceState(null, '', '/#people');
+  render(<Dashboard />);
+  const viewProfile = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
+  expect(screen.queryByText('555-0100')).toBeNull();
+  expect(http.mock.calls.some(([path]) => path === endpoint)).toBe(false);
+  await user.click(viewProfile);
+  const dialog = within(await screen.findByRole('dialog'));
+  const first = await dialog.findByLabelText('First name');
+  expect(first).toHaveValue('Kai');
+  expect(dialog.getByLabelText('Last name')).toHaveValue('Lee');
+  expect(dialog.getByLabelText('Phone')).toHaveValue('555-0100');
+  expect(dialog.getByLabelText('Email')).toHaveAttribute('readonly');
+  expect(dialog.getByText('Member')).toBeVisible();
+  expect(dialog.getByText('Active')).toBeVisible();
+  await user.clear(first);
+  await user.type(first, 'Unsaved');
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
   expect(screen.queryByRole('dialog')).toBeNull();
-  expect(screen.getByRole('button', { name: 'Suspend Kai Lee' })).toBeEnabled();
+  expect(http.mock.calls.filter(([path, options]) => path === endpoint && options.method === 'PATCH')).toHaveLength(0);
+
+  await user.click(viewProfile);
+  const editing = within(await screen.findByRole('dialog'));
+  const editableName = await editing.findByLabelText('First name');
+  expect(editableName).toHaveValue('Kai');
+  await user.clear(editableName);
+  await user.type(editableName, 'Draft');
+  profile = { ...profile, firstName: 'Updated elsewhere', revision: 2 };
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  expect(editableName).toHaveValue('Draft');
+  await user.click(editing.getByRole('button', { name: 'Save changes' }));
+  expect(await editing.findByRole('alert')).toHaveTextContent(/profile changed/i);
+  expect(editableName).toHaveValue('Draft');
+  await user.click(editing.getByRole('button', { name: 'Reload latest' }));
+  await waitFor(() => expect(editing.getByLabelText('First name')).toHaveValue('Updated elsewhere'));
+  await user.clear(editing.getByLabelText('First name'));
+  await user.type(editing.getByLabelText('First name'), 'Kim');
+  await user.clear(editing.getByLabelText('Phone'));
+  await user.click(editing.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByRole('status')).toHaveTextContent('Profile updated.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(await screen.findByRole('button', { name: 'View profile for Kim Lee' })).toBeVisible();
+  expect(http).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({
+    firstName: 'Kim', lastName: 'Lee', phone: '', expectedRevision: 2,
+  }) }));
 });
 
 it('reactivates suspended accounts and removes admin controls after self-demotion', async () => {
@@ -471,9 +566,11 @@ it('reactivates suspended accounts and removes admin controls after self-demotio
       : { canManageAccess: false, items: rows.filter(row => row.status === 'active').map(({ id, firstName, lastName, isAdmin }) =>
         ({ id, firstName, lastName, isAdmin, status: 'active' })) });
     if (path === '/api/settings') return reply({ timezone: 'America/Los_Angeles' });
+    if (path.endsWith('/profile')) return reply({ ...rows.find(account => path.includes(account.id)), phone: null });
     if (path.endsWith('/access')) {
       const row = rows.find(account => path.includes(account.id))!;
       const input = JSON.parse(options.body);
+      if (input.expectedRevision !== row.revision) return reply({ code: 'STALE_REVISION' }, 409);
       Object.assign(row, { status: input.status, isAdmin: input.isAdmin, revision: row.revision + 1 });
       if (row.id === owner.id) Object.assign(owner, { isAdmin: row.isAdmin, revision: row.revision });
       return reply(row);
@@ -482,19 +579,25 @@ it('reactivates suspended accounts and removes admin controls after self-demotio
   });
   render(<Dashboard />);
   await user.click(await screen.findByRole('button', { name: 'People' }));
-  await user.click(await screen.findByRole('button', { name: 'Reactivate Pat Lee' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
-  expect(await screen.findByRole('button', { name: 'Suspend Pat Lee' })).toBeEnabled();
-  await user.click(screen.getByRole('button', { name: 'Suspend Pat Lee' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
-  expect(await screen.findByRole('button', { name: 'Reactivate Pat Lee' })).toBeEnabled();
-  await user.click(screen.getByRole('button', { name: 'Make Cleo Lee a member' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm' }));
+  await user.click(await screen.findByRole('button', { name: 'View profile for Pat Lee' }));
+  const profile = within(await screen.findByRole('dialog'));
+  await user.click(await profile.findByRole('button', { name: 'Reactivate Pat Lee' }));
+  await user.click(profile.getByRole('button', { name: 'Confirm' }));
+  expect(await profile.findByRole('button', { name: 'Suspend Pat Lee' })).toBeEnabled();
+  await user.click(profile.getByRole('button', { name: 'Suspend Pat Lee' }));
+  await user.click(profile.getByRole('button', { name: 'Confirm' }));
+  expect(await profile.findByRole('button', { name: 'Reactivate Pat Lee' })).toBeEnabled();
+  await user.click(profile.getByRole('button', { name: 'Cancel' }));
+  await user.click(screen.getByRole('button', { name: 'View profile for Cleo Lee' }));
+  const ownerProfile = within(await screen.findByRole('dialog'));
+  await user.click(await ownerProfile.findByRole('button', { name: 'Make Cleo Lee a member' }));
+  await user.click(ownerProfile.getByRole('button', { name: 'Confirm' }));
   const directory = await screen.findByRole('table');
   expect(within(directory).getByText('Kai Lee')).toBeVisible();
   expect(screen.getByRole('heading', { name: 'People' })).toBeVisible();
   expect(screen.queryByRole('navigation', { name: 'Admin navigation' })).toBeNull();
-  expect(screen.queryByRole('columnheader', { name: 'Account actions' })).toBeNull();
+  expect(screen.queryByRole('columnheader', { name: 'Edit profile' })).toBeNull();
+  expect(screen.queryByRole('dialog')).toBeNull();
   expect(screen.queryByText(/^\d+ active admins?$/)).toBeNull();
   expect(screen.queryByText(owner.email)).toBeNull();
   expect(screen.queryByText('Pat Lee')).toBeNull();

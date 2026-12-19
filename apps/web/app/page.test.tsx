@@ -149,6 +149,8 @@ describe('Home page', () => {
     expect(screen.queryByText(/avg\. frequency/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'People' }));
+    // The edit-profile header is absolutely positioned for screen readers.
+    expect(screen.getByRole('table').parentElement).toHaveClass('relative', 'overflow-x-auto');
     expect(screen.getByRole('columnheader', { name: 'Events' })).toBeInTheDocument();
     expect(screen.queryByRole('columnheader', { name: /frequency/i })).not.toBeInTheDocument();
     const emily = within(screen.getByRole('row', { name: /Emily Chen/ }));

@@ -40,6 +40,7 @@ function ProtectedPage({ settings }: { settings: boolean }) {
     const unsubscribe = listenForIdentityChanges(() => {
       client.removeQueries({ queryKey: ['approvals'] });
       client.removeQueries({ queryKey: ['people'] });
+      client.removeQueries({ queryKey: ['admin-profile'] });
       void client.resetQueries({ queryKey: ['me'] });
     });
     window.addEventListener('focus', refresh);

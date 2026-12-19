@@ -56,7 +56,7 @@ export function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTe
           <span className="soft-pill green-pill">{people.filter(person => person.active).length} active</span>
         </div>
         {people.length ? (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="people-table">
               <thead>
                 <tr>

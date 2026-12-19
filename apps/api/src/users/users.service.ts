@@ -1,6 +1,6 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { managedAccount, managedAccounts, peopleDirectory, type AccountAccessUpdate, type ProfileUpdate } from '@gather/shared';
+import { managedAccount, managedAccounts, managedProfile, peopleDirectory, type AccountAccessUpdate, type ProfileUpdate } from '@gather/shared';
 import { statusOf } from '../auth/account-status';
 import { DatabaseService } from '../database/database.service';
 import { accountTokens, auditLog, sessions, users } from '../database/schema';
@@ -12,6 +12,7 @@ const directoryFields = {
 const accessFields = {
   ...directoryFields, email: users.email, revision: users.revision,
 };
+const profileFields = { ...accessFields, phone: users.phone };
 
 @Injectable()
 export class UsersService {
@@ -39,6 +40,34 @@ export class UsersService {
       .where(eq(users.status, 'active'))
       .orderBy(users.lastName, users.firstName, users.id);
     return peopleDirectory.parse({ canManageAccess, items });
+  }
+
+  async adminProfile(userId: string) {
+    const [profile] = await this.database.db.select(profileFields).from(users)
+      .where(and(eq(users.id, userId), inArray(users.status, ['active', 'suspended'])));
+    if (!profile) throw new NotFoundException();
+    return managedProfile.parse(profile);
+  }
+
+  async editAdminProfile(actorId: string, userId: string, input: ProfileUpdate) {
+    return this.database.db.transaction(async tx => {
+      await lockAdminWorkspace(tx, actorId);
+      const [current] = await tx.select(profileFields).from(users)
+        .where(and(eq(users.id, userId), inArray(users.status, ['active', 'suspended']))).for('update');
+      if (!current) throw new NotFoundException();
+      if (current.revision !== input.expectedRevision) {
+        throw new ConflictException({ code: 'STALE_REVISION', message: 'Profile changed. Reload and try again.' });
+      }
+      const { firstName, lastName } = input;
+      const phone = input.phone || null;
+      if (current.firstName === firstName && current.lastName === lastName && current.phone === phone) {
+        return managedProfile.parse(current);
+      }
+      const [updated] = await tx.update(users).set({ firstName, lastName, phone, revision: sql`${users.revision} + 1` })
+        .where(eq(users.id, userId)).returning(profileFields);
+      await tx.insert(auditLog).values({ actorId, action: 'profile.admin_update', entityType: 'user', entityId: userId });
+      return managedProfile.parse(updated);
+    });
   }
 
   async changeAccess(actorId: string, userId: string, input: AccountAccessUpdate) {

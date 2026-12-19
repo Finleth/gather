@@ -50,6 +50,20 @@ export class UsersController {
     return this.users.people(viewer.isAdmin);
   }
 
+  @Get('admin/users/:id/profile')
+  async adminProfile(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
+    await this.sessions.current(req, 'admin');
+    return this.users.adminProfile(id);
+  }
+
+  @Patch('admin/users/:id/profile')
+  async editAdminProfile(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = await this.sessions.current(req, 'admin');
+    const input = profileUpdate.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return this.users.editAdminProfile(actor.id, id, input.data);
+  }
+
   @Patch('admin/users/:id/access')
   async changeAccess(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const actor = await this.sessions.current(req, 'admin');
