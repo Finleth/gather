@@ -1,7 +1,7 @@
 import { renderEmailLayout } from './layout';
 
 export type AccountEmail =
-  | { kind: 'verify' | 'reset' | 'pending' | 'active'; actionUrl: string }
+  | { kind: 'verify' | 'reset' | 'pending' | 'active' | 'team_joined' | 'team_left' | 'team_removed'; actionUrl: string }
   | { kind: 'declined' };
 
 type LinkedTemplate = {
@@ -39,6 +39,18 @@ const linkedTemplates: Record<Extract<AccountEmail, { actionUrl: string }>['kind
     title: 'Your account is approved',
     body: 'Your Gather account has been approved. You can now sign in and access your workspace.',
     actionLabel: 'Open Gather',
+  },
+  team_joined: {
+    subject: 'Gather team membership updated', title: 'A member joined a team',
+    body: 'A volunteer joined a team in Gather. Visit People to review the current team memberships.', actionLabel: 'View people',
+  },
+  team_left: {
+    subject: 'Gather team membership updated', title: 'A member left a team',
+    body: 'A volunteer left a team in Gather. Visit People to review the current team memberships.', actionLabel: 'View people',
+  },
+  team_removed: {
+    subject: 'Gather team membership updated', title: 'A team membership was removed',
+    body: 'An admin removed a volunteer from a team in Gather. Visit People to review the current team memberships.', actionLabel: 'View people',
   },
 };
 

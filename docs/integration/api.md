@@ -2,7 +2,7 @@
 
 [Integration plan](README.md) · [Scheduling rules](scheduling.md) · [Database](database.md)
 
-Paths below are relative to `/api`. Five controllers implement the local and hosted account flow. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
+Paths below are relative to `/api`. Six controllers implement the account and team flows. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
 
 | Controller | Implemented operations |
 |---|---|
@@ -11,10 +11,11 @@ Paths below are relative to `/api`. Five controllers implement the local and hos
 | [Google](../../apps/api/src/accounts/google.controller.ts) | Google sign-in, invited signup, missing profile details, explicit linking and password setup |
 | [Users](../../apps/api/src/users/users.controller.ts) | GET and PATCH `/me`, POST `/me/password`, GET `/people`, GET `/admin/users`, GET and PATCH `/admin/users/{id}/profile`, PATCH `/admin/users/{id}/access` |
 | [Settings](../../apps/api/src/settings/settings.controller.ts) | GET `/settings` |
+| [Teams](../../apps/api/src/teams/teams.controller.ts) | GET and POST `/teams`, GET, PATCH and DELETE `/teams/{id}`, member join and leave, admin member removal |
 
-All five controllers apply the [request guard](../../apps/api/src/auth/request.guard.ts). The [session service](../../apps/api/src/auth/session.service.ts) checks the current database session and enforces self, member or admin access on protected operations.
+All six controllers apply the [request guard](../../apps/api/src/auth/request.guard.ts). The [session service](../../apps/api/src/auth/session.service.ts) checks the current database session and enforces self, member or admin access on protected operations.
 
-Send the configured Origin and X-Gather-Request header with value 1 for every POST or PATCH. The API limits each mutation route to 20 requests per minute per source IP in one process. A development proxy can share a single IP across callers. Review proxy trust and shared throttling before deployment. Cookies use the /api path, HttpOnly and SameSite=Lax, with Secure on HTTPS. Refresh rotates the credential without extending the original 30-day lifetime.
+Send the configured Origin and X-Gather-Request header with value 1 for every POST, PATCH or DELETE. The API limits each mutation route to 20 requests per minute per source IP in one process. A development proxy can share a single IP across callers. Review proxy trust and shared throttling before deployment. Cookies use the /api path, HttpOnly and SameSite=Lax, with Secure on HTTPS. Refresh rotates the credential without extending the original 30-day lifetime.
 
 Rotation returns an inviteToken for registration. Verification emails carry a 24-hour token in the URL fragment. The /verify-email page in server mode sends it only on confirmation. The standalone demo keeps that route unavailable. Invite links use `/join#invite=…` and recovery links use `/reset-password#token=…`. The browser removes fragments after reading them. GET /me returns only status before approval. Active accounts receive their own profile, nullable username, Google-linked flag, ID, revision and admin flag. PATCH /me requires firstName, lastName, phone (empty to clear) and expectedRevision. A stale revision returns 409. Email changes are pending. GET /settings currently returns the church timezone. Build one feature at a time with shared Zod contracts and real HTTP tests. Do not expose Drizzle rows directly.
 
@@ -63,12 +64,12 @@ The server OAuth flow uses authorization code, PKCE, a random state and nonce, a
 
 | Method and path | Access and behavior |
 |---|---|
-| GET /people | Member. Return `canManageAccess: false` and active accounts' `id`, `firstName`, `lastName`, `isAdmin` and `status` in `items`. Admin responses return `canManageAccess: true`, include suspended accounts and add `email` and `revision`. Both responses exclude usernames, credentials, phone numbers and participation preferences. |
-| GET /people?teamId=… | Planned team integration. Add team IDs to directory entries and filter by membership. |
-| GET /teams, GET /teams/{id} | Member. Team details and available recurring segments for joining members. Exclude other people's opt-ins. |
-| POST /teams, PATCH /teams/{id}, DELETE /teams/{id} | Admin. Enforce unique names and return dependency counts on blocked deletion. |
-| POST /teams/{id}/join, /teams/{id}/leave | Member self-service. Join without opt-ins. Preview future removals before confirmed leave. |
-| POST /admin/teams/{id}/members/{userId}/remove | Admin. Same effects as confirmed leave. |
+| GET /people | Member. Return `canManageAccess: false` and active accounts' `id`, `firstName`, `lastName`, `isAdmin`, `status` and `teamIds` in `items`. Include `teams` with live IDs, names, short names and colors. Admin responses return `canManageAccess: true`, include suspended accounts and add `email` and `revision`. Both responses exclude usernames, credentials, phone numbers and participation preferences. |
+| GET /people?teamId=… | Filter accounts by membership of the specified live team UUID. The team catalog and role projection remain available. |
+| GET /teams, GET /teams/{id} | Member. Return live teams with names, short names, colors, description, revision, member count and whether the caller joined. Detail adds the permitted roster. Members see active members, while admins also see suspended members. Segment definitions will be added with services. |
+| POST /teams, PATCH /teams/{id}, DELETE /teams/{id} | Admin. Create with name, shortName, color and description. PATCH also requires expectedRevision. DELETE takes expectedRevision in the query and returns 204. Enforce unique live names regardless of case and block deletion if memberCount is nonzero. |
+| POST /teams/{id}/join, /teams/{id}/leave | Member self-service. Join with `{}` and leave with `{ "confirmed": true }`. Return the canonical team view. Repeated requests are idempotent. Assignment previews and reconciliation will be added with scheduling. |
+| POST /admin/teams/{id}/members/{userId}/remove | Admin. Accept `{ "confirmed": true }` and return the canonical team view. Remove the subject's membership. |
 | GET /me/participation, PATCH /me/participation | Member. Segment opt-ins and relative frequencies. Removing preferences preserves commitments. |
 | POST /me/unavailability, DELETE /me/unavailability/{date} | Member. Add inclusive date range or remove a local day. Return changed assignments and vacancies. |
 | POST /me/sabbaticals, PATCH /me/sabbaticals/{id} | Member. Start, schedule or end a sabbatical. Preview affected commitments. |

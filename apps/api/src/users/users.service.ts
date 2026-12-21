@@ -3,7 +3,7 @@ import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { managedAccount, managedAccounts, managedProfile, peopleDirectory, type AccountAccessUpdate, type ProfileUpdate } from '@gather/shared';
 import { statusOf } from '../auth/account-status';
 import { DatabaseService } from '../database/database.service';
-import { accountTokens, auditLog, sessions, users } from '../database/schema';
+import { accountTokens, auditLog, sessions, teamMembers, teams, users } from '../database/schema';
 import { lockAdminWorkspace } from '../database/workspace-lock';
 
 const directoryFields = {
@@ -34,12 +34,20 @@ export class UsersService {
     return managedAccounts.parse({ items });
   }
 
-  async people(canManageAccess: boolean) {
-    if (canManageAccess) return peopleDirectory.parse({ canManageAccess, ...await this.adminUsers() });
-    const items = await this.database.db.select(directoryFields).from(users)
-      .where(eq(users.status, 'active'))
-      .orderBy(users.lastName, users.firstName, users.id);
-    return peopleDirectory.parse({ canManageAccess, items });
+  async people(canManageAccess: boolean, teamId?: string) {
+    return this.database.db.transaction(async tx => {
+      const records = canManageAccess
+        ? await tx.select(accessFields).from(users).where(inArray(users.status, ['active', 'suspended'])).orderBy(users.lastName, users.firstName, users.id)
+        : await tx.select(directoryFields).from(users).where(eq(users.status, 'active')).orderBy(users.lastName, users.firstName, users.id);
+      const catalog = await tx.select({ id: teams.id, name: teams.name, shortName: teams.shortName, color: teams.color })
+        .from(teams).where(isNull(teams.deletedAt)).orderBy(teams.name, teams.id);
+      const memberships = await tx.select({ userId: teamMembers.userId, teamId: teamMembers.teamId }).from(teamMembers)
+        .innerJoin(teams, eq(teams.id, teamMembers.teamId)).where(isNull(teams.deletedAt)).orderBy(teams.name, teams.id);
+      const items = records.map(record => ({ ...record,
+        teamIds: memberships.filter(membership => membership.userId === record.id).map(membership => membership.teamId),
+      })).filter(record => !teamId || record.teamIds.includes(teamId));
+      return peopleDirectory.parse({ canManageAccess, teams: catalog, items });
+    }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   }
 
   async adminProfile(userId: string) {

@@ -41,6 +41,8 @@ function ProtectedPage({ settings }: { settings: boolean }) {
       client.removeQueries({ queryKey: ['approvals'] });
       client.removeQueries({ queryKey: ['people'] });
       client.removeQueries({ queryKey: ['admin-profile'] });
+      client.removeQueries({ queryKey: ['teams'] });
+      client.removeQueries({ queryKey: ['team'] });
       void client.resetQueries({ queryKey: ['me'] });
     });
     window.addEventListener('focus', refresh);

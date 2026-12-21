@@ -15,6 +15,13 @@
       "when": 1797538384961,
       "tag": "0001_identity",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797888952733,
+      "tag": "0002_teams",
+      "breakpoints": true
     }
   ]
 }

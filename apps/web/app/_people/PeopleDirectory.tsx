@@ -5,6 +5,7 @@ import type { Team } from '../_teams/types';
 import type { Slot } from '../_services/types';
 import { Avatar } from './Avatar';
 import { TeamFilter } from '../_teams/TeamFilter';
+import { TeamBadges } from '../_teams/TeamBadges';
 import { PeopleCard, usePeopleCardLayout } from './PeopleCard';
 
 export function PersonEventBadges({ person, slots, expandable = true }: { person: Person; slots: Slot[]; expandable?: boolean }) {
@@ -27,12 +28,6 @@ export function PersonEventBadges({ person, slots, expandable = true }: { person
       ) : <span className="soft-pill compact-pill">+{overflow} more</span>)}
     </span>
   );
-}
-
-function TeamBadges({ person, teams }: { person: Person; teams: Team[] }) {
-  return <span className="flex flex-wrap gap-1">
-    {teams.filter(team => person.teams.includes(team.id)).map(team => <span className="soft-pill green-pill compact-pill" key={team.id}>{team.shortName}</span>)}
-  </span>;
 }
 
 function unavailableDates(person: Person) {
@@ -71,7 +66,7 @@ export function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTe
           {people.map(person => <PeopleCard key={person.id} name={person.name} person={person} email={person.email}
             status={person.active ? 'active' : 'inactive'} onOpen={() => onEdit(person)}
             events={<PersonEventBadges person={person} slots={slots} expandable={false} />}
-            teams={person.teams.length ? <TeamBadges person={person} teams={teams} /> : 'None'}
+            teams={<TeamBadges teamIds={person.teams} teams={teams} empty="None" />}
             unavailable={unavailableDates(person)} />)}
         </div> : (
           <div className="relative overflow-x-auto">
@@ -97,7 +92,7 @@ export function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTe
                     </th>
                     <td><PersonEventBadges person={person} slots={slots} /></td>
                     <td>
-                      <TeamBadges person={person} teams={teams} />
+                      <TeamBadges teamIds={person.teams} teams={teams} />
                     </td>
                     <td>{unavailableDates(person)}</td>
                     <td>{person.active ? <span className="people-status-active"><i /> Active</span> : 'Inactive'}</td>

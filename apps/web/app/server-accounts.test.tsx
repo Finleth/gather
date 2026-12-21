@@ -23,6 +23,11 @@ const publicPerson = ({ id, firstName, lastName, isAdmin }: typeof member) => ({
 const publicMember = publicPerson(member);
 const publicAdmin = { ...publicMember, id: 'ad3d4523-345f-4d4f-9469-e00adfd55dae', firstName: 'Kai', isAdmin: true };
 const memberDirectory = { canManageAccess: false, items: [publicMember, publicAdmin] };
+const defaultTeams = [
+  { id: '41f0cac0-557e-49d4-b2db-a7170eec2801', name: 'Hospitality', shortName: 'Hospitality', color: '#688573' },
+  { id: '41f0cac0-557e-49d4-b2db-a7170eec2802', name: 'Music', shortName: 'Music', color: '#8682a1' },
+];
+const teamRows = defaultTeams.map(team => ({ ...team, description: null, revision: 1, memberCount: 0, joined: false }));
 const token = 'g'.repeat(43);
 
 beforeEach(() => {
@@ -266,14 +271,14 @@ it('preserves the password change confirmation when notifying other tabs', async
   }
 });
 
-it('shows sample teams and schedules without preview users, assignments or admin actions', async () => {
+it('shows real teams and sample schedules without preview users, assignments or admin actions', async () => {
   const user = userEvent.setup();
   const previewKey = 'community-scheduler-v8-people';
   const saved = JSON.stringify([{ name: 'Demo Volunteer' }]);
   localStorage.setItem(previewKey, saved);
   window.history.replaceState(null, '', '/#approvals');
   http.mockImplementation(async path => reply(path === '/api/settings' ? { timezone: 'America/Los_Angeles' }
-    : path === '/api/people' ? memberDirectory : member));
+    : path === '/api/people' ? memberDirectory : path === '/api/teams' ? { items: teamRows } : member));
   render(<Dashboard />);
   const nav = within(await screen.findByRole('navigation', { name: 'Main navigation' }));
   expect(nav.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
@@ -324,16 +329,113 @@ it('shows sample teams and schedules without preview users, assignments or admin
   expect(screen.queryByRole('button', { name: /View profile for/ })).toBeNull();
   expect(screen.queryByText(/Demo Volunteer|Invite someone|Emily Chen|Sample data/i)).toBeNull();
   await user.click(nav.getByText('Teams'));
-  expect(screen.getByText('Welcome team')).toBeInTheDocument();
-  expect(screen.getByText('Operations team')).toBeInTheDocument();
-  expect(screen.getByText('Music team')).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Hospitality' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Music' })).toBeInTheDocument();
   expect(screen.queryByText(/Emily Chen|Add a team/i)).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'View schedule for Music team' }));
-  expect(screen.getByLabelText('Filter schedule by team')).toHaveValue('music');
-  expect(screen.getByText('Prelude')).toBeInTheDocument();
-  expect(screen.queryByText('Greeter')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Join Music' })).toBeEnabled();
   expect(localStorage.getItem(previewKey)).toBe(saved);
   expect(http.mock.calls.some(([path]) => path.startsWith('/api/admin'))).toBe(false);
+});
+
+it('lets a member join a real team, browse filtered People and leave with confirmation', async () => {
+  const user = userEvent.setup();
+  const music = defaultTeams[1];
+  let joined = false;
+  let revision = 1;
+  const musicView = () => ({ ...teamRows[1], joined, memberCount: joined ? 1 : 0, revision });
+  http.mockImplementation(async (path, options) => {
+    if (path === '/api/me') return reply(member);
+    if (path === '/api/teams') return reply({ items: [teamRows[0], musicView()] });
+    if (path === `/api/teams/${music.id}/join` && options.method === 'POST') {
+      joined = true;
+      revision++;
+      return reply(musicView());
+    }
+    if (path === `/api/teams/${music.id}/leave` && options.method === 'POST') {
+      joined = false;
+      revision++;
+      return reply(musicView());
+    }
+    if (path === '/api/people') return reply({ canManageAccess: false, teams: defaultTeams, items: [
+      { ...publicMember, teamIds: joined ? [music.id] : [] }, { ...publicAdmin, teamIds: [] },
+    ] });
+    return reply({ items: [] });
+  });
+  window.history.replaceState(null, '', '/#teams');
+  render(<Dashboard />);
+  expect(await screen.findByRole('heading', { name: 'Music' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Join Music' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Leave Music' })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'View people in Music' }));
+  expect(await screen.findByRole('table')).toBeVisible();
+  expect(screen.getByLabelText('Filter people by team')).toHaveValue(music.id);
+  expect(within(screen.getByRole('row', { name: /Cleo Lee/ })).getByText('Music')).toBeVisible();
+  expect(screen.queryByRole('row', { name: /Kai Lee/ })).toBeNull();
+  await user.selectOptions(screen.getByLabelText('Filter people by team'), 'all');
+  expect(screen.getByRole('row', { name: /Kai Lee/ })).toBeVisible();
+  await user.click(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'Teams' }));
+  await user.click(await screen.findByRole('button', { name: 'Leave Music' }));
+  const dialog = within(screen.getByRole('dialog'));
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+  expect(joined).toBe(true);
+  await user.click(screen.getByRole('button', { name: 'Leave Music' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm leave' }));
+  expect(await screen.findByRole('button', { name: 'Join Music' })).toBeEnabled();
+  expect(joined).toBe(false);
+});
+
+it('lets admins create a team and edit it through the existing card layout', async () => {
+  const user = userEvent.setup();
+  const owner = { ...member, isAdmin: true };
+  const createdId = '41f0cac0-557e-49d4-b2db-a7170eec2803';
+  let created: (typeof teamRows)[number] | undefined;
+  http.mockImplementation(async (path, options) => {
+    if (path === '/api/me') return reply(owner);
+    if (path === '/api/teams' && options.method === 'POST') {
+      created = { ...JSON.parse(options.body), id: createdId, revision: 1, joined: false, memberCount: 0 };
+      return reply(created, 201);
+    }
+    if (path === '/api/teams') return reply({ items: [...teamRows, ...(created ? [created] : [])] });
+    if (path === `/api/teams/${createdId}` && options.method === 'PATCH') {
+      const { name, shortName, color, description, expectedRevision } = JSON.parse(options.body);
+      if (expectedRevision !== created?.revision) return reply({ code: 'STALE_REVISION' }, 409);
+      created = { ...created!, name, shortName, color, description, revision: 2 };
+      return reply(created);
+    }
+    if (path === `/api/teams/${createdId}`) return reply({ ...created, members: created?.memberCount ? [publicAdmin] : [] });
+    if (path === `/api/admin/teams/${createdId}/members/${publicAdmin.id}/remove`) {
+      created = { ...created!, memberCount: 0, revision: 4 };
+      return reply(created);
+    }
+    if (path === `/api/teams/${createdId}?expectedRevision=4` && options.method === 'DELETE') {
+      created = undefined;
+      return reply(undefined, 204);
+    }
+    return reply({ items: [] });
+  });
+  window.history.replaceState(null, '', '/#teams');
+  render(<Dashboard />);
+  await user.click(await screen.findByRole('button', { name: 'Add team' }));
+  const form = within(screen.getByRole('dialog'));
+  await user.type(form.getByLabelText('Team name'), 'Choir');
+  await user.click(form.getByRole('button', { name: 'Create team' }));
+  expect(await screen.findByRole('heading', { name: 'Choir' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Edit Choir' }));
+  const edit = within(screen.getByRole('dialog'));
+  await user.clear(await edit.findByLabelText('Team name'));
+  await user.type(edit.getByLabelText('Team name'), 'Choir Group');
+  await user.click(edit.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByRole('heading', { name: 'Choir Group' })).toBeVisible();
+  created = { ...created!, memberCount: 1, revision: 3 };
+  await act(async () => { window.dispatchEvent(new Event('focus')); });
+  await user.click(screen.getByRole('button', { name: 'Edit Choir Group' }));
+  const manage = within(await screen.findByRole('dialog'));
+  await user.click(await manage.findByRole('button', { name: 'Remove Kai Lee' }));
+  await user.click(manage.getByRole('button', { name: 'Confirm removal' }));
+  await waitFor(() => expect(manage.getByRole('button', { name: 'Delete team' })).toBeEnabled());
+  await user.click(manage.getByRole('button', { name: 'Delete team' }));
+  await user.click(manage.getByRole('button', { name: 'Delete team' }));
+  await waitFor(() => expect(screen.queryByRole('heading', { name: 'Choir Group' })).toBeNull());
 });
 
 it('lets members retry the calendar when workspace settings are unavailable', async () => {
@@ -431,7 +533,8 @@ it('keeps one profile action per directory row and manages access inside the pro
   const kai = within(directory).getByRole('row', { name: /Kai Lee/ });
   expect(within(kai).getByText('Member')).toBeVisible();
   expect(within(kai).getByText('Active')).toBeVisible();
-  expect(within(kai).getAllByText('—')).toHaveLength(3);
+  expect(within(kai).getAllByText('—')).toHaveLength(2);
+  expect(within(kai).getByText('None')).toBeVisible();
   expect(screen.getByRole('combobox', { name: 'Filter people by team' })).toBeDisabled();
   expect(screen.getByText('2 people')).toBeVisible();
   expect(screen.queryByText(/^\d+ active$/)).toBeNull();
@@ -575,7 +678,8 @@ it('opens admin profiles from responsive cards and switches back to the desktop 
     expect(card).toHaveTextContent('Suspended');
     expect(within(card).getByText('Events')).toBeVisible();
     expect(within(card).getByText('Teams')).toBeVisible();
-    expect(within(card).getAllByText('—')).toHaveLength(2);
+    expect(within(card).getAllByText('—')).toHaveLength(1);
+    expect(within(card).getByText('None')).toBeVisible();
     expect(within(card).queryByRole('button')).toBeNull();
     await user.click(card);
     const dialog = within(await screen.findByRole('dialog'));
@@ -593,7 +697,8 @@ it('opens read-only member profiles from cards without requesting private accoun
   window.matchMedia = jest.fn().mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
   try {
     const user = userEvent.setup();
-    http.mockImplementation(async path => reply(path === '/api/people' ? memberDirectory : member));
+    http.mockImplementation(async path => reply(path === '/api/people' ? { ...memberDirectory, teams: defaultTeams,
+      items: [{ ...publicMember, teamIds: [] }, { ...publicAdmin, teamIds: [defaultTeams[1].id] }] } : member));
     window.history.replaceState(null, '', '/#people');
     render(<Dashboard />);
     const card = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
@@ -602,7 +707,8 @@ it('opens read-only member profiles from cards without requesting private accoun
     expect(card).toHaveTextContent('Active');
     expect(within(card).getByText('Events')).toBeVisible();
     expect(within(card).getByText('Teams')).toBeVisible();
-    expect(within(card).getAllByText('—')).toHaveLength(2);
+    expect(within(card).getAllByText('—')).toHaveLength(1);
+    expect(within(card).getByText('Music')).toBeVisible();
     expect(screen.queryByText(member.email)).toBeNull();
     await user.click(card);
     const dialog = within(await screen.findByRole('dialog'));
@@ -631,7 +737,8 @@ it('keeps local server account cards ready for events and teams without example 
     for (const card of [first, second]) {
       expect(card.getByText('Events')).toBeVisible();
       expect(card.getByText('Teams')).toBeVisible();
-      expect(card.getAllByText('—')).toHaveLength(2);
+      expect(card.getAllByText('—')).toHaveLength(1);
+      expect(card.getByText('None')).toBeVisible();
       expect(card.queryByText(/Orchestra|Room setup|Pick up donuts|Welcome|Music|Operations/)).toBeNull();
     }
     expect(first.queryByRole('button')).toBeNull();

@@ -4,7 +4,7 @@ Gather is a team scheduling app with a Next.js frontend and a NestJS API using D
 
 See the [feature map](docs/integration/README.md#feature-map) for the frontend folders, NestJS modules and shared validation schemas.
 
-**Hosted accounts** — [Sign in to Gather](https://gather.warnerchurch.com/login) with your username and password or Google when configured. New members need an invitation, email verification and admin approval. Account and approval data persist in Neon. Teams, services, schedules and the notification bell still show samples. See the [deployment runbook](docs/integration/hosting.md) for releases and email delivery.
+**Hosted accounts** — [Sign in to Gather](https://gather.warnerchurch.com/login) with your username and password or Google when configured. New members need an invitation, email verification and admin approval. Account and approval data persist in Neon. The team integration adds database-backed teams and memberships. Services, schedules and the notification bell use samples. See the [deployment runbook](docs/integration/hosting.md) for releases and email delivery.
 
 **Already created an admin?** Run `docker compose up -d --build --wait`, then open [Gather sign-in](http://localhost:3000/login) with your username and password. See [local accounts](#local-accounts) for invitations, approval and recovery.
 
@@ -88,7 +88,7 @@ With Node on the host, pipe the same input into `npm run admin:setup`. The comma
 
 Use the sidebar or the bottom navigation on mobile to switch between **Overview**, **Schedule**, **Teams** and **People**. Admins also have **Services**, invitations and account approvals. You can bookmark a section such as [Schedule](http://localhost:3000/#schedule). The calendar uses the church timezone.
 
-The local workspace shows read-only sample teams, services and segments. Select an upcoming service to see its segments, or open a team’s schedule to filter the calendar. Sunday and Wednesday services run from today through the end of next month. The bell shows a sample notification. No volunteers are assigned. Everyone with an active account can view approved members in People and see the active people count and preview on Overview. Team membership and participation details are planned for the next milestone. Invitations, account approvals and profile updates use real accounts.
+The local workspace uses real teams and memberships alongside read-only sample services and schedules. Select an upcoming service to see its segments, or use the sample schedule filters. Sunday and Wednesday services run from today through the end of next month. The bell shows a sample notification. No volunteers are assigned. Everyone with an active account can view approved members and their team memberships in People and see the active people count and preview on Overview. Invitations, account approvals and profile updates use real accounts.
 
 The local app also supports real Google sign-in when configured. See [Google SSO setup](docs/integration/hosting.md#google-sign-in). Enable it with a development OAuth client and an exact callback URL of `http://localhost:3000/api/auth/google/callback`. For Compose, run `cp -n .env.example .env` at the repository root if you do not already have a local `.env` file. Edit `.env` with your real OAuth credentials and enable the flag, then run `docker compose up -d --build --wait`.
 
@@ -112,13 +112,17 @@ Compose captures mail locally. Override `SMTP_PORT` and `MAILPIT_PORT` for host 
 
 Open **People** in the workspace navigation. Members and admins use the same responsive directory, with a table on larger screens and tappable person cards on screens up to 1050px wide. All active accounts can see approved members' names, roles and active status. The toolbar shows the number of listed people. Admins also see the active admin count, email addresses and suspended accounts. Select a card or the pencil in a desktop row to open the person's profile. Admins can view the person's phone number and edit their first name, last name and phone. The verified email is read-only. Select **Save changes** to update the directory or **Cancel** to discard the draft. If the person or another admin has saved a newer version, the form keeps your draft and offers **Reload latest**. Member cards open read-only profiles with the permitted directory details. Members can edit their own profile from Account settings.
 
-Under **Account access** in the profile, select **Make admin**, **Make member**, **Suspend** or **Reactivate**, then confirm the change. The profile and directory reflect the new access details, and any unsaved name or phone edits stay in the profile draft while it is open. The desktop event, team and unavailable-date columns and the mobile Events and Teams card fields display placeholders until those integrations are available. The team filter will become available with the teams integration.
+Under **Account access** in the profile, select **Make admin**, **Make member**, **Suspend** or **Reactivate**, then confirm the change. The profile and directory reflect the new access details, and any unsaved name or phone edits stay in the profile draft while it is open. People shows real team badges and supports filtering by team. Events and unavailable dates display placeholders until those integrations are available.
+
+### Manage teams
+
+Open [Teams](http://localhost:3000/#teams). The database starts with **Music** and **Hospitality**, each with zero members. Select **Join team** to become a member or **Leave team** and confirm to leave. **View people** opens the shared directory filtered to that team. Admins can add teams, edit their names, tag names, colors and descriptions with the pencil icon, remove members and delete empty teams. Membership changes persist across browsers, update People badges and create admin notices. The local email notices go to Mailpit. Segment preferences and future-assignment reconciliation will follow the services and scheduling integrations.
 
 Promote a second admin before circulating the registration link more broadly. Reducing the active admin count through demotion or suspension must leave at least two active admins. A suspension signs the account out of all browser sessions, invalidates outstanding password-reset links and blocks password and Google sign-in. Reactivation restores sign-in access with the saved role, and the member must sign in again. Role changes affect server permissions immediately. Applicants still need approval before access can be managed here.
 
 ### Database migrations
 
-The [identity schema](apps/api/src/database/schema.ts) includes users, sessions, invitations, verification tokens, workspace settings, email deliveries, notifications and audit records. Migration `0001_identity` stops if it finds legacy rows. Reconcile their identities explicitly before proceeding. Never import browser preview data.
+The [database schema](apps/api/src/database/schema.ts) includes users, teams, team memberships, sessions, invitations, verification tokens, workspace settings, email deliveries, notifications and audit records. Migration `0001_identity` stops if it finds legacy rows. Reconcile their identities explicitly before proceeding. Never import browser preview data.
 
 After editing the schema, run these commands with the API container running.
 

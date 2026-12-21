@@ -25,6 +25,8 @@ Account transitions run from unverified to pending to active or declined. Google
 
 Administrative profile edits use the existing `users` name and phone columns for active and suspended accounts. They lock the workspace, recheck the acting admin and lock the target row. A write with the current revision increments it and records `profile.admin_update` in the same transaction with the admin as actor and the user as entity. Unchanged values leave the revision and audit log intact. Member and admin profile edits share the user revision to prevent overwrites. Contact details are absent from the audit record. The existing schema supports these edits without a migration.
 
+[Migration 0002](../../apps/api/drizzle/0002_teams.sql) creates `teams` and `team_members` and inserts Music and Hospitality. The defaults have no members. Team names are unique case-insensitively among live teams. Memberships use a composite primary key, and archived teams keep their IDs for future historical references. Membership changes lock the workspace, recheck account access, advance the team revision on actual changes and record `team.join`, `team.leave` or `team.remove` audit entries with the team ID and affected user ID in `related_entity_id`. Team creation, edits and deletion are audited. Deletion is blocked by any membership, including a suspended account's membership. The service and scheduling migrations will add occurrence and template dependency checks.
+
 ## Templates and dated records
 
 | Table | Important columns and constraints |

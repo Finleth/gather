@@ -9,7 +9,7 @@ jest.mock('nodemailer', () => ({ createTransport: () => ({ sendMail: mockSendMai
 const original = process.env;
 beforeEach(() => {
   process.env = { ...original, NODE_ENV: 'production', RESEND_API_KEY: 'test-only', MAIL_FROM: 'accounts@example.test' };
-  for (const kind of ['VERIFY', 'RESET', 'PENDING', 'ACTIVE', 'DECLINED']) {
+  for (const kind of ['VERIFY', 'RESET', 'PENDING', 'ACTIVE', 'DECLINED', 'TEAM_JOINED', 'TEAM_LEFT', 'TEAM_REMOVED']) {
     delete process.env[`RESEND_TEMPLATE_${kind}`];
   }
   mockSendMail.mockReset();
@@ -31,6 +31,12 @@ const cases: { message: AccountEmail; title: string; detail: string; button?: st
   { message: { kind: 'active', actionUrl: 'https://gather.example.test/' },
     title: 'Your account is approved', detail: 'Your Gather account has been approved.', button: 'Open Gather' },
   { message: { kind: 'declined' }, title: 'Account request declined', detail: 'Your Gather account request was declined.' },
+  { message: { kind: 'team_joined', actionUrl: 'https://gather.example.test/#people' },
+    title: 'A member joined a team', detail: 'A volunteer joined a team', button: 'View people' },
+  { message: { kind: 'team_left', actionUrl: 'https://gather.example.test/#people' },
+    title: 'A member left a team', detail: 'A volunteer left a team', button: 'View people' },
+  { message: { kind: 'team_removed', actionUrl: 'https://gather.example.test/#people' },
+    title: 'A team membership was removed', detail: 'An admin removed a volunteer', button: 'View people' },
 ];
 
 it.each(cases)('renders the shared Gather design and plain-text alternative for $message.kind', ({ message, title, detail, button }) => {

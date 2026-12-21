@@ -1,6 +1,6 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { accountAccessUpdate, passwordChange, profileUpdate } from '@gather/shared';
+import { accountAccessUpdate, passwordChange, profileUpdate, teamSummary } from '@gather/shared';
 import { PasswordService } from '../auth/password.service';
 import { statusOf } from '../auth/account-status';
 import { UsersService } from './users.service';
@@ -45,9 +45,10 @@ export class UsersController {
   }
 
   @Get('people')
-  async people(@Req() req: Request) {
+  async people(@Req() req: Request, @Query('teamId') teamId?: string) {
     const viewer = await this.sessions.current(req, 'member');
-    return this.users.people(viewer.isAdmin);
+    if (teamId !== undefined && !teamSummary.shape.id.safeParse(teamId).success) throw new BadRequestException();
+    return this.users.people(viewer.isAdmin, teamId);
   }
 
   @Get('admin/users/:id/profile')

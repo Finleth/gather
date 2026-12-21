@@ -35,7 +35,7 @@ function expireSession(): never {
   throw new ApiError(401);
 }
 
-export async function api(path: string, body?: unknown, method?: 'PATCH') {
+export async function api(path: string, body?: unknown, method?: 'PATCH' | 'DELETE') {
   let response = await send(path, body, method);
   if (response.status === 401 && !path.startsWith('auth/')) {
     refreshing ??= refresh().finally(() => { refreshing = undefined; });

@@ -4,7 +4,7 @@
 
 ## Membership and availability
 
-Members freely join teams. Reveal available segments immediately and select none by default. Opt-ins and relative frequency apply to individual recurring segments, including distinct services with similar segment names. Opting out preserves existing commitments. A user with zero teams can view the published schedule.
+Members freely join teams. The team API currently persists memberships and displays them in People. Reveal available segments immediately when the service integration lands and select none by default. Opt-ins and relative frequency apply to individual recurring segments, including distinct services with similar segment names. Opting out preserves existing commitments. A user with zero teams can view the published schedule.
 
 Before leaving, explain the future assignments that will be removed and suggest opting out of segments to stop future rotations while staying on the team. On confirmation or admin removal, remove future team assignments, reset preferences, notify admins and retain history. Rejoining starts empty. Reject deleting a team with members or upcoming events. Flag any live recurring references for resolution before they can generate new events.
 

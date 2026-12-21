@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, index, integer, pgEnum, pgTable, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, index, integer, pgEnum, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 const id = () => uuid('id').defaultRandom().primaryKey();
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -36,6 +36,15 @@ export const users = pgTable('users', {
 ]);
 
 const userId = () => uuid('user_id').references(() => users.id).notNull();
+export const teams = pgTable('teams', {
+  id: id(), name: text('name').notNull(), shortName: text('short_name').notNull(), color: text('color').notNull(),
+  description: text('description'), deletedAt: instant('deleted_at'), revision: revision(), createdAt: createdAt(),
+}, t => [uniqueIndex('teams_live_name_unique').on(sql`lower(${t.name})`).where(sql`${t.deletedAt} is null`)]);
+
+export const teamMembers = pgTable('team_members', {
+  teamId: uuid('team_id').notNull().references(() => teams.id), userId: userId(), joinedAt: instant('joined_at').defaultNow().notNull(),
+}, t => [primaryKey({ columns: [t.teamId, t.userId] }), index('team_members_user').on(t.userId)]);
+
 export const sessions = pgTable('sessions', {
   id: id(), userId: userId(),
   refreshDigest: text('refresh_digest').unique().notNull(),
@@ -62,6 +71,7 @@ export const auditLog = pgTable('audit_log', {
   actorId: uuid('actor_id').references(() => users.id),
   action: text('action').notNull(), entityType: text('entity_type').notNull(),
   entityId: uuid('entity_id').notNull(),
+  relatedEntityId: uuid('related_entity_id'),
 }, t => [index('audit_entity').on(t.entityId, t.occurredAt)]);
 
 export const emailDeliveries = pgTable('email_deliveries', {

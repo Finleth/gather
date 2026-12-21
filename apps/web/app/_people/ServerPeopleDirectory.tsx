@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { peopleDirectory, type ActiveAccount, type DirectoryPerson, type ManagedAccount, type ManagedProfile } from '@gather/shared';
+import { peopleDirectory, type ActiveAccount, type DirectoryPerson, type ManagedAccount, type ManagedDirectoryPerson, type ManagedProfile } from '@gather/shared';
 import { api, notifyIdentityChange } from '../_accounts/api';
 import { Icon } from '../_components/Icon';
 import { TeamFilter } from '../_teams/TeamFilter';
+import { TeamBadges } from '../_teams/TeamBadges';
 import { AdminProfileDialog } from './AdminProfileDialog';
 import { Avatar } from './Avatar';
 import { MemberProfileDialog } from './MemberProfileDialog';
 import { PeopleCard, usePeopleCardLayout } from './PeopleCard';
 
-type DirectoryEntry = DirectoryPerson | ManagedAccount;
+type DirectoryEntry = DirectoryPerson | ManagedDirectoryPerson;
 const fullName = (account: DirectoryEntry) => `${account.firstName} ${account.lastName}`;
 
 export function usePeopleDirectory(user: ActiveAccount, enabled: boolean) {
@@ -35,8 +36,8 @@ export function DirectoryIdentity({ person, viewerId, email }: { person: Directo
   </div>;
 }
 
-export function ServerPeopleDirectory({ user, accounts, onInvite }: {
-  user: ActiveAccount; accounts: ReturnType<typeof usePeopleDirectory>; onInvite: () => void;
+export function ServerPeopleDirectory({ user, accounts, filterTeamId, onFilterTeam, onInvite }: {
+  user: ActiveAccount; accounts: ReturnType<typeof usePeopleDirectory>; filterTeamId: string; onFilterTeam: (id: string) => void; onInvite: () => void;
 }) {
   const client = useQueryClient();
   const cards = usePeopleCardLayout();
@@ -44,10 +45,13 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
   const [feedback, setFeedback] = useState('');
   const canManageAccess = user.isAdmin && accounts.data?.canManageAccess === true && !accounts.isError;
   const items = accounts.isError ? undefined : accounts.data?.items;
-  const rows = canManageAccess ? items : items?.filter(account => account.status === 'active');
-  const profile = rows?.find(account => account.id === profileId);
+  const directory = canManageAccess ? items : items?.filter(account => account.status === 'active');
+  const teams = accounts.isError ? [] : accounts.data?.teams ?? [];
+  const selectedTeam = teams.some(team => team.id === filterTeamId) ? filterTeamId : 'all';
+  const rows = directory?.filter(account => selectedTeam === 'all' || account.teamIds.includes(selectedTeam));
+  const profile = directory?.find(account => account.id === profileId);
   const managedProfile = canManageAccess && profile && 'revision' in profile ? profile : undefined;
-  const activeAdmins = rows?.filter(account => account.status === 'active' && account.isAdmin).length ?? 0;
+  const activeAdmins = directory?.filter(account => account.status === 'active' && account.isAdmin).length ?? 0;
 
   function openProfile(id: string) {
     setFeedback('');
@@ -73,7 +77,7 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
       <div><div className="eyebrow">SHARED DIRECTORY</div><h1>People</h1>
         <p>Browse the people in your church.</p></div>
       <div className="heading-actions flex gap-2 compact:w-full">
-        <TeamFilter value="all" teams={[]} label="Filter people by team" />
+        <TeamFilter value={selectedTeam} teams={teams} label="Filter people by team" onChange={teams.length ? onFilterTeam : undefined} />
         {user.isAdmin && accounts.data?.canManageAccess !== false && <button className="button primary" onClick={onInvite}><Icon name="plus" /> Invite someone</button>}
       </div>
     </div>
@@ -89,7 +93,8 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
         {rows.map(account => <PeopleCard key={account.id} name={fullName(account)}
           person={{ initials: account.firstName[0] + account.lastName[0], color: '#e4e9e4' }}
           isViewer={account.id === user.id} email={canManageAccess && 'email' in account ? account.email : undefined}
-          role={account.isAdmin ? 'Admin' : 'Member'} status={account.status} onOpen={() => openProfile(account.id)} />)}
+          role={account.isAdmin ? 'Admin' : 'Member'} status={account.status} onOpen={() => openProfile(account.id)}
+          teams={<TeamBadges teamIds={account.teamIds} teams={teams} empty="None" />} />)}
       </div> : <div className="relative overflow-x-auto">
         <table className="people-table">
           <thead><tr>
@@ -110,7 +115,7 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
                 <th scope="row">
                   <DirectoryIdentity person={account} viewerId={user.id} email={managed?.email} />
                 </th>
-                <td>—</td><td>—</td><td>—</td>
+                <td>—</td><td><TeamBadges teamIds={account.teamIds} teams={teams} empty="None" /></td><td>—</td>
                 <td>{account.isAdmin ? 'Admin' : 'Member'}</td>
                 <td>{suspended ? 'Suspended' : <span className="people-status-active"><i /> Active</span>}</td>
                 {managed && <td>
@@ -122,9 +127,9 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
           </tbody>
         </table>
       </div>)}
-      {rows?.length === 0 && <p className="empty-state">No approved accounts.</p>}
+      {rows?.length === 0 && <p className="empty-state">{selectedTeam === 'all' ? 'No approved accounts.' : 'No people match this team.'}</p>}
     </section>
-    <div className="approval-info"><span>i</span><p>Events, teams and unavailable dates will appear here when connected.</p></div>
+    <div className="approval-info"><span>i</span><p>Events and unavailable dates will appear here when connected.</p></div>
     {managedProfile && <AdminProfileDialog viewer={user} account={managedProfile} activeAdmins={activeAdmins}
       onClose={() => setProfileId(undefined)} onSaved={profileSaved} onAccessChanged={refreshAccount} />}
     {!canManageAccess && profile?.status === 'active' && <MemberProfileDialog person={profile} viewer={user} onClose={() => setProfileId(undefined)} />}

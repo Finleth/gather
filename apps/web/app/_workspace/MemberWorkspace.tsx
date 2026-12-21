@@ -14,7 +14,7 @@ import { SampleServices } from '../_services/SampleServices';
 import { useChurchDate } from '../_settings/useChurchDate';
 import { initialTeams } from '../_teams/fixtures';
 import { TeamFilter } from '../_teams/TeamFilter';
-import { SampleTeams } from '../_teams/SampleTeams';
+import { ServerTeams } from '../_teams/ServerTeams';
 import { sectionFromHash, WorkspaceShell, type Section } from './WorkspaceShell';
 
 function Summary({ title, icon, color, value, action, onClick }: {
@@ -42,7 +42,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
   const [inviting, setInviting] = useState(false);
   const pending = useApprovals(user.id, 'pending', user.isAdmin);
   const count = pending.data?.length;
-  const showSamples = !settings && section !== 'People' && section !== 'Approvals';
+  const showSamples = !settings && (section === 'Overview' || section === 'Schedule' || section === 'Services');
   const { today, failed, retry } = useChurchDate(user.id, showSamples);
   const directory = usePeopleDirectory(user, !settings && (section === 'Overview' || section === 'People'));
   const activePeople = directory.isError ? undefined : directory.data?.items.filter(person => person.status === 'active');
@@ -101,9 +101,9 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
         {selected && <SampleDay date={selected} events={visible} />}
       </div>
     </>;
-    if (section === 'Teams') return <SampleTeams onSchedule={id => navigate('Schedule', '', id)} />;
+    if (section === 'Teams') return <ServerTeams viewer={user} onPeople={id => navigate('People', '', id)} />;
     if (section === 'Services' && user.isAdmin) return today ? <SampleServices events={events} /> : calendar;
-    if (section === 'People') return <ServerPeopleDirectory user={user} accounts={directory} onInvite={() => setInviting(true)} />;
+    if (section === 'People') return <ServerPeopleDirectory user={user} accounts={directory} filterTeamId={team} onFilterTeam={setTeam} onInvite={() => setInviting(true)} />;
     return <>
       <div className="page-heading">
         <div>
@@ -118,7 +118,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
         <Summary title="Upcoming events" value={today ? events.length : undefined} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
         {user.isAdmin
           ? <Summary title="Pending approvals" icon="check" color="lavender" value={count} action="Review requests" onClick={() => navigate('Approvals')} />
-          : <Summary title="Teams" value={initialTeams.length} icon="people" color="lavender" action="View teams" onClick={() => navigate('Teams')} />}
+          : <Summary title="Teams" value={directory.isError ? undefined : directory.data?.teams.length} icon="people" color="lavender" action="View teams" onClick={() => navigate('Teams')} />}
       </div>
       <div className="overview-schedule">
         <section className="panel schedule-panel">
@@ -176,7 +176,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
     {error && <p role="alert">{error}</p>}
     {showSamples && <div className="preview-banner py-2 text-[11px] text-soft">
       <span className="preview-spark">✦</span>
-      <span><strong>Sample data</strong> · Teams and schedules are read-only. No volunteers are assigned.</span>
+      <span><strong>Sample data</strong> · Services and schedules are read-only. No volunteers are assigned.</span>
     </div>}
     {content()}
     {user.isAdmin && inviting && <Invitation onClose={() => setInviting(false)} />}

@@ -76,11 +76,12 @@ describe('Administrative account access', () => {
     await request(app.getHttpServer()).get('/api/people').expect(401);
     await applicant.get('/api/people').expect(403);
     const expectedDirectory = [
-      { id: second.id, firstName: 'Second', lastName: profile.lastName, status: 'active', isAdmin: false },
-      { id: first.id, firstName: profile.firstName, lastName: profile.lastName, status: 'active', isAdmin: true },
-      { id: third.id, firstName: 'Third', lastName: profile.lastName, status: 'active', isAdmin: false },
+      { id: second.id, firstName: 'Second', lastName: profile.lastName, status: 'active', isAdmin: false, teamIds: [] },
+      { id: first.id, firstName: profile.firstName, lastName: profile.lastName, status: 'active', isAdmin: true, teamIds: [] },
+      { id: third.id, firstName: 'Third', lastName: profile.lastName, status: 'active', isAdmin: false, teamIds: [] },
     ];
-    await volunteer.get('/api/people').expect(200, { canManageAccess: false, items: expectedDirectory });
+    const catalog = (await volunteer.get('/api/people').expect(200)).body.teams;
+    await volunteer.get('/api/people').expect(200, { canManageAccess: false, items: expectedDirectory, teams: catalog });
     await change(volunteer, second.id, { status: 'active', isAdmin: true, expectedRevision: second.revision }).expect(403);
     const initial = (await staff.get(list).expect(200)).body.items;
     expect(initial).toHaveLength(4);
@@ -90,7 +91,7 @@ describe('Administrative account access', () => {
     });
     expect(initial.some((row: { id: string }) => row.id === pending.id)).toBe(false);
     expect(initial.some((row: { id: string }) => row.id === inactive.id)).toBe(true);
-    await staff.get('/api/people').expect(200, { canManageAccess: true, items: initial });
+    await staff.get('/api/people').expect(200, { canManageAccess: true, items: initial.map((row: object) => ({ ...row, teamIds: [] })), teams: catalog });
     await change(staff, first.id, { status: 'suspended', isAdmin: true, expectedRevision: 1 }).expect(409);
     await change(staff, first.id, { status: 'active', isAdmin: false, expectedRevision: 1 }).expect(409);
     await change(staff, pending.id, { status: 'active', isAdmin: true, expectedRevision: pending.revision }).expect(409);
@@ -101,7 +102,7 @@ describe('Administrative account access', () => {
     await volunteer.get(list).expect(200);
     const promotedDirectory = (await volunteer.get('/api/people').expect(200)).body;
     expect(promotedDirectory.canManageAccess).toBe(true);
-    expect(promotedDirectory.items).toContainEqual(promoted);
+    expect(promotedDirectory.items).toContainEqual({ ...promoted, teamIds: [] });
     await change(staff, first.id, { status: 'active', isAdmin: false, expectedRevision: 1 }).expect(409);
     await change(staff, second.id, { status: 'suspended', isAdmin: true, expectedRevision: promoted.revision }).expect(409);
     await change(staff, second.id, { status: 'active', isAdmin: false, expectedRevision: second.revision }).expect(409);
@@ -126,7 +127,7 @@ describe('Administrative account access', () => {
     const demoted = (await change(staff, second.id, { status: 'active', isAdmin: false, expectedRevision: reactivated.revision }).expect(200)).body;
     expect(demoted).toMatchObject({ isAdmin: false, revision: reactivated.revision + 1 });
     await volunteer.get(list).expect(403);
-    await volunteer.get('/api/people').expect(200, { canManageAccess: false, items: expectedDirectory.map(row =>
+    await volunteer.get('/api/people').expect(200, { canManageAccess: false, teams: catalog, items: expectedDirectory.map(row =>
       row.id === third.id ? { ...row, isAdmin: true } : row) });
     await volunteer.post('/api/admin/registration-link/rotate').set(headers).expect(403);
     expect((await volunteer.get('/api/me').expect(200)).body.isAdmin).toBe(false);
@@ -190,11 +191,11 @@ describe('Administrative account access', () => {
     expect((await volunteer.get('/api/me').expect(200)).body).toMatchObject({ firstName: 'Kim', lastName: 'Lee', phone: null });
     const publicDirectory = (await volunteer.get('/api/people').expect(200)).body.items;
     expect(publicDirectory.find((row: { id: string }) => row.id === subject.id)).toEqual({
-      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false,
+      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false, teamIds: [],
     });
     const adminDirectory = (await staff.get('/api/people').expect(200)).body.items;
     expect(adminDirectory.find((row: { id: string }) => row.id === subject.id)).toEqual({
-      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false, email: subject.email, revision: saved.revision,
+      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false, email: subject.email, revision: saved.revision, teamIds: [],
     });
 
     const next = { firstName: 'Current', lastName: 'Member', phone: '555-0101', expectedRevision: saved.revision };
