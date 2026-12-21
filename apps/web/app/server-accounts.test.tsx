@@ -551,6 +551,97 @@ it('opens private profiles for admins, preserves a stale draft and refreshes the
   }) }));
 });
 
+it('opens admin profiles from responsive cards and switches back to the desktop table', async () => {
+  const original = window.matchMedia;
+  const listeners = new Set<() => void>();
+  let compact = true;
+  window.matchMedia = jest.fn().mockReturnValue({
+    get matches() { return compact; }, addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  });
+  try {
+    const user = userEvent.setup();
+    const owner = { ...member, isAdmin: true };
+    const ownerRow = { ...publicPerson(owner), email: owner.email, revision: 1 };
+    const subject = { ...publicAdmin, isAdmin: false, status: 'suspended', email: 'kai@example.test', revision: 2 };
+    http.mockImplementation(async path => reply(path === '/api/me' ? owner : path === '/api/people'
+      ? { canManageAccess: true, items: [ownerRow, subject] } : path.endsWith('/profile') ? { ...subject, phone: '555-0100' } : { items: [] }));
+    window.history.replaceState(null, '', '/#people');
+    render(<Dashboard />);
+    const card = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(card).toHaveTextContent('kai@example.test');
+    expect(card).toHaveTextContent('Member');
+    expect(card).toHaveTextContent('Suspended');
+    expect(within(card).getByText('Events')).toBeVisible();
+    expect(within(card).getByText('Teams')).toBeVisible();
+    expect(within(card).getAllByText('—')).toHaveLength(2);
+    expect(within(card).queryByRole('button')).toBeNull();
+    await user.click(card);
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(await dialog.findByLabelText('Phone')).toHaveValue('555-0100');
+    expect(dialog.getByRole('button', { name: 'Reactivate Kai Lee' })).toBeEnabled();
+    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    act(() => { compact = false; listeners.forEach(listener => listener()); });
+    expect(await screen.findByRole('table')).toBeVisible();
+    expect(card).not.toBeInTheDocument();
+  } finally { window.matchMedia = original; }
+});
+
+it('opens read-only member profiles from cards without requesting private account data', async () => {
+  const original = window.matchMedia;
+  window.matchMedia = jest.fn().mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
+  try {
+    const user = userEvent.setup();
+    http.mockImplementation(async path => reply(path === '/api/people' ? memberDirectory : member));
+    window.history.replaceState(null, '', '/#people');
+    render(<Dashboard />);
+    const card = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(card).toHaveTextContent('Admin');
+    expect(card).toHaveTextContent('Active');
+    expect(within(card).getByText('Events')).toBeVisible();
+    expect(within(card).getByText('Teams')).toBeVisible();
+    expect(within(card).getAllByText('—')).toHaveLength(2);
+    expect(screen.queryByText(member.email)).toBeNull();
+    await user.click(card);
+    const dialog = within(await screen.findByRole('dialog'));
+    expect(dialog.getByRole('heading', { name: 'Profile for Kai Lee' })).toBeVisible();
+    expect(dialog.getByText('Admin')).toBeVisible();
+    expect(dialog.queryByLabelText('Phone')).toBeNull();
+    expect(dialog.queryByText('Account access')).toBeNull();
+    await user.click(dialog.getByRole('button', { name: 'Close' }));
+    await user.click(screen.getByRole('button', { name: 'View profile for Cleo Lee' }));
+    expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
+    expect(http.mock.calls.some(([path]) => path.startsWith('/api/admin/'))).toBe(false);
+  } finally { window.matchMedia = original; }
+});
+
+it('keeps local server account cards ready for events and teams without example assignments', async () => {
+  const original = window.matchMedia;
+  const environment = jest.replaceProperty(process, 'env', { ...process.env, NODE_ENV: 'development' });
+  window.matchMedia = jest.fn().mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
+  try {
+    http.mockImplementation(async path => reply(path === '/api/people' ? memberDirectory : member));
+    window.history.replaceState(null, '', '/#people');
+    render(<Dashboard />);
+    const first = within(await screen.findByRole('button', { name: 'View profile for Cleo Lee' }));
+    const second = within(screen.getByRole('button', { name: 'View profile for Kai Lee' }));
+    expect(screen.queryByText('Example badges')).toBeNull();
+    for (const card of [first, second]) {
+      expect(card.getByText('Events')).toBeVisible();
+      expect(card.getByText('Teams')).toBeVisible();
+      expect(card.getAllByText('—')).toHaveLength(2);
+      expect(card.queryByText(/Orchestra|Room setup|Pick up donuts|Welcome|Music|Operations/)).toBeNull();
+    }
+    expect(first.queryByRole('button')).toBeNull();
+    expect(http.mock.calls.every(([, options]) => options.method === 'GET')).toBe(true);
+  } finally {
+    environment.restore();
+    window.matchMedia = original;
+  }
+});
+
 it('reactivates suspended accounts and removes admin controls after self-demotion', async () => {
   const user = userEvent.setup();
   const owner = { ...member, isAdmin: true };

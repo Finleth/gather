@@ -191,6 +191,29 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px s
 .panel.directory-panel { padding: 0; }
 .directory-toolbar { @apply min-h-18 px-5 py-[17px] flex justify-between items-center; border-bottom: 1px solid #eff1ee; }
 .directory-toolbar h2 { @apply m-0; }
+.panel.directory-cards-panel { border: 0; background: transparent; box-shadow: none; }
+.directory-cards-panel .directory-toolbar { @apply min-h-0 px-0 py-0 pb-3; border: 0; }
+.people-cards { @apply grid gap-3; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); }
+.person-card { @apply grid min-w-0 w-full gap-3 p-4 bg-white text-left cursor-pointer rounded-xl border border-line; align-content: start; box-shadow: 0 2px 6px #20372b04; }
+.person-card:hover { border-color: #b8cbbd; background: #fcfdfc; }
+.person-card-header { @apply flex min-w-0 items-center gap-3; }
+.person-card-header .avatar { @apply size-10 text-xs; }
+.person-card-identity { @apply grid min-w-0 flex-1 gap-1 text-xs text-soft wrap-anywhere; }
+.person-card-identity strong { @apply text-sm font-bold text-deep; }
+.person-card-identity small { @apply text-xs font-normal text-soft; }
+.person-card-arrow { @apply shrink-0 text-soft; }
+.person-card-details { @apply grid min-w-0 gap-2.5; }
+.person-card-meta { @apply flex min-w-0 flex-wrap items-center gap-2; }
+.person-card-meta .soft-pill { @apply rounded-md px-2 py-1 text-xs; background: #f4f6f2; }
+.person-card-status { @apply inline-flex items-center gap-1.5 text-xs text-soft; }
+.person-card-status i { @apply size-1.5 rounded-full; background: #a7aea9; }
+.person-card-status.active { color: #4d6a57; }
+.person-card-status.active i { background: #77a17e; }
+.person-card-status.suspended { color: #9c654c; }
+.person-card-status.suspended i { background: #bd825f; }
+.person-card-fields { @apply grid min-w-0 gap-2 border-t border-line pt-2; }
+.person-card-field { @apply grid grid-cols-[76px_minmax(0,1fr)] items-start gap-2 text-xs text-soft; }
+.person-card-field > span:first-child { @apply font-semibold; }
 .green-pill { color: #698171; background: #f3f7f2; border-color: #e7eee6; }
 .people-table { @apply w-full min-w-[40rem] border-collapse text-left; }
 .people-table thead th { @apply h-9 px-3 py-0 text-[10px] font-bold tracking-wide text-soft uppercase; }

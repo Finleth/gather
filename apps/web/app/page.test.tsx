@@ -165,6 +165,29 @@ describe('Home page', () => {
     expect(emily.queryByText('Closing hymn')).not.toBeInTheDocument();
   });
 
+  it('uses tappable person cards on smaller screens with teams, events and availability', async () => {
+    const original = window.matchMedia;
+    window.matchMedia = jest.fn().mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
+    try {
+      const user = userEvent.setup();
+      render(<Home />);
+      await user.click(screen.getByRole('button', { name: 'People' }));
+      expect(screen.queryByRole('table')).toBeNull();
+      const card = screen.getByRole('button', { name: 'View profile for Emily Chen' });
+      expect(card).toHaveTextContent('Emily Chen');
+      expect(card).toHaveTextContent('Greeter');
+      expect(card).toHaveTextContent('Welcome');
+      expect(card).toHaveTextContent('Events');
+      expect(card).toHaveTextContent('Teams');
+      expect(card).toHaveTextContent('+3 more');
+      expect(card).toHaveTextContent('Unavailable');
+      expect(card).toHaveTextContent('Active');
+      expect(within(card).queryByRole('button')).toBeNull();
+      await user.click(card);
+      expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Emily Chen' })).toBeVisible();
+    } finally { window.matchMedia = original; }
+  });
+
   it('creates a one-off service before adding segments and keeps all teams when editing a filtered row', async () => {
     const user = userOn('2026-12-16');
     window.localStorage.setItem('community-scheduler-v9-events', '[]');

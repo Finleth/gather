@@ -6,6 +6,8 @@ import { Icon } from '../_components/Icon';
 import { TeamFilter } from '../_teams/TeamFilter';
 import { AdminProfileDialog } from './AdminProfileDialog';
 import { Avatar } from './Avatar';
+import { MemberProfileDialog } from './MemberProfileDialog';
+import { PeopleCard, usePeopleCardLayout } from './PeopleCard';
 
 type DirectoryEntry = DirectoryPerson | ManagedAccount;
 const fullName = (account: DirectoryEntry) => `${account.firstName} ${account.lastName}`;
@@ -37,12 +39,20 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
   user: ActiveAccount; accounts: ReturnType<typeof usePeopleDirectory>; onInvite: () => void;
 }) {
   const client = useQueryClient();
-  const [profile, setProfile] = useState<ManagedAccount>();
+  const cards = usePeopleCardLayout();
+  const [profileId, setProfileId] = useState<string>();
   const [feedback, setFeedback] = useState('');
   const canManageAccess = user.isAdmin && accounts.data?.canManageAccess === true && !accounts.isError;
   const items = accounts.isError ? undefined : accounts.data?.items;
   const rows = canManageAccess ? items : items?.filter(account => account.status === 'active');
+  const profile = rows?.find(account => account.id === profileId);
+  const managedProfile = canManageAccess && profile && 'revision' in profile ? profile : undefined;
   const activeAdmins = rows?.filter(account => account.status === 'active' && account.isAdmin).length ?? 0;
+
+  function openProfile(id: string) {
+    setFeedback('');
+    setProfileId(id);
+  }
 
   async function refreshAccount(saved: ManagedAccount) {
     if (saved.id === user.id) {
@@ -53,7 +63,7 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
   }
 
   async function profileSaved(saved: ManagedProfile) {
-    setProfile(undefined);
+    setProfileId(undefined);
     setFeedback('Profile updated.');
     await refreshAccount(saved);
   }
@@ -67,7 +77,7 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
         {user.isAdmin && accounts.data?.canManageAccess !== false && <button className="button primary" onClick={onInvite}><Icon name="plus" /> Invite someone</button>}
       </div>
     </div>
-    <section className="panel directory-panel account-access-panel" aria-label="People directory">
+    <section className={`panel directory-panel account-access-panel${cards ? ' directory-cards-panel' : ''}`} aria-label="People directory">
       {rows && <div className="directory-toolbar flex-wrap gap-2">
         <h2>{rows.length} {rows.length === 1 ? 'person' : 'people'}</h2>
         {canManageAccess && <span className="text-xs text-soft">{activeAdmins} active {activeAdmins === 1 ? 'admin' : 'admins'}</span>}
@@ -75,7 +85,12 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
       {feedback && <p role="status">{feedback}</p>}
       {accounts.isPending && <p className="empty-state">Loading accounts…</p>}
       {accounts.isError && <p role="alert">Unable to load accounts. <button className="text-button" onClick={() => accounts.refetch()}>Try again</button></p>}
-      {rows && rows.length > 0 && <div className="relative overflow-x-auto">
+      {rows && rows.length > 0 && (cards ? <div className="people-cards">
+        {rows.map(account => <PeopleCard key={account.id} name={fullName(account)}
+          person={{ initials: account.firstName[0] + account.lastName[0], color: '#e4e9e4' }}
+          isViewer={account.id === user.id} email={canManageAccess && 'email' in account ? account.email : undefined}
+          role={account.isAdmin ? 'Admin' : 'Member'} status={account.status} onOpen={() => openProfile(account.id)} />)}
+      </div> : <div className="relative overflow-x-auto">
         <table className="people-table">
           <thead><tr>
             <th scope="col">Person</th>
@@ -100,17 +115,18 @@ export function ServerPeopleDirectory({ user, accounts, onInvite }: {
                 <td>{suspended ? 'Suspended' : <span className="people-status-active"><i /> Active</span>}</td>
                 {managed && <td>
                   <button type="button" className="row-action" title="Edit profile" aria-label={`View profile for ${name}`}
-                    onClick={() => { setFeedback(''); setProfile(managed); }}><Icon name="edit" /></button>
+                    onClick={() => openProfile(account.id)}><Icon name="edit" /></button>
                 </td>}
               </tr>;
             })}
           </tbody>
         </table>
-      </div>}
+      </div>)}
       {rows?.length === 0 && <p className="empty-state">No approved accounts.</p>}
     </section>
     <div className="approval-info"><span>i</span><p>Events, teams and unavailable dates will appear here when connected.</p></div>
-    {canManageAccess && profile && <AdminProfileDialog viewer={user} account={profile} activeAdmins={activeAdmins}
-      onClose={() => setProfile(undefined)} onSaved={profileSaved} onAccessChanged={refreshAccount} />}
+    {managedProfile && <AdminProfileDialog viewer={user} account={managedProfile} activeAdmins={activeAdmins}
+      onClose={() => setProfileId(undefined)} onSaved={profileSaved} onAccessChanged={refreshAccount} />}
+    {!canManageAccess && profile?.status === 'active' && <MemberProfileDialog person={profile} viewer={user} onClose={() => setProfileId(undefined)} />}
   </>;
 }

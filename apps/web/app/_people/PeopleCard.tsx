@@ -1,0 +1,54 @@
+import { useId, useSyncExternalStore, type ReactNode } from 'react';
+import { Icon } from '../_components/Icon';
+import { Avatar } from './Avatar';
+import type { Person } from './types';
+
+const cardLayoutQuery = '(max-width: 1050px)';
+
+function subscribeToLayout(onChange: () => void) {
+  const media = window.matchMedia?.(cardLayoutQuery);
+  media?.addEventListener('change', onChange);
+  return () => media?.removeEventListener('change', onChange);
+}
+
+export function usePeopleCardLayout() {
+  return useSyncExternalStore(subscribeToLayout, () => window.matchMedia?.(cardLayoutQuery).matches ?? false, () => false);
+}
+
+export function PeopleCard({ name, person, email, isViewer, role, status, events, teams, unavailable, onOpen }: {
+  name: string;
+  person: Pick<Person, 'initials' | 'color'>;
+  email?: string;
+  isViewer?: boolean;
+  role?: 'Admin' | 'Member';
+  status: 'active' | 'inactive' | 'suspended';
+  events?: ReactNode;
+  teams?: ReactNode;
+  unavailable?: string;
+  onOpen: () => void;
+}) {
+  const id = useId();
+  const statusLabel = { active: 'Active', inactive: 'Inactive', suspended: 'Suspended' }[status];
+  return <button type="button" className="person-card" aria-label={`View profile for ${name}`}
+    aria-describedby={email ? `${id}-email ${id}` : id} onClick={onOpen}>
+    <span className="person-card-header">
+      <Avatar person={person} />
+      <span className="person-card-identity">
+        <strong>{name}{isViewer && <small> (You)</small>}</strong>
+        {email && <span id={`${id}-email`}>{email}</span>}
+      </span>
+      <span className="person-card-arrow"><Icon name="arrow" /></span>
+    </span>
+    <span id={id} className="person-card-details">
+      <span className="person-card-meta">
+        {role && <span className="soft-pill compact-pill">{role}</span>}
+        <span className={`person-card-status ${status}`}><i />{statusLabel}</span>
+      </span>
+      <span className="person-card-fields">
+        <span className="person-card-field"><span>Events</span><span className="min-w-0 wrap-anywhere">{events ?? '—'}</span></span>
+        <span className="person-card-field"><span>Teams</span><span className="min-w-0 wrap-anywhere">{teams ?? '—'}</span></span>
+        {unavailable !== undefined && <span className="person-card-field"><span>Unavailable</span><span>{unavailable}</span></span>}
+      </span>
+    </span>
+  </button>;
+}
