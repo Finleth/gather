@@ -1,6 +1,6 @@
 # Hosted accounts
 
-[Gather](https://gather.warnerchurch.com/login) runs on the [Gather Vercel project](https://vercel.com/finleth/gather). The Git-connected project deploys both services from the repository root on Node 24. Pushes to main trigger production builds and the migration workflow. Configure the [required migration check](#automatic-production-migrations) before releasing schema-dependent changes. Keep both integrations scoped to production on `gather`.
+[Gather](https://gather.warnerchurch.com/login) runs on the [Gather Vercel project](https://vercel.com/finleth/gather). The Git-connected project deploys both services from the repository root on Node 24. Pushes to main trigger production builds and the migration workflow. The [required migration check](#automatic-production-migrations) gates production promotion. Keep both integrations scoped to production on `gather`.
 
 ## Configuration
 
@@ -79,7 +79,7 @@ Templates managed in Resend are exercised with test sends in Resend. The local c
 
 The [Production migrations workflow](../../.github/workflows/migrate.yml) runs on every push to `main` in GitHub Actions. It installs the locked dependencies, tests the deployment configuration and runs `npm run db:migrate` with the direct Neon connection. Drizzle records applied migrations and only applies pending SQL. The workflow permits one active production migration run at a time and does not cancel an active run when a new commit arrives.
 
-Complete the one-time setup before relying on automatic releases with schema changes.
+The `finleth/gather` project requires the GitHub migration check for production. To recreate the setup for a replacement project, complete these steps before releasing schema changes.
 
 1. In the [Gather GitHub repository](https://github.com/Finleth/gather/settings/environments), create the `production` environment and restrict its deployment branches to `main`. Add an environment secret named `DATABASE_URL_UNPOOLED` with the direct production Neon connection string. The workflow fails if this secret is empty, including if a pooled or local database URL is available.
 2. Merge the workflow as a setup change and verify that the **Migrate production database** job in **Production migrations** succeeds in GitHub Actions.

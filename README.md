@@ -12,7 +12,7 @@ See the [feature map](docs/integration/README.md#feature-map) for the frontend f
 
 Run `npm run dev:web` and [sign in locally](http://localhost:3000/login). Use `alex` or `jordan` with any sample password.
 
-The [Gather project on Vercel](https://vercel.com/finleth/gather) deploys Next.js and NestJS together from the repository root on Node 24. Pushes to `main` on GitHub trigger production builds and the [production migration workflow](docs/integration/hosting.md#automatic-production-migrations). Vercel promotion requires the migration check once configured. The local demo runs without the NestJS API or PostgreSQL.
+The [Gather project on Vercel](https://vercel.com/finleth/gather) deploys Next.js and NestJS together from the repository root on Node 24. Pushes to `main` on GitHub trigger production builds and the [production migration workflow](docs/integration/hosting.md#automatic-production-migrations). Vercel promotion requires the migration check. The local demo runs without the NestJS API or PostgreSQL.
 
 Signed-out visits to the dashboard and account settings redirect to sign-in. Signup and password recovery remain public.
 
