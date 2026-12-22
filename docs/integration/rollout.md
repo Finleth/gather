@@ -71,9 +71,9 @@ Implement notification and audit writes with each originating feature. The full 
 The [module tests](../../apps/api/src/feature-modules.spec.ts) check that each HTTP feature resolves its own dependencies and that anonymous requests cannot read workspace data. The [schedule tests](../../apps/web/app/_scheduling/schedule.test.ts) cover sample generation and filtering. The [segment editor tests](../../apps/web/app/_services/SegmentForm.test.tsx) cover validation and edits to recurring service weeks.
 
 - Run the smallest relevant failing test, implement the change, rerun it and refactor with the suite green. Test shared Zod contracts at both client and server boundaries.
-- Run npm test, npm run typecheck and npm run lint at the repository root. Add shared package checks to the workspace scripts when introduced.
+- Run npm test, npm run typecheck and npm run lint at the repository root. For deployment workflow changes, also run npm run test:deployment. Add shared package checks to the workspace scripts when introduced.
 - For SQL and API changes, generate and review migrations, apply them to a disposable database, and run npm run test:e2e --workspace @gather/api against it. Use separate connections to verify real write races. Never point tests at production.
-- Before release, verify production builds, migrations from the previous release and the empty database bootstrap. Keep schema changes backward-compatible through cutover. Roll back application builds first when compatible. For destructive migrations, verify a restore point and rehearse recovery before proceeding.
+- Before release, verify production builds, migrations from the previous release and the empty database bootstrap. Keep schema changes backward-compatible through cutover. The [production migration workflow](hosting.md#automatic-production-migrations) applies pending SQL on main and must pass before Vercel promotes the build. Roll back application builds first when compatible. For destructive migrations, verify a restore point and rehearse recovery before proceeding.
 
 ## Confirm before the affected milestone
 

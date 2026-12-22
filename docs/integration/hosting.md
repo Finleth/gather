@@ -1,6 +1,6 @@
 # Hosted accounts
 
-[Gather](https://gather.warnerchurch.com/login) runs on the [Gather Vercel project](https://vercel.com/finleth/gather). The Git-connected project deploys both services from the repository root on Node 24. Pushes to main trigger production deployments. Keep both integrations scoped to production on `gather`.
+[Gather](https://gather.warnerchurch.com/login) runs on the [Gather Vercel project](https://vercel.com/finleth/gather). The Git-connected project deploys both services from the repository root on Node 24. Pushes to main trigger production builds and the migration workflow. Configure the [required migration check](#automatic-production-migrations) before releasing schema-dependent changes. Keep both integrations scoped to production on `gather`.
 
 ## Configuration
 
@@ -74,6 +74,25 @@ Create the template with the exported HTML or Resend's editor, define its subjec
 Templates managed in Resend are exercised with test sends in Resend. The local code templates remain available in Mailpit. Preserve the link's complete fragment and check that opening a verification link still requires confirmation. The delivery ledger and idempotency key remain the same in both production modes.
 
 ## Release
+
+### Automatic production migrations
+
+The [Production migrations workflow](../../.github/workflows/migrate.yml) runs on every push to `main` in GitHub Actions. It installs the locked dependencies, tests the deployment configuration and runs `npm run db:migrate` with the direct Neon connection. Drizzle records applied migrations and only applies pending SQL. The workflow permits one active production migration run at a time and does not cancel an active run when a new commit arrives.
+
+Complete the one-time setup before relying on automatic releases with schema changes.
+
+1. In the [Gather GitHub repository](https://github.com/Finleth/gather/settings/environments), create the `production` environment and restrict its deployment branches to `main`. Add an environment secret named `DATABASE_URL_UNPOOLED` with the direct production Neon connection string. The workflow fails if this secret is empty, including if a pooled or local database URL is available.
+2. Merge the workflow as a setup change and verify that the **Migrate production database** job in **Production migrations** succeeds in GitHub Actions.
+3. In Vercel, open Gather's **Settings → Build and Deployment → Deployment Checks**, choose GitHub, and require the **Migrate production database** check. Keep automatic assignment of production domains enabled. Vercel holds a production build until the check for that commit passes. See [Vercel Deployment Checks](https://vercel.com/docs/deployment-checks#github-checks).
+4. On the next production deployment, verify that the check is present and the build is promoted only after it succeeds.
+
+For each release, follow the [release checks](rollout.md#checks-for-every-implementation-increment), review the committed migration SQL and verify the database restore point before merging. Vercel can build while GitHub Actions migrates the database, so schema changes must remain compatible with the currently deployed application. A failed migration blocks promotion when the required check is configured. Correct the error and rerun the failed job for the current main commit or merge a reviewed fix. Never force-promote around a failed migration check. Preview deployments do not run the production workflow.
+
+Run `npm run test:deployment` locally to verify the workflow and exercise the migration command with a simulated npm process. It does not connect to Neon.
+
+### Manual releases
+
+Use the following procedure for an exceptional manual release. Confirm that no automated migration is in progress before running a production migration manually. Verify that the migration check for the released commit has passed before promotion.
 
 1. Follow the [release checks](rollout.md#checks-for-every-implementation-increment). Run tests only against disposable local data. Check the production build with `NEXT_PUBLIC_ACCOUNT_MODE=server npm run build`.
 2. Use a clean copy of the reviewed sources. Run `vercel link --scope finleth --project gather` and confirm the project and root with `vercel project inspect --scope finleth`. Keep generated credentials outside source control and deployment uploads.

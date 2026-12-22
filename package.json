@@ -17,6 +17,7 @@
     "lint": "npm run lint --workspaces",
     "start": "concurrently -k -n web,api -c blue,green \"npm run start --workspace @gather/web\" \"npm run start:prod --workspace @gather/api\"",
     "test": "npm run build:shared && npm run test --workspaces --if-present",
+    "test:deployment": "node --test .github/scripts/migrate.test.mjs",
     "test:watch": "concurrently -k -n web,api -c blue,green \"npm run test:watch --workspace @gather/web\" \"npm run test:watch --workspace @gather/api\"",
     "build:shared": "npm run build --workspace @gather/shared",
     "admin:setup": "npm run build:shared && npm run admin:setup --workspace @gather/api"
@@ -27,6 +28,7 @@
     "concurrently": "^9.1.2",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",
+    "js-yaml": "^4.3.3",
     "typescript-eslint": "~8.46.4"
   }
 }

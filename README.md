@@ -12,7 +12,7 @@ See the [feature map](docs/integration/README.md#feature-map) for the frontend f
 
 Run `npm run dev:web` and [sign in locally](http://localhost:3000/login). Use `alex` or `jordan` with any sample password.
 
-The [Gather project on Vercel](https://vercel.com/finleth/gather) deploys Next.js and NestJS together from the repository root on Node 24. Pushes to `main` on GitHub trigger production deployments. The local demo runs without the NestJS API or PostgreSQL.
+The [Gather project on Vercel](https://vercel.com/finleth/gather) deploys Next.js and NestJS together from the repository root on Node 24. Pushes to `main` on GitHub trigger production builds and the [production migration workflow](docs/integration/hosting.md#automatic-production-migrations). Vercel promotion requires the migration check once configured. The local demo runs without the NestJS API or PostgreSQL.
 
 Signed-out visits to the dashboard and account settings redirect to sign-in. Signup and password recovery remain public.
 
@@ -134,6 +134,8 @@ docker compose exec api npm run test:e2e --workspace @gather/api
 ```
 
 Commit the migration SQL and metadata alongside the schema change. Run tests only on disposable local PostgreSQL. The schema test rolls back its inserts. The onboarding, Google and account-access integration tests require permission to create and drop temporary databases. They exercise account persistence, session handling, approval, administrative permissions and competing role changes. The onboarding and Google tests simulate SMTP and Google responses.
+
+Hosted releases apply pending migrations through GitHub Actions on `main`. See the [one-time migration workflow setup](docs/integration/hosting.md#automatic-production-migrations) for the GitHub secret and required Vercel deployment check. Run `npm run test:deployment` locally to test the deployment workflow without database credentials.
 
 ### Run the apps directly
 

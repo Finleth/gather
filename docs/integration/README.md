@@ -85,7 +85,7 @@ The [hosted application](https://gather.warnerchurch.com/login) runs on Vercel i
 |---|---|
 | Local | Existing Docker Compose stack plus routing and Mailpit for captured mail. Use synthetic fixtures. |
 | Preview | Vercel preview with isolated non-production database and credentials. Disable real mail, restrict OAuth redirects and never copy production member data. |
-| Hosted production | Vercel Services routes requests to Next.js and NestJS. Neon hosts PostgreSQL. Resend delivers account emails. Run migrations separately. |
+| Hosted production | Vercel Services routes requests to Next.js and NestJS. Neon hosts PostgreSQL. Resend delivers account emails. GitHub Actions applies pending migrations on main and the [required Vercel check](hosting.md#automatic-production-migrations) gates promotion. |
 | Self-hosted production | Support Docker Compose with production builds, HTTPS reverse proxy, private API and DB ports, external secrets, persistent volume, migration job, health checks, backups and restore tests. The existing development Compose file uses watch mode and needs a separate production configuration. |
 
 - [Vercel Hobby terms](https://vercel.com/legal/terms) limit use to personal or non-commercial projects. Confirm eligibility and review the model training opt-out before using real data. Monitor [invocations and requests](https://vercel.com/docs/plans/hobby). [Daemon quotas](https://vercel.com/docs/daemons/limits) rule out an always-running worker for a full free month.
