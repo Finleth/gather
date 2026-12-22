@@ -172,6 +172,7 @@ describe('Administrative account access', () => {
     const original = {
       id: subject.id, firstName: subject.firstName, lastName: subject.lastName, email: subject.email,
       phone: subject.phone, isAdmin: subject.isAdmin, status: subject.status, revision: subject.revision,
+      teamIds: [], teams: (await staff.get('/api/people').expect(200)).body.teams,
     };
     await staff.get(path).expect(200, original);
     await staff.get(`/api/admin/users/${pending.id}/profile`).expect(404);

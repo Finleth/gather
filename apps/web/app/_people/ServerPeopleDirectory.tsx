@@ -63,7 +63,8 @@ export function ServerPeopleDirectory({ user, accounts, filterTeamId, onFilterTe
       notifyIdentityChange();
       await client.invalidateQueries({ queryKey: ['me'] });
     }
-    await client.invalidateQueries({ queryKey: ['people', user.id] });
+    await Promise.all([client.invalidateQueries({ queryKey: ['people', user.id] }), client.invalidateQueries({ queryKey: ['teams', user.id] }),
+      client.invalidateQueries({ queryKey: ['team', user.id] })]);
   }
 
   async function profileSaved(saved: ManagedProfile) {

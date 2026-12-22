@@ -4,12 +4,9 @@ import { teamDetails, teamsList, teamView, type TeamCreate, type TeamUpdate } fr
 import { DatabaseService, type Transaction } from '../database/database.service';
 import { auditLog, teamMembers, teams, users } from '../database/schema';
 import { lockAdminWorkspace, lockWorkspace } from '../database/workspace-lock';
-import { DeliveryService, type Delivery } from '../mail/delivery.service';
-import { NotificationsService } from '../notifications/notifications.service';
 
 type Viewer = { id: string; isAdmin: boolean };
-type MembershipAction = 'join' | 'leave' | 'remove';
-const noticeKinds = { join: 'team_joined', leave: 'team_left', remove: 'team_removed' } as const;
+type MembershipAction = 'join' | 'leave' | 'add' | 'remove';
 const teamFields = {
   id: teams.id, name: teams.name, shortName: teams.shortName, color: teams.color,
   description: teams.description, revision: teams.revision,
@@ -17,8 +14,7 @@ const teamFields = {
 
 @Injectable()
 export class TeamsService {
-  constructor(private readonly database: DatabaseService, private readonly mail: DeliveryService,
-    private readonly notifications: NotificationsService) {}
+  constructor(private readonly database: DatabaseService) {}
 
   private async read(db: Transaction, viewer: Viewer, teamId?: string) {
     const catalog = await db.select(teamFields).from(teams)
@@ -107,28 +103,45 @@ export class TeamsService {
     });
   }
 
-  async membership(actorId: string, teamId: string, subjectId: string, action: MembershipAction) {
-    const result = await this.database.db.transaction(async tx => {
+  private async applyMembershipChange(tx: Transaction, actorId: string, teamId: string, subjectId: string, action: MembershipAction) {
+    const team = await this.currentTeam(tx, teamId);
+    const changed = action === 'join' || action === 'add'
+      ? await tx.insert(teamMembers).values({ teamId, userId: subjectId }).onConflictDoNothing().returning()
+      : await tx.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, subjectId))).returning();
+    if (!changed.length) return false;
+    await tx.update(teams).set({ revision: team.revision + 1 }).where(eq(teams.id, teamId));
+    await tx.insert(auditLog).values({ actorId, entityType: 'team', entityId: teamId,
+      relatedEntityId: subjectId, action: `team.${action}` });
+    return true;
+  }
+
+  // The caller holds the workspace and the approved user's row lock as part of a profile save.
+  async replaceMemberships(tx: Transaction, actorId: string, subjectId: string, selectedIds: string[]) {
+    const available = await tx.select({ id: teams.id }).from(teams).where(isNull(teams.deletedAt));
+    if (selectedIds.some(id => !available.some(team => team.id === id))) {
+      throw new ConflictException({ code: 'TEAM_NOT_AVAILABLE', message: 'A selected team is no longer available. Reload and try again.' });
+    }
+    const memberships = await tx.select({ id: teamMembers.teamId }).from(teamMembers).where(eq(teamMembers.userId, subjectId));
+    const currentIds = memberships.map(team => team.id);
+    let changed = false;
+    for (const id of selectedIds.filter(id => !currentIds.includes(id))) {
+      if (await this.applyMembershipChange(tx, actorId, id, subjectId, 'add')) changed = true;
+    }
+    for (const id of currentIds.filter(id => !selectedIds.includes(id))) {
+      if (await this.applyMembershipChange(tx, actorId, id, subjectId, 'remove')) changed = true;
+    }
+    return changed;
+  }
+
+  async membership(actorId: string, teamId: string, subjectId: string, action: Exclude<MembershipAction, 'add'>) {
+    return this.database.db.transaction(async tx => {
       await lockWorkspace(tx);
       const [actor] = await tx.select({ id: users.id, isAdmin: users.isAdmin }).from(users)
         .where(and(eq(users.id, actorId), eq(users.status, 'active')));
       if (!actor || (action === 'remove' && !actor.isAdmin)) throw new ForbiddenException();
-      const team = await this.currentTeam(tx, teamId);
-      const changed = action === 'join'
-        ? await tx.insert(teamMembers).values({ teamId, userId: subjectId }).onConflictDoNothing().returning()
-        : await tx.delete(teamMembers).where(and(eq(teamMembers.teamId, teamId), eq(teamMembers.userId, subjectId))).returning();
-      let deliveries: Delivery[] = [];
-      if (changed.length) {
-        await tx.update(teams).set({ revision: team.revision + 1 }).where(eq(teams.id, teamId));
-        const [entry] = await tx.insert(auditLog).values({ actorId, entityType: 'team', entityId: teamId,
-          relatedEntityId: subjectId, action: `team.${action}` }).returning({ id: auditLog.id });
-        const admins = await tx.select({ id: users.id, email: users.email }).from(users)
-          .where(and(eq(users.status, 'active'), eq(users.isAdmin, true)));
-        deliveries = await Promise.all(admins.map(admin => this.notifications.prepareTeamNotice(tx, admin, teamId, entry.id, noticeKinds[action])));
-      }
-      return { team: await this.view(tx, actor, teamId), deliveries };
+      const changed = await this.applyMembershipChange(tx, actorId, teamId, subjectId, action);
+      if (changed) await tx.update(users).set({ revision: sql`${users.revision} + 1` }).where(eq(users.id, subjectId));
+      return this.view(tx, actor, teamId);
     });
-    await Promise.all(result.deliveries.map(delivery => this.mail.deliver(delivery)));
-    return result.team;
   }
 }

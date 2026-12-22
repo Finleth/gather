@@ -4,6 +4,7 @@ import { Avatar } from '../_people/Avatar';
 import { dateLabel } from '../_scheduling/schedule';
 import type { Person } from '../_people/types';
 import type { Team } from '../_teams/types';
+import { TeamCheckboxes } from '../_teams/TeamCheckboxes';
 import type { Slot, RecurringService } from '../_services/types';
 
 function toggle(ids: string[], id: string) {
@@ -63,13 +64,7 @@ export function ParticipationEditor({ person, teams, slots, services, onSave }: 
       event.preventDefault();
       onSave({ ...draft, slots: draft.slots.filter(id => available.some(slot => slot.id === id)) });
     }}>
-      <fieldset className="slot-fieldset">
-        <legend>Teams</legend>
-        {teams.map(team => <label className="check-label" key={team.id}>
-          <input type="checkbox" checked={draft.teams.includes(team.id)}
-            onChange={() => setDraft({ ...draft, teams: toggle(draft.teams, team.id) })} /> {team.name}
-        </label>)}
-      </fieldset>
+      <TeamCheckboxes teams={teams} selected={draft.teams} onChange={teams => setDraft({ ...draft, teams })} />
       <fieldset className="slot-fieldset">
         <legend>Open to these segments</legend>
         {!available.length && <small className="field-hint">Select a team to see available segments.</small>}

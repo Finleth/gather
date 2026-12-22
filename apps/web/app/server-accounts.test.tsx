@@ -650,7 +650,54 @@ it('opens private profiles for admins, preserves a stale draft and refreshes the
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(await screen.findByRole('button', { name: 'View profile for Kim Lee' })).toBeVisible();
   expect(http).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({
-    firstName: 'Kim', lastName: 'Lee', phone: '', expectedRevision: 2,
+    firstName: 'Kim', lastName: 'Lee', phone: '', expectedRevision: 2, teamIds: [],
+  }) }));
+});
+
+it('lets admins select and clear memberships with the team checkboxes in a person profile', async () => {
+  const user = userEvent.setup();
+  const owner = { ...member, isAdmin: true };
+  const ownerRow = { ...publicPerson(owner), email: owner.email, revision: 1, teamIds: [] };
+  let subject = { ...publicAdmin, isAdmin: false, email: 'kai@example.test', revision: 1, teamIds: [defaultTeams[1].id] };
+  const endpoint = `/api/admin/users/${subject.id}/profile`;
+  http.mockImplementation(async (path, options) => {
+    if (path === '/api/me') return reply(owner);
+    if (path === '/api/people') return reply({ canManageAccess: true, teams: defaultTeams, items: [ownerRow, subject] });
+    if (path === endpoint && options.method === 'PATCH') {
+      const input = JSON.parse(options.body);
+      subject = { ...subject, firstName: input.firstName, lastName: input.lastName, teamIds: input.teamIds, revision: subject.revision + 1 };
+    }
+    if (path === endpoint) return reply({ ...subject, phone: null, teams: defaultTeams });
+    return reply({ items: [] });
+  });
+  window.history.replaceState(null, '', '/#people');
+  render(<Dashboard />);
+  const open = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
+  await user.click(open);
+  const dialog = within(await screen.findByRole('dialog'));
+  const teams = within(await dialog.findByRole('group', { name: 'Teams' }));
+  expect(teams.getByRole('checkbox', { name: 'Music' })).toBeChecked();
+  expect(teams.getByRole('checkbox', { name: 'Hospitality' })).not.toBeChecked();
+  await user.click(teams.getByRole('checkbox', { name: 'Hospitality' }));
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+  expect(http.mock.calls.some(([path, options]) => path === endpoint && options.method === 'PATCH')).toBe(false);
+  await user.click(open);
+  const editing = within(await screen.findByRole('dialog'));
+  const selection = within(await editing.findByRole('group', { name: 'Teams' }));
+  expect(selection.getByRole('checkbox', { name: 'Hospitality' })).not.toBeChecked();
+  await user.click(selection.getByRole('checkbox', { name: 'Hospitality' }));
+  await user.click(selection.getByRole('checkbox', { name: 'Music' }));
+  await user.click(editing.getByRole('button', { name: 'Save changes' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  const row = within(screen.getByRole('row', { name: /Kai Lee/ }));
+  const hospitalityBadge = await row.findByText('Hospitality');
+  expect(hospitalityBadge).toBeVisible();
+  expect(hospitalityBadge).toHaveClass('team-tag-chip');
+  expect(hospitalityBadge).toHaveStyle({ backgroundColor: `${defaultTeams[0].color}20` });
+  expect(hospitalityBadge.style.borderColor).toBe('');
+  expect(row.queryByText('Music')).toBeNull();
+  expect(http).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({
+    firstName: 'Kai', lastName: 'Lee', phone: '', expectedRevision: 1, teamIds: [defaultTeams[0].id],
   }) }));
 });
 
@@ -698,7 +745,7 @@ it('opens read-only member profiles from cards without requesting private accoun
   try {
     const user = userEvent.setup();
     http.mockImplementation(async path => reply(path === '/api/people' ? { ...memberDirectory, teams: defaultTeams,
-      items: [{ ...publicMember, teamIds: [] }, { ...publicAdmin, teamIds: [defaultTeams[1].id] }] } : member));
+      items: [{ ...publicMember, teamIds: [] }, { ...publicAdmin, teamIds: defaultTeams.map(team => team.id) }] } : member));
     window.history.replaceState(null, '', '/#people');
     render(<Dashboard />);
     const card = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
@@ -708,7 +755,13 @@ it('opens read-only member profiles from cards without requesting private accoun
     expect(within(card).getByText('Events')).toBeVisible();
     expect(within(card).getByText('Teams')).toBeVisible();
     expect(within(card).getAllByText('—')).toHaveLength(1);
-    expect(within(card).getByText('Music')).toBeVisible();
+    for (const team of defaultTeams) {
+      const badge = within(card).getByText(team.shortName);
+      expect(badge).toBeVisible();
+      expect(badge).toHaveClass('team-tag-chip');
+      expect(badge).toHaveStyle({ backgroundColor: `${team.color}20` });
+      expect(badge.style.borderColor).toBe('');
+    }
     expect(screen.queryByText(member.email)).toBeNull();
     await user.click(card);
     const dialog = within(await screen.findByRole('dialog'));

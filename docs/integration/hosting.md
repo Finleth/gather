@@ -21,7 +21,6 @@ The two older Vercel URLs, `gather-two-cyan.vercel.app` and `gather-accounts.ver
 | `DATABASE_URL_UNPOOLED` | Direct connection preferred by Drizzle Kit for migrations. |
 | `RESEND_API_KEY` and `MAIL_FROM` | Production mail via Resend from `accounts@gather.warnerchurch.com`. |
 | `RESEND_TEMPLATE_VERIFY`, `RESEND_TEMPLATE_RESET`, `RESEND_TEMPLATE_PENDING`, `RESEND_TEMPLATE_ACTIVE`, `RESEND_TEMPLATE_DECLINED` | Optional published Resend template IDs or aliases for individual account email types. |
-| `RESEND_TEMPLATE_TEAM_JOINED`, `RESEND_TEMPLATE_TEAM_LEFT`, `RESEND_TEMPLATE_TEAM_REMOVED` | Optional published Resend template IDs or aliases for admin membership notices. |
 
 The API runs in Portland near Neon in Oregon. Keep credentials server-side. Development uses Mailpit. Use a disposable database and a mail sandbox for any future preview environment.
 
@@ -46,7 +45,7 @@ Test with an invited Google account, an unrelated email-sharing account, an exis
 
 ## Email templates
 
-Account and team membership emails use the [shared Gather HTML layout](../../apps/api/src/mail/templates/layout.ts) and [message definitions](../../apps/api/src/mail/templates/account-email.ts). The layout uses Gather's sage and forest green palette, a wordmark, action buttons and copyable links. It renders a plain-text alternative alongside the HTML. Production sends both through the Resend API by default. Development captures both in Mailpit, even when hosted template settings are present.
+Account emails use the [shared Gather HTML layout](../../apps/api/src/mail/templates/layout.ts) and [message definitions](../../apps/api/src/mail/templates/account-email.ts). The layout uses Gather's sage and forest green palette, a wordmark, action buttons and copyable links. It renders a plain-text alternative alongside the HTML. Production sends both through the Resend API by default. Development captures both in Mailpit, even when hosted template settings are present.
 
 When ready to manage an individual design in Resend, [create or import a template](https://resend.com/docs/dashboard/templates/introduction) with its own subject and the following variable contract.
 
@@ -57,9 +56,6 @@ When ready to manage an individual design in Resend, [create or import a templat
 | Admin review request | `RESEND_TEMPLATE_PENDING` | `ACTION_URL` pointing to the account approvals page |
 | Account approved | `RESEND_TEMPLATE_ACTIVE` | `ACTION_URL` pointing to the Gather workspace |
 | Account declined | `RESEND_TEMPLATE_DECLINED` | None |
-| Member joined a team | `RESEND_TEMPLATE_TEAM_JOINED` | `ACTION_URL` pointing to People |
-| Member left a team | `RESEND_TEMPLATE_TEAM_LEFT` | `ACTION_URL` pointing to People |
-| Admin removed a member from a team | `RESEND_TEMPLATE_TEAM_REMOVED` | `ACTION_URL` pointing to People |
 
 For linked templates, add the string variable `ACTION_URL` and use `{{{ACTION_URL}}}` in the button href and fallback link. Use the exact URL supplied by the API. Include the 24-hour verification or 30-minute reset expiry and appropriate instructions in the template copy. Keep click tracking disabled for the account sending domain so these links go directly to Gather.
 

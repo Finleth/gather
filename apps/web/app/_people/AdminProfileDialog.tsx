@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { managedAccount, managedProfile, profileUpdate, type AccountAccessUpdate, type ActiveAccount, type ManagedAccount, type ManagedProfile, type ProfileUpdate } from '@gather/shared';
+import { adminProfileUpdate, managedAccount, managedProfile, type AccountAccessUpdate, type ActiveAccount, type AdminProfileUpdate, type ManagedAccount, type ManagedProfile } from '@gather/shared';
 import { api, ApiError, message } from '../_accounts/api';
 import { readProfile } from '../_accounts/Fields';
+import { TeamCheckboxes } from '../_teams/TeamCheckboxes';
 
 type Action = 'promote' | 'demote' | 'suspend' | 'reactivate';
 const actionDetails = {
@@ -87,7 +88,7 @@ export function AdminProfileDialog({ viewer, account, activeAdmins, onClose, onS
 function ProfileForm({ initial, activeAdmins, busy, setBusy, action, setAction, onClose, reload, onSave, onAccessChange }: {
   initial: ManagedProfile; activeAdmins: number; busy: boolean; setBusy: (busy: boolean) => void; onClose: () => void;
   action?: Action; setAction: (action?: Action) => void;
-  reload: () => Promise<ManagedProfile>; onSave: (input: ProfileUpdate) => Promise<void>;
+  reload: () => Promise<ManagedProfile>; onSave: (input: AdminProfileUpdate) => Promise<void>;
   onAccessChange: (input: AccountAccessUpdate) => Promise<ManagedAccount>;
 }) {
   const [draft, setDraft] = useState(initial);
@@ -99,7 +100,7 @@ function ProfileForm({ initial, activeAdmins, busy, setBusy, action, setAction, 
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const input = profileUpdate.safeParse({ ...readProfile(new FormData(event.currentTarget)), expectedRevision: draft.revision });
+    const input = adminProfileUpdate.safeParse({ ...readProfile(new FormData(event.currentTarget)), expectedRevision: draft.revision, teamIds: draft.teamIds });
     if (!input.success) {
       setFeedback({ error: true, text: 'Enter a first and last name of up to 100 characters and a phone number of up to 40 characters.' });
       return;
@@ -173,6 +174,8 @@ function ProfileForm({ initial, activeAdmins, busy, setBusy, action, setAction, 
       <label>Email<input type="email" value={draft.email} readOnly /></label>
       <label>Phone<input type="tel" name="phone" value={draft.phone ?? ''} placeholder="Not provided" maxLength={40} readOnly={busy}
         onChange={event => setDraft({ ...draft, phone: event.target.value })} /></label>
+      <TeamCheckboxes teams={draft.teams} selected={draft.teamIds} disabled={busy} emptyMessage="No teams available."
+        onChange={teamIds => setDraft({ ...draft, teamIds })} />
       <section className="grid gap-2 border-t border-line pt-4" aria-labelledby="account-access-title">
         <h3 id="account-access-title" className="text-sm font-bold text-deep">Account access</h3>
         <div className="flex items-center justify-between gap-3">

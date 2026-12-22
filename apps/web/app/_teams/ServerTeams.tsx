@@ -36,7 +36,8 @@ export function ServerTeams({ viewer, onPeople }: { viewer: ActiveAccount; onPeo
   const [error, setError] = useState('');
 
   async function refresh() {
-    await Promise.all([client.invalidateQueries({ queryKey: ['teams', viewer.id] }), client.invalidateQueries({ queryKey: ['people', viewer.id] })]);
+    await Promise.all([client.invalidateQueries({ queryKey: ['teams', viewer.id] }), client.invalidateQueries({ queryKey: ['people', viewer.id] }),
+      client.invalidateQueries({ queryKey: ['me'] })]);
   }
 
   async function membership(team: TeamView, action: 'join' | 'leave') {

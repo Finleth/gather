@@ -5,6 +5,9 @@ import { teamSummary } from './teams';
 export const profileUpdate = z.strictObject({
   firstName: name, lastName: name, phone: z.string().trim().max(40), expectedRevision: z.int().positive(),
 });
+export const adminProfileUpdate = profileUpdate.extend({
+  teamIds: z.array(z.uuid()).refine(ids => new Set(ids).size === ids.length).optional(),
+});
 export const accountStatus = z.union([
   z.strictObject({ status: z.enum(['unverified', 'pending', 'declined']) }),
   z.strictObject({
@@ -23,7 +26,7 @@ export const directoryPerson = z.strictObject({ ...directoryIdentity, status: z.
 export const managedAccount = z.strictObject({
   ...directoryIdentity, email: z.email(), status: z.enum(['active', 'suspended']), revision: z.int().positive(),
 });
-export const managedProfile = managedAccount.extend({ phone: z.string().nullable() });
+export const managedProfile = managedAccount.extend({ phone: z.string().nullable(), teamIds, teams: z.array(teamSummary).default([]) });
 export const managedAccounts = z.strictObject({ items: z.array(managedAccount) });
 export const managedDirectoryPerson = managedAccount.extend({ teamIds });
 export const peopleDirectory = z.discriminatedUnion('canManageAccess', [
@@ -32,6 +35,7 @@ export const peopleDirectory = z.discriminatedUnion('canManageAccess', [
 ]);
 
 export type ProfileUpdate = z.infer<typeof profileUpdate>;
+export type AdminProfileUpdate = z.infer<typeof adminProfileUpdate>;
 export type AccountStatus = z.infer<typeof accountStatus>;
 export type ActiveAccount = Extract<AccountStatus, { status: 'active' }>;
 export type AccountAccessUpdate = z.infer<typeof accountAccessUpdate>;

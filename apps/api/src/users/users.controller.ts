@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { accountAccessUpdate, passwordChange, profileUpdate, teamSummary } from '@gather/shared';
+import { accountAccessUpdate, adminProfileUpdate, passwordChange, profileUpdate, teamSummary } from '@gather/shared';
 import { PasswordService } from '../auth/password.service';
 import { statusOf } from '../auth/account-status';
 import { UsersService } from './users.service';
@@ -60,7 +60,7 @@ export class UsersController {
   @Patch('admin/users/:id/profile')
   async editAdminProfile(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const actor = await this.sessions.current(req, 'admin');
-    const input = profileUpdate.safeParse(body);
+    const input = adminProfileUpdate.safeParse(body);
     if (!input.success) throw new BadRequestException();
     return this.users.editAdminProfile(actor.id, id, input.data);
   }

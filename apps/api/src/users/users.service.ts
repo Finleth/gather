@@ -1,10 +1,11 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { managedAccount, managedAccounts, managedProfile, peopleDirectory, type AccountAccessUpdate, type ProfileUpdate } from '@gather/shared';
+import { managedAccount, managedAccounts, managedProfile, peopleDirectory, type AccountAccessUpdate, type AdminProfileUpdate, type ProfileUpdate } from '@gather/shared';
 import { statusOf } from '../auth/account-status';
-import { DatabaseService } from '../database/database.service';
+import { DatabaseService, type Transaction } from '../database/database.service';
 import { accountTokens, auditLog, sessions, teamMembers, teams, users } from '../database/schema';
 import { lockAdminWorkspace } from '../database/workspace-lock';
+import { TeamsService } from '../teams/teams.service';
 
 const directoryFields = {
   id: users.id, firstName: users.firstName, lastName: users.lastName, status: users.status, isAdmin: users.isAdmin,
@@ -13,10 +14,11 @@ const accessFields = {
   ...directoryFields, email: users.email, revision: users.revision,
 };
 const profileFields = { ...accessFields, phone: users.phone };
+const directoryTeamFields = { id: teams.id, name: teams.name, shortName: teams.shortName, color: teams.color };
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly database: DatabaseService) {}
+  constructor(private readonly database: DatabaseService, private readonly teamsService: TeamsService) {}
 
   async editProfile(userId: string, profile: ProfileUpdate) {
     const { expectedRevision, firstName, lastName, phone } = profile;
@@ -39,7 +41,7 @@ export class UsersService {
       const records = canManageAccess
         ? await tx.select(accessFields).from(users).where(inArray(users.status, ['active', 'suspended'])).orderBy(users.lastName, users.firstName, users.id)
         : await tx.select(directoryFields).from(users).where(eq(users.status, 'active')).orderBy(users.lastName, users.firstName, users.id);
-      const catalog = await tx.select({ id: teams.id, name: teams.name, shortName: teams.shortName, color: teams.color })
+      const catalog = await tx.select(directoryTeamFields)
         .from(teams).where(isNull(teams.deletedAt)).orderBy(teams.name, teams.id);
       const memberships = await tx.select({ userId: teamMembers.userId, teamId: teamMembers.teamId }).from(teamMembers)
         .innerJoin(teams, eq(teams.id, teamMembers.teamId)).where(isNull(teams.deletedAt)).orderBy(teams.name, teams.id);
@@ -50,14 +52,21 @@ export class UsersService {
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
   }
 
-  async adminProfile(userId: string) {
-    const [profile] = await this.database.db.select(profileFields).from(users)
+  private async readAdminProfile(tx: Transaction, userId: string) {
+    const [profile] = await tx.select(profileFields).from(users)
       .where(and(eq(users.id, userId), inArray(users.status, ['active', 'suspended'])));
     if (!profile) throw new NotFoundException();
-    return managedProfile.parse(profile);
+    const catalog = await tx.select(directoryTeamFields).from(teams).where(isNull(teams.deletedAt)).orderBy(teams.name, teams.id);
+    const memberships = await tx.select({ id: teamMembers.teamId }).from(teamMembers).innerJoin(teams, eq(teams.id, teamMembers.teamId))
+      .where(and(eq(teamMembers.userId, userId), isNull(teams.deletedAt))).orderBy(teams.name, teams.id);
+    return managedProfile.parse({ ...profile, teams: catalog, teamIds: memberships.map(team => team.id) });
   }
 
-  async editAdminProfile(actorId: string, userId: string, input: ProfileUpdate) {
+  async adminProfile(userId: string) {
+    return this.database.db.transaction(tx => this.readAdminProfile(tx, userId), { isolationLevel: 'repeatable read', accessMode: 'read only' });
+  }
+
+  async editAdminProfile(actorId: string, userId: string, input: AdminProfileUpdate) {
     return this.database.db.transaction(async tx => {
       await lockAdminWorkspace(tx, actorId);
       const [current] = await tx.select(profileFields).from(users)
@@ -68,13 +77,16 @@ export class UsersService {
       }
       const { firstName, lastName } = input;
       const phone = input.phone || null;
-      if (current.firstName === firstName && current.lastName === lastName && current.phone === phone) {
-        return managedProfile.parse(current);
+      const profileChanged = current.firstName !== firstName || current.lastName !== lastName || current.phone !== phone;
+      const membershipChanged = input.teamIds !== undefined
+        && await this.teamsService.replaceMemberships(tx, actorId, userId, input.teamIds);
+      if (profileChanged || membershipChanged) {
+        await tx.update(users).set({ firstName, lastName, phone, revision: sql`${users.revision} + 1` }).where(eq(users.id, userId));
       }
-      const [updated] = await tx.update(users).set({ firstName, lastName, phone, revision: sql`${users.revision} + 1` })
-        .where(eq(users.id, userId)).returning(profileFields);
-      await tx.insert(auditLog).values({ actorId, action: 'profile.admin_update', entityType: 'user', entityId: userId });
-      return managedProfile.parse(updated);
+      if (profileChanged) {
+        await tx.insert(auditLog).values({ actorId, action: 'profile.admin_update', entityType: 'user', entityId: userId });
+      }
+      return this.readAdminProfile(tx, userId);
     });
   }
 
