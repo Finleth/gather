@@ -14,6 +14,7 @@ export function Icon({ name }: { name: string }) {
     chevron: <path d="m6 9 6 6 6-6" />,
     arrow: <><path d="M5 12h14M13 6l6 6-6 6"/></>,
     lock: <><rect x="4" y="10" width="16" height="11" rx="2" /><path d="M7 10V7a5 5 0 0 1 10 0v3m-5 5v2" /></>,
+    settings: <><path d="M20 7h-9M14 17H5" /><circle cx="7" cy="7" r="3" /><circle cx="17" cy="17" r="3" /></>,
     edit: <><path d="m15 5 4 4M4 20l4-.8L19 8a2.1 2.1 0 0 0-3-3L5 16l-1 4Z"/></>,
     close: <><path d="m18 6-12 12M6 6l12 12"/></>,
   };

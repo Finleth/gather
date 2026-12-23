@@ -6,6 +6,7 @@ import Account from './page';
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: jest.fn() }) }));
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/');
   localStorage.clear();
   sessionStorage.clear();
   signIn('alex');
@@ -16,6 +17,7 @@ const button = (name: string) => screen.getByRole('button', { name });
 it.each([false, true])('expands from the password row height unless reduced motion is enabled (%s)', async reduced => {
   const user = userEvent.setup();
   render(<Account />);
+  await user.click(button('Sign-in & security'));
   const change = button('Change password');
   const row = change.parentElement!;
   const animate = jest.fn();
@@ -66,10 +68,12 @@ it('uses one edit icon and keeps the same fields mounted when editing and saving
   expect(firstName).toHaveFocus();
   expect(firstName).toHaveValue('Alex');
   expect(lastName).toHaveValue('Morgan');
+  await user.click(button('Sign-in & security'));
   const security = within(screen.getByRole('region', { name: 'Sign-in details' }));
   expect(security.getByText('alex')).toBeVisible();
   expect(security.getByText('alex@example.com')).toBeVisible();
   expect(security.getByRole('button', { name: 'Change password' })).toBeVisible();
+  await user.click(button('Personal details'));
   await user.type(firstName, 'andra');
   await user.type(phone, '555-0101');
   await user.clear(lastName);
@@ -79,6 +83,7 @@ it('uses one edit icon and keeps the same fields mounted when editing and saving
   expect(firstName).toHaveValue('Alexandra');
   await user.clear(lastName);
   await user.type(lastName, ' Lee {Enter}');
+  expect(screen.getByRole('status')).toHaveTextContent('Profile updated.');
   expect(button('Edit profile')).toHaveFocus();
   fields.forEach(field => {
     expect(field).toBeVisible();

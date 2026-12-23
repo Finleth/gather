@@ -15,7 +15,7 @@ export function usePeopleCardLayout() {
   return useSyncExternalStore(subscribeToLayout, () => window.matchMedia?.(cardLayoutQuery).matches ?? false, () => false);
 }
 
-export function PeopleCard({ name, person, email, isViewer, role, status, events, teams, unavailable, onOpen }: {
+export function PeopleCard({ name, person, email, isViewer, role, status, events, teams, unavailable, onOpen, actionLabel, expanded, expandedContent }: {
   name: string;
   person: Pick<Person, 'initials' | 'color'>;
   email?: string;
@@ -26,29 +26,36 @@ export function PeopleCard({ name, person, email, isViewer, role, status, events
   teams?: ReactNode;
   unavailable?: string;
   onOpen: () => void;
+  actionLabel?: string;
+  expanded?: boolean;
+  expandedContent?: ReactNode;
 }) {
   const id = useId();
   const statusLabel = { active: 'Active', inactive: 'Inactive', suspended: 'Suspended' }[status];
-  return <button type="button" className="person-card" aria-label={`View profile for ${name}`}
-    aria-describedby={email ? `${id}-email ${id}` : id} onClick={onOpen}>
-    <span className="person-card-header">
-      <Avatar person={person} />
-      <span className="person-card-identity">
-        <strong>{name}{isViewer && <small> (You)</small>}</strong>
-        {email && <span id={`${id}-email`}>{email}</span>}
+  const showDetails = Boolean(expanded && expandedContent);
+  return <article className="person-card">
+    <button type="button" className="person-card-summary" aria-label={actionLabel ?? `View profile for ${name}`} aria-expanded={expanded}
+      aria-controls={showDetails ? `${id}-serving` : undefined} aria-describedby={email ? `${id}-email ${id}` : id} onClick={onOpen}>
+      <span className="person-card-header">
+        <Avatar person={person} />
+        <span className="person-card-identity">
+          <strong>{name}{isViewer && <small> (You)</small>}</strong>
+          {email && <span id={`${id}-email`}>{email}</span>}
+        </span>
+        <span className={`person-card-arrow ${expanded ? 'rotate-180' : ''}`}><Icon name={isViewer ? 'settings' : expanded === undefined ? 'arrow' : 'chevron'} /></span>
       </span>
-      <span className="person-card-arrow"><Icon name="arrow" /></span>
-    </span>
-    <span id={id} className="person-card-details">
-      <span className="person-card-meta">
-        {role && <span className="soft-pill compact-pill">{role}</span>}
-        <span className={`person-card-status ${status}`}><i />{statusLabel}</span>
+      <span id={id} className="person-card-details">
+        <span className="person-card-meta">
+          {role && <span className="soft-pill compact-pill">{role}</span>}
+          <span className={`person-card-status ${status}`}><i />{statusLabel}</span>
+        </span>
+        <span className="person-card-fields">
+          {!showDetails && <span className="person-card-field"><span>Serving</span><span className="min-w-0 wrap-anywhere">{events ?? '—'}</span></span>}
+          <span className="person-card-field"><span>Teams</span><span className="min-w-0 wrap-anywhere">{teams ?? '—'}</span></span>
+          {unavailable !== undefined && <span className="person-card-field"><span>Unavailable</span><span>{unavailable}</span></span>}
+        </span>
       </span>
-      <span className="person-card-fields">
-        <span className="person-card-field"><span>Events</span><span className="min-w-0 wrap-anywhere">{events ?? '—'}</span></span>
-        <span className="person-card-field"><span>Teams</span><span className="min-w-0 wrap-anywhere">{teams ?? '—'}</span></span>
-        {unavailable !== undefined && <span className="person-card-field"><span>Unavailable</span><span>{unavailable}</span></span>}
-      </span>
-    </span>
-  </button>;
+    </button>
+    {showDetails && <div className="person-card-expanded" id={`${id}-serving`}>{expandedContent}</div>}
+  </article>;
 }

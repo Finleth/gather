@@ -10,7 +10,7 @@ type Props = {
   services: RecurringService[];
   slots: Slot[];
   teams: Team[];
-  events: ScheduledEvent[];
+  events?: ScheduledEvent[];
   team: string;
   onFilter: (id: string) => void;
   editor?: {
@@ -28,7 +28,7 @@ export function ServicesView({ services, slots, teams, events, team, onFilter, e
       <div>
         <div className="eyebrow">SERVICES AND SEGMENTS</div>
         <h1>Services</h1>
-        {editor && <p>Create a recurring service, then add segments so people can choose when they’re available.</p>}
+        {editor && <p>Create a recurring service, then set each segment’s time, team and staffing.</p>}
       </div>
       <div className={editor ? 'heading-actions flex gap-2 compact:w-full' : undefined}>
         <TeamFilter value={team} teams={teams} label="Filter service segments by team" onChange={onFilter} />
@@ -43,7 +43,8 @@ export function ServicesView({ services, slots, teams, events, team, onFilter, e
         onAddRole={editor && (() => editor.openSlot(undefined, service.id))}
         onEditRole={editor && (slot => editor.openSlot(slot))} />;
     })}
-    {editor && <section className="note-panel">
+    {services.length === 0 && <p className="empty-state">No recurring services yet.</p>}
+    {editor && events && <section className="note-panel">
       <span className="note-icon">✳</span>
       <p><strong>Frequency applies to fixed headcounts</strong><br />For segments with a fixed headcount, percentages guide the time between assignments. Segments set to All include everyone who opted into that segment and is available.</p>
     </section>}

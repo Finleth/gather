@@ -2,6 +2,7 @@ import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
 import { hash } from '@node-rs/argon2';
+import { servicesList, peopleDirectory } from '@gather/shared';
 import { and, eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
@@ -76,9 +77,9 @@ describe('Administrative account access', () => {
     await request(app.getHttpServer()).get('/api/people').expect(401);
     await applicant.get('/api/people').expect(403);
     const expectedDirectory = [
-      { id: second.id, firstName: 'Second', lastName: profile.lastName, status: 'active', isAdmin: false, teamIds: [] },
-      { id: first.id, firstName: profile.firstName, lastName: profile.lastName, status: 'active', isAdmin: true, teamIds: [] },
-      { id: third.id, firstName: 'Third', lastName: profile.lastName, status: 'active', isAdmin: false, teamIds: [] },
+      { id: second.id, firstName: 'Second', lastName: profile.lastName, status: 'active', isAdmin: false, teamIds: [], eventBadges: [] },
+      { id: first.id, firstName: profile.firstName, lastName: profile.lastName, status: 'active', isAdmin: true, teamIds: [], eventBadges: [] },
+      { id: third.id, firstName: 'Third', lastName: profile.lastName, status: 'active', isAdmin: false, teamIds: [], eventBadges: [] },
     ];
     const catalog = (await volunteer.get('/api/people').expect(200)).body.teams;
     await volunteer.get('/api/people').expect(200, { canManageAccess: false, items: expectedDirectory, teams: catalog });
@@ -91,7 +92,7 @@ describe('Administrative account access', () => {
     });
     expect(initial.some((row: { id: string }) => row.id === pending.id)).toBe(false);
     expect(initial.some((row: { id: string }) => row.id === inactive.id)).toBe(true);
-    await staff.get('/api/people').expect(200, { canManageAccess: true, items: initial.map((row: object) => ({ ...row, teamIds: [] })), teams: catalog });
+    await staff.get('/api/people').expect(200, { canManageAccess: true, items: initial.map((row: object) => ({ ...row, teamIds: [], eventBadges: [] })), teams: catalog });
     await change(staff, first.id, { status: 'suspended', isAdmin: true, expectedRevision: 1 }).expect(409);
     await change(staff, first.id, { status: 'active', isAdmin: false, expectedRevision: 1 }).expect(409);
     await change(staff, pending.id, { status: 'active', isAdmin: true, expectedRevision: pending.revision }).expect(409);
@@ -102,7 +103,7 @@ describe('Administrative account access', () => {
     await volunteer.get(list).expect(200);
     const promotedDirectory = (await volunteer.get('/api/people').expect(200)).body;
     expect(promotedDirectory.canManageAccess).toBe(true);
-    expect(promotedDirectory.items).toContainEqual({ ...promoted, teamIds: [] });
+    expect(promotedDirectory.items).toContainEqual({ ...promoted, teamIds: [], eventBadges: [] });
     await change(staff, first.id, { status: 'active', isAdmin: false, expectedRevision: 1 }).expect(409);
     await change(staff, second.id, { status: 'suspended', isAdmin: true, expectedRevision: promoted.revision }).expect(409);
     await change(staff, second.id, { status: 'active', isAdmin: false, expectedRevision: second.revision }).expect(409);
@@ -169,10 +170,16 @@ describe('Administrative account access', () => {
     await request(app.getHttpServer()).get(path).expect(401);
     await volunteer.get(path).expect(403);
     await patch(volunteer, input).expect(403);
+    const { teams } = peopleDirectory.parse((await staff.get('/api/people').expect(200)).body);
+    const { items: services } = servicesList.parse((await staff.get('/api/services').expect(200)).body);
+    const segments = services.flatMap(service => service.segments.map(segment => ({
+      id: segment.id, name: segment.name, teamId: segment.teamId, teamName: teams.find(team => team.id === segment.teamId)!.name,
+      serviceId: service.id, serviceName: service.name, staffingMode: segment.staffing.mode,
+    })));
     const original = {
       id: subject.id, firstName: subject.firstName, lastName: subject.lastName, email: subject.email,
       phone: subject.phone, isAdmin: subject.isAdmin, status: subject.status, revision: subject.revision,
-      teamIds: [], teams: (await staff.get('/api/people').expect(200)).body.teams,
+      teamIds: [], teams, segments, preferences: [],
     };
     await staff.get(path).expect(200, original);
     await staff.get(`/api/admin/users/${pending.id}/profile`).expect(404);
@@ -192,11 +199,11 @@ describe('Administrative account access', () => {
     expect((await volunteer.get('/api/me').expect(200)).body).toMatchObject({ firstName: 'Kim', lastName: 'Lee', phone: null });
     const publicDirectory = (await volunteer.get('/api/people').expect(200)).body.items;
     expect(publicDirectory.find((row: { id: string }) => row.id === subject.id)).toEqual({
-      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false, teamIds: [],
+      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false, teamIds: [], eventBadges: [],
     });
     const adminDirectory = (await staff.get('/api/people').expect(200)).body.items;
     expect(adminDirectory.find((row: { id: string }) => row.id === subject.id)).toEqual({
-      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false, email: subject.email, revision: saved.revision, teamIds: [],
+      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false, email: subject.email, revision: saved.revision, teamIds: [], eventBadges: [],
     });
 
     const next = { firstName: 'Current', lastName: 'Member', phone: '555-0101', expectedRevision: saved.revision };

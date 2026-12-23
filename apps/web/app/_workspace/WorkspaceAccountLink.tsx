@@ -16,11 +16,11 @@ export function WorkspaceAccountLink({ account, current }: AccountProps) {
     href="/account"
     aria-current={current ? 'page' : undefined}
     className="account-button no-underline text-ink"
-    aria-label={`${account.firstName} ${account.lastName} account settings`}
-    title="Account settings"
+    aria-label={`${account.firstName} ${account.lastName} My account`}
+    title="My account"
   >
     <span className="user-avatar">{initials(account)}</span>
-    <span><strong>{account.firstName} {account.lastName}</strong><small>Account settings</small></span>
+    <span><strong>{account.firstName} {account.lastName}</strong><small>My account</small></span>
   </Link>;
 }
 
@@ -58,7 +58,7 @@ export function AccountMenu({ account, current, onSignOut }: AccountProps & { on
     </button>
     {open && <div id={id} className="account-dropdown">
       <Link href="/account" aria-current={current ? 'page' : undefined} onClick={close}>
-        <Icon name="profile" /> Account settings
+        <Icon name="profile" /> My account
       </Link>
       <button type="button" onClick={() => { close(); onSignOut(); }}>
         <Icon name="signout" /> Sign out

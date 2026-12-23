@@ -1,14 +1,17 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Home from './page';
+import PersonPage from './people/[id]/page';
 import { signIn } from './_accounts/preview';
 
-jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: jest.fn() }) }));
+const mockPush = jest.fn();
+jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: jest.fn(), push: mockPush }) }));
 
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   signIn('jordan');
+  mockPush.mockReset();
 });
 
 function userOn(date: string) {
@@ -145,20 +148,27 @@ describe('Home page', () => {
     window.localStorage.setItem('community-scheduler-v9-events', '[]');
     render(<Home />);
 
-    expect(screen.getByRole('button', { name: /more events for Emily Chen/, expanded: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /more serving segments for Emily Chen/, expanded: false })).toBeInTheDocument();
     expect(screen.queryByText(/avg\. frequency/)).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'People' }));
     // The edit-profile header is absolutely positioned for screen readers.
     expect(screen.getByRole('table').parentElement).toHaveClass('relative', 'overflow-x-auto');
-    expect(screen.getByRole('columnheader', { name: 'Events' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: 'Person' })).toHaveClass('w-[24%]');
+    expect(screen.getByRole('columnheader', { name: 'Serving' })).toHaveClass('w-[28%]');
+    expect(screen.getByRole('columnheader', { name: 'Teams' })).toHaveClass('w-[16%]');
+    expect(screen.getByRole('columnheader', { name: 'Edit profile' })).toHaveClass('w-px');
+    const ownAction = screen.getByRole('button', { name: 'My account for Jordan Rivera' });
+    expect(ownAction.closest('td')).toBe(ownAction.closest('tr')?.lastElementChild);
+    expect(ownAction).toHaveClass('directory-action');
+    expect(ownAction.querySelectorAll('svg circle')).toHaveLength(2);
     expect(screen.queryByRole('columnheader', { name: /frequency/i })).not.toBeInTheDocument();
     const emily = within(screen.getByRole('row', { name: /Emily Chen/ }));
     expect(emily.getByText('Greeter')).toBeInTheDocument();
     expect(emily.getByText('Pick up donuts')).toBeInTheDocument();
     expect(emily.getByText('Prelude')).toBeInTheDocument();
     expect(emily.queryByText('Closing hymn')).not.toBeInTheDocument();
-    await user.click(emily.getByRole('button', { name: /\+3 more events/, expanded: false }));
+    await user.click(emily.getByRole('button', { name: /\+3 more serving segments/, expanded: false }));
     expect(emily.getByText('Closing hymn')).toBeInTheDocument();
     expect(within(screen.getByRole('row', { name: /Noah Williams/ })).queryByText('Closing hymn')).not.toBeInTheDocument();
     await user.click(emily.getByRole('button', { name: /Show less/, expanded: true }));
@@ -170,21 +180,32 @@ describe('Home page', () => {
     window.matchMedia = jest.fn().mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
     try {
       const user = userEvent.setup();
-      render(<Home />);
+      const view = render(<Home />);
       await user.click(screen.getByRole('button', { name: 'People' }));
       expect(screen.queryByRole('table')).toBeNull();
       const card = screen.getByRole('button', { name: 'View profile for Emily Chen' });
       expect(card).toHaveTextContent('Emily Chen');
       expect(card).toHaveTextContent('Greeter');
       expect(card).toHaveTextContent('Welcome');
-      expect(card).toHaveTextContent('Events');
+      expect(card).toHaveTextContent('Serving');
       expect(card).toHaveTextContent('Teams');
       expect(card).toHaveTextContent('+3 more');
       expect(card).toHaveTextContent('Unavailable');
       expect(card).toHaveTextContent('Active');
       expect(within(card).queryByRole('button')).toBeNull();
       await user.click(card);
-      expect(within(screen.getByRole('dialog')).getByRole('heading', { name: 'Emily Chen' })).toBeVisible();
+      expect(mockPush).toHaveBeenCalledWith('/people/emily');
+      view.rerender(await PersonPage({ params: Promise.resolve({ id: 'emily' }) }));
+      expect(await screen.findByRole('heading', { name: 'Emily Chen' })).toBeVisible();
+      const accountCard = screen.getByRole('region', { name: 'Account details' });
+      const teamsCard = screen.getByRole('region', { name: 'Teams' });
+      const segmentsCard = screen.getByRole('region', { name: 'Segments' });
+      expect(accountCard).toBeVisible();
+      expect(teamsCard).toBeVisible();
+      expect(segmentsCard).toBeVisible();
+      expect(teamsCard.parentElement).toBe(segmentsCard.parentElement);
+      expect(accountCard.parentElement).not.toBe(segmentsCard.parentElement);
+      expect(screen.queryByRole('dialog')).toBeNull();
     } finally { window.matchMedia = original; }
   });
 
@@ -455,11 +476,16 @@ it('keeps team preferences and unavailable days on a newly approved profile', as
   localStorage.clear();
   const user = userEvent.setup();
   const click = (name: string) => user.click(screen.getByRole('button', { name }));
-  render(<Home />);
+  const view = render(<Home />);
   await click('Account approvals');
   await click('Approve Sophie Turner');
   await click('People');
   await click('Edit Sophie Turner');
+  const path = mockPush.mock.calls.at(-1)![0] as string;
+  expect(path).toMatch(/^\/people\//);
+  const id = decodeURIComponent(path.split('/').at(-1)!);
+  view.rerender(await PersonPage({ params: Promise.resolve({ id }) }));
+  await screen.findByRole('heading', { name: 'Sophie Turner' });
   await user.click(screen.getByLabelText('Welcome team'));
   const greeter = screen.getByRole('checkbox', { name: /Greeter/ });
   expect(greeter).not.toBeChecked();
@@ -468,7 +494,13 @@ it('keeps team preferences and unavailable days on a newly approved profile', as
   fireEvent.change(screen.getByLabelText('Through'), { target: { value: '2027-01-04' } });
   await click('Add unavailable range');
   await click('Save preferences');
-  await click('Edit Sophie Turner');
+  expect(screen.getByRole('status')).toHaveTextContent('Preferences saved.');
+  expect(screen.getByRole('status')).toHaveClass('toast');
+  await click('Back');
+  expect(mockPush).toHaveBeenLastCalledWith('/#people');
+  view.unmount();
+  render(await PersonPage({ params: Promise.resolve({ id }) }));
+  await screen.findByRole('heading', { name: 'Sophie Turner' });
   expect(screen.getByRole('checkbox', { name: /Greeter/ })).toBeChecked();
   expect(screen.getByRole('button', { name: 'Remove unavailable date 2027-01-04' })).toBeVisible();
 });

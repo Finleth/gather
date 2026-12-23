@@ -3,11 +3,12 @@ import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database/database.module';
 import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
+import { ParticipationService } from './participation.service';
 import { TeamsModule } from '../teams/teams.module';
 
 @Module({
   imports: [AuthModule, DatabaseModule, TeamsModule],
   controllers: [UsersController],
-  providers: [UsersService],
+  providers: [UsersService, ParticipationService],
 })
 export class UsersModule {}

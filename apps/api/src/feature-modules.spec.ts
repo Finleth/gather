@@ -13,6 +13,9 @@ import { UsersController } from './users/users.controller';
 import { TeamsModule } from './teams/teams.module';
 import { TeamsController } from './teams/teams.controller';
 
+import { ServicesModule } from './services/services.module';
+import { ServicesController } from './services/services.controller';
+
 describe('API feature modules', () => {
   it.each([
     [AccountsModule, AccountsController],
@@ -20,6 +23,7 @@ describe('API feature modules', () => {
     [SettingsModule, SettingsController],
     [UsersModule, UsersController],
     [TeamsModule, TeamsController],
+    [ServicesModule, ServicesController],
   ] as const)('%p resolves its controller without the root module', async (feature, controller) => {
     const app = await Test.createTestingModule({ imports: [feature] })
       .overrideProvider(DatabaseService).useValue({}).compile();
@@ -31,14 +35,16 @@ describe('API feature modules', () => {
   });
 
   it('rejects anonymous requests before querying workspace data', async () => {
-    const app = await Test.createTestingModule({ imports: [AccountsModule, SettingsModule, UsersModule, TeamsModule] })
+    const app = await Test.createTestingModule({ imports: [AccountsModule, SettingsModule, UsersModule, TeamsModule, ServicesModule] })
       .overrideProvider(DatabaseService).useValue({}).compile();
     const req = { headers: {} } as Request;
     try {
       await expect(app.get(UsersController).me(req)).rejects.toThrow(UnauthorizedException);
+      await expect(app.get(UsersController).myParticipation(req)).rejects.toThrow(UnauthorizedException);
       await expect(app.get(SettingsController).settings(req)).rejects.toThrow(UnauthorizedException);
       await expect(app.get(AccountsController).approvals(req)).rejects.toThrow(UnauthorizedException);
       await expect(app.get(TeamsController).list(req)).rejects.toThrow(UnauthorizedException);
+      await expect(app.get(ServicesController).list(req)).rejects.toThrow(UnauthorizedException);
     } finally {
       await app.close();
     }

@@ -3,9 +3,10 @@ import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { managedAccount, managedAccounts, managedProfile, peopleDirectory, type AccountAccessUpdate, type AdminProfileUpdate, type ProfileUpdate } from '@gather/shared';
 import { statusOf } from '../auth/account-status';
 import { DatabaseService, type Transaction } from '../database/database.service';
-import { accountTokens, auditLog, sessions, teamMembers, teams, users } from '../database/schema';
+import { accountTokens, auditLog, segmentPreferences, segmentTemplates, serviceTemplates, sessions, teamMembers, teams, users } from '../database/schema';
 import { lockAdminWorkspace } from '../database/workspace-lock';
 import { TeamsService } from '../teams/teams.service';
+import { ParticipationService } from './participation.service';
 
 const directoryFields = {
   id: users.id, firstName: users.firstName, lastName: users.lastName, status: users.status, isAdmin: users.isAdmin,
@@ -18,7 +19,7 @@ const directoryTeamFields = { id: teams.id, name: teams.name, shortName: teams.s
 
 @Injectable()
 export class UsersService {
-  constructor(private readonly database: DatabaseService, private readonly teamsService: TeamsService) {}
+  constructor(private readonly database: DatabaseService, private readonly teamsService: TeamsService, private readonly participation: ParticipationService) {}
 
   async editProfile(userId: string, profile: ProfileUpdate) {
     const { expectedRevision, firstName, lastName, phone } = profile;
@@ -45,8 +46,32 @@ export class UsersService {
         .from(teams).where(isNull(teams.deletedAt)).orderBy(teams.name, teams.id);
       const memberships = await tx.select({ userId: teamMembers.userId, teamId: teamMembers.teamId }).from(teamMembers)
         .innerJoin(teams, eq(teams.id, teamMembers.teamId)).where(isNull(teams.deletedAt)).orderBy(teams.name, teams.id);
+      const badges = await tx.select({
+        userId: segmentPreferences.userId, id: segmentTemplates.id, name: segmentTemplates.name,
+        teamId: segmentTemplates.teamId, serviceId: serviceTemplates.id, serviceName: serviceTemplates.name,
+        time: serviceTemplates.time, offset: segmentTemplates.startOffsetMinutes,
+        repeatMode: serviceTemplates.repeatMode, day: serviceTemplates.day, dayOfMonth: serviceTemplates.dayOfMonth,
+        serviceWeeks: serviceTemplates.weeksOfMonth, segmentWeeks: segmentTemplates.weeksOfMonth,
+      })
+        .from(segmentPreferences)
+        .innerJoin(segmentTemplates, eq(segmentTemplates.id, segmentPreferences.segmentId))
+        .innerJoin(serviceTemplates, eq(serviceTemplates.id, segmentTemplates.serviceId))
+        .innerJoin(teams, eq(teams.id, segmentTemplates.teamId))
+        .where(and(isNull(segmentTemplates.deletedAt), isNull(serviceTemplates.deletedAt), isNull(teams.deletedAt)))
+        .orderBy(serviceTemplates.day, serviceTemplates.dayOfMonth, serviceTemplates.time, serviceTemplates.id,
+          segmentTemplates.startOffsetMinutes, segmentTemplates.name, segmentTemplates.id);
       const items = records.map(record => ({ ...record,
         teamIds: memberships.filter(membership => membership.userId === record.id).map(membership => membership.teamId),
+        eventBadges: badges.filter(badge => badge.userId === record.id).map(badge => {
+          const [hour, minute] = badge.time.split(':').map(Number);
+          const start = hour * 60 + minute + badge.offset;
+          return { id: badge.id, name: badge.name, details: {
+            serviceId: badge.serviceId, serviceName: badge.serviceName, teamId: badge.teamId,
+            time: `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`,
+            repeatMode: badge.repeatMode, day: badge.day, dayOfMonth: badge.dayOfMonth,
+            weeksOfMonth: badge.segmentWeeks.filter(week => badge.serviceWeeks.includes(week)).sort((a, b) => a - b),
+          } };
+        }),
       })).filter(record => !teamId || record.teamIds.includes(teamId));
       return peopleDirectory.parse({ canManageAccess, teams: catalog, items });
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
@@ -59,7 +84,9 @@ export class UsersService {
     const catalog = await tx.select(directoryTeamFields).from(teams).where(isNull(teams.deletedAt)).orderBy(teams.name, teams.id);
     const memberships = await tx.select({ id: teamMembers.teamId }).from(teamMembers).innerJoin(teams, eq(teams.id, teamMembers.teamId))
       .where(and(eq(teamMembers.userId, userId), isNull(teams.deletedAt))).orderBy(teams.name, teams.id);
-    return managedProfile.parse({ ...profile, teams: catalog, teamIds: memberships.map(team => team.id) });
+    return managedProfile.parse({ ...profile, teams: catalog, teamIds: memberships.map(team => team.id),
+      segments: await this.participation.catalog(tx), preferences: await this.participation.preferences(tx, userId),
+    });
   }
 
   async adminProfile(userId: string) {
@@ -80,7 +107,8 @@ export class UsersService {
       const profileChanged = current.firstName !== firstName || current.lastName !== lastName || current.phone !== phone;
       const membershipChanged = input.teamIds !== undefined
         && await this.teamsService.replaceMemberships(tx, actorId, userId, input.teamIds);
-      if (profileChanged || membershipChanged) {
+      const preferencesChanged = input.preferences !== undefined && await this.participation.replace(tx, actorId, userId, input.preferences);
+      if (profileChanged || membershipChanged || preferencesChanged) {
         await tx.update(users).set({ firstName, lastName, phone, revision: sql`${users.revision} + 1` }).where(eq(users.id, userId));
       }
       if (profileChanged) {

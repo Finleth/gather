@@ -1,6 +1,8 @@
 'use client';
 
 import { useState, useMemo, useEffect, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import type { Person } from '../_people/types';
 import type { Staffing, RecurringService, Slot, ServiceDraft } from '../_services/types';
 import type { EventSegment, ScheduledEvent } from '../_scheduling/types';
@@ -10,11 +12,12 @@ import { PersonEventBadges, PeopleDirectory } from '../_people/PeopleDirectory';
 import { PreviewTeams, TeamForm } from '../_teams/PreviewTeams';
 import { PreviewSchedule } from '../_scheduling/PreviewSchedule';
 import { ServicesView } from '../_services/ServicesView';
+import { profilePath } from '../_people/PersonProfileLayout';
 import { ParticipationEditor } from '../_availability/ParticipationEditor';
 import { ApprovalQueue } from '../_accounts/ApprovalQueue';
 import { InviteLink } from '../_accounts/InviteLink';
 import { signOut, type PreviewAccount } from '../_accounts/preview';
-import { WorkspaceShell, type Section } from './WorkspaceShell';
+import { sectionFromHash, WorkspaceShell, type Section } from './WorkspaceShell';
 import { fullDate, monthDate, dateLabel, compareTimes, compareServices, toTimeInputValue, formatTimeInputValue, eventStaffing, eventPersonIds, withSegments, enforceTeamAssignments } from '../_scheduling/schedule';
 import { defaultServiceDraft } from '../_services/fixtures';
 import { SegmentForm } from '../_services/SegmentForm';
@@ -24,10 +27,12 @@ import { ServiceEditor } from '../_services/ServiceEditor';
 import { ServiceSetupForm } from '../_services/RecurringServices';
 import { buildSchedule } from '../_scheduling/generateSchedule';
 
-export default function SchedulerPreview({ accounts, viewer }: {
+export default function SchedulerPreview({ accounts, viewer, personId }: {
   accounts: PreviewAccount[];
   viewer: PreviewAccount;
+  personId?: string;
 }) {
+  const router = useRouter();
   const { today, people, setPeople, slots, setSlots, services, setServices,
     events, setEvents, workspaceTeams, setWorkspaceTeams } = usePreviewData(accounts);
   const [section, setSection] = useState<Section>('Overview');
@@ -35,7 +40,7 @@ export default function SchedulerPreview({ accounts, viewer }: {
   const [scheduleTeamFilter, setScheduleTeamFilter] = useState('all');
   const [peopleTeamFilter, setPeopleTeamFilter] = useState('all');
   const [rolesTeamFilter, setRolesTeamFilter] = useState('all');
-  const [modal, setModal] = useState<'generate' | 'oneoff' | 'service' | 'event' | 'slot' | 'profile' | 'team' | 'invite' | null>(null);
+  const [modal, setModal] = useState<'generate' | 'oneoff' | 'service' | 'event' | 'slot' | 'team' | 'invite' | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<string | null>(null);
   const [toast, setToast] = useState('');
   const [customStart, setRangeStart] = useState<string>();
@@ -48,10 +53,10 @@ export default function SchedulerPreview({ accounts, viewer }: {
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null);
   const [segment, setSegment] = useState<{ slot?: Slot; serviceId: string }>();
   const [eventDraft, setEventDraft] = useState({ title: '', personIds: [] as string[], staffingMode: 'count', headcount: 1, useRoleDefault: true, segments: [] as EventSegment[] });
-  const [profileDraft, setProfileDraft] = useState<Person | null>(null);
+  const profile = people.find(person => person.id === personId);
 
   useEffect(() => {
-    if (window.location.hash === '#approvals') setSection('Approvals');
+    setSection(sectionFromHash(window.location.hash, true));
   }, []);
   useEffect(() => {
     if (!toast) return;
@@ -197,13 +202,17 @@ export default function SchedulerPreview({ accounts, viewer }: {
     const updatedPeople = people.map(person => person.id === updatedPerson.id ? updatedPerson : person);
     setPeople(updatedPeople);
     setEvents(current => enforceTeamAssignments(current, updatedPeople, slots, workspaceTeams[0]?.id ?? ''));
-    setModal(null);
     notify('Preferences saved.');
   }
 
   function openProfile(person: Person) {
-    setProfileDraft({ ...person });
-    setModal('profile');
+    router.push(person.id === viewer.id ? '/account' : profilePath(person.id));
+  }
+
+  function navigate(next: Section) {
+    if (personId) return router.push(next === 'Overview' ? '/' : '/#' + next.toLowerCase());
+    if (next === 'Schedule') openSchedule();
+    else setSection(next);
   }
 
   function openEvent(row: ScheduledEvent) {
@@ -234,16 +243,16 @@ export default function SchedulerPreview({ accounts, viewer }: {
 
   return (
     <>
-      <WorkspaceShell viewer={viewer} section={section} admin pending={approvals.length} upcoming={nextEvents.length}
+      <WorkspaceShell viewer={viewer} section={personId ? 'People' : section} admin pending={approvals.length} upcoming={nextEvents.length}
         onSignOut={signOut}
-        navigate={next => next === 'Schedule' ? openSchedule() : setSection(next)}
+        navigate={navigate}
         help={<div className="help-card"><span className="help-icon">✳</span><strong>Need a hand?</strong>
           <p>Learn how to get your team started.</p>
           <button onClick={() => notify('Help center coming soon.')}>Visit help center <Icon name="arrow" /></button>
         </div>}
         toolbar={<>
           <span className="saved-label"><i /> Saved just now</span>
-          <button className="icon-button" aria-label="Notifications" onClick={() => setSection('Approvals')}>♧{approvals.length > 0 && <i />}</button>
+          <button className="icon-button" aria-label="Notifications" onClick={() => navigate('Approvals')}>♧{approvals.length > 0 && <i />}</button>
         </>}>
           <div className="preview-banner"><span className="preview-spark">✦</span><span><strong>Workspace preview</strong> · Changes are saved in this browser.</span><button onClick={() => { for (const key of Object.keys(localStorage)) {
             if (key.startsWith('community-scheduler-')) localStorage.removeItem(key);
@@ -251,6 +260,9 @@ export default function SchedulerPreview({ accounts, viewer }: {
           signOut();
           window.location.reload(); }}>Reset demo</button></div>
 
+          {personId ? (today ? profile ? <ParticipationEditor key={profile.id} person={profile} teams={workspaceTeams} slots={slots} services={services} onSave={saveProfile} />
+            : <><Link href="/#people" className="text-button profile-back">Back to People</Link><p className="empty-state">This profile is not available.</p></>
+            : <p role="status" className="empty-state">Loading profile…</p>) : <>
           {section === 'Overview' && <>
             <div className="page-heading"><div><div className="eyebrow">{today && fullDate.format(new Date(today)).toUpperCase()}</div><h1>Good morning, {viewer.firstName} <span>✦</span></h1><p>Here’s what’s coming up.</p></div><button className="button primary" onClick={() => setModal('generate')}><Icon name="calendar" /> Generate schedule</button></div>
             <div className="grid grid-cols-[repeat(3,1fr)] gap-[15px] compact:grid-cols-1 compact:gap-[9px]">
@@ -297,13 +309,14 @@ export default function SchedulerPreview({ accounts, viewer }: {
           {section === 'Teams' && <PreviewTeams teams={workspaceTeams} slots={slots} people={people}
             onAdd={() => setModal('team')} onFilter={id => { setPeopleTeamFilter(id); setSection('People'); }} />}
 
-          {section === 'People' && <PeopleDirectory people={directoryPeople} teams={workspaceTeams} slots={slots} filterTeamId={peopleTeamFilter} onFilterTeam={setPeopleTeamFilter} onInvite={() => setModal('invite')} onEdit={openProfile} />}
+          {section === 'People' && <PeopleDirectory people={directoryPeople} teams={workspaceTeams} slots={slots} viewerId={viewer.id} filterTeamId={peopleTeamFilter} onFilterTeam={setPeopleTeamFilter} onInvite={() => setModal('invite')} onEdit={openProfile} />}
 
           {section === 'Services' && <ServicesView services={orderedServices} slots={slots} teams={workspaceTeams}
             events={nextEvents} team={rolesTeamFilter} onFilter={setRolesTeamFilter}
             editor={{ openService, openSlot }} />}
 
           {section === 'Approvals' && <ApprovalQueue accounts={accounts} onInvite={() => setModal('invite')} notify={notify} />}
+          </>}
       </WorkspaceShell>
 
       {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) { setModal(null); setSelectedEvent(null); } }}><section className="modal-card" role="dialog" aria-modal="true">
@@ -335,11 +348,8 @@ export default function SchedulerPreview({ accounts, viewer }: {
         {modal === 'slot' && segment && <SegmentForm {...segment} services={orderedServices}
           teams={workspaceTeams} peopleCount={people.length} onSave={saveSlot} onError={notify} />}
         {modal === 'team' && <TeamForm onSave={addTeam} />}
-        {modal === 'profile' && profileDraft && <ParticipationEditor
-          person={profileDraft} teams={workspaceTeams} slots={slots} services={services} onSave={saveProfile}
-        />}
       </section></div>}
-      {toast && <div className="toast"><span>✓</span>{toast}</div>}
+      {toast && <div className="toast" role="status"><span aria-hidden="true">✓</span>{toast}</div>}
     </>
   );
 }

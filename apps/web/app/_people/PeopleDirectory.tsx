@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { Icon } from '../_components/Icon';
 import type { Person } from './types';
 import type { Team } from '../_teams/types';
@@ -7,37 +6,22 @@ import { Avatar } from './Avatar';
 import { TeamFilter } from '../_teams/TeamFilter';
 import { TeamBadges } from '../_teams/TeamBadges';
 import { PeopleCard, usePeopleCardLayout } from './PeopleCard';
+import { EventBadges } from './EventBadges';
 
 export function PersonEventBadges({ person, slots, expandable = true }: { person: Person; slots: Slot[]; expandable?: boolean }) {
-  const [expanded, setExpanded] = useState(false);
   const events = person.slots.map(id => slots.find(slot => slot.id === id)).filter(slot => slot !== undefined);
-  const maxVisible = 3;
-  const overflow = events.length - maxVisible;
-  const visibleEvents = expanded ? events : events.slice(0, maxVisible);
-
-  if (events.length === 0) return <span className="text-xs text-soft">No events</span>;
-
-  return (
-    <span className="person-event-badges">
-      {visibleEvents.map(event => <span className="soft-pill green-pill compact-pill" key={event.id}>{event.name}</span>)}
-      {overflow > 0 && (expandable ? (
-        <button type="button" className="soft-pill green-pill compact-pill person-event-more" aria-expanded={expanded} onClick={() => setExpanded(current => !current)}>
-          {expanded ? 'Show less' : `+${overflow}`}
-          <span className="sr-only">{expanded ? ` for ${person.name}` : ` more events for ${person.name}`}</span>
-        </button>
-      ) : <span className="soft-pill compact-pill">+{overflow} more</span>)}
-    </span>
-  );
+  return <EventBadges name={person.name} events={events} expandable={expandable} />;
 }
 
 function unavailableDates(person: Person) {
   return person.blackouts.length ? `${person.blackouts.length} ${person.blackouts.length === 1 ? 'date' : 'dates'}` : 'None';
 }
 
-export function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTeam, onInvite, onEdit }: {
+export function PeopleDirectory({ people, teams, slots, viewerId, filterTeamId, onFilterTeam, onInvite, onEdit }: {
   people: Person[];
   teams: Team[];
   slots: Slot[];
+  viewerId: string;
   filterTeamId: string;
   onFilterTeam: (teamId: string) => void;
   onInvite: () => void;
@@ -50,7 +34,7 @@ export function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTe
         <div>
           <div className="eyebrow">SHARED DIRECTORY</div>
           <h1>People</h1>
-          <p>See which events each person is assigned to.</p>
+          <p>See which segments each person is open to serving in.</p>
         </div>
         <div className="heading-actions flex gap-2 compact:w-full">
           <TeamFilter value={filterTeamId} teams={teams} label="Filter people by team" onChange={onFilterTeam} />
@@ -64,6 +48,7 @@ export function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTe
         </div>
         {people.length ? (cards ? <div className="people-cards">
           {people.map(person => <PeopleCard key={person.id} name={person.name} person={person} email={person.email}
+            isViewer={person.id === viewerId} actionLabel={person.id === viewerId ? `My account for ${person.name}` : undefined}
             status={person.active ? 'active' : 'inactive'} onOpen={() => onEdit(person)}
             events={<PersonEventBadges person={person} slots={slots} expandable={false} />}
             teams={<TeamBadges teamIds={person.teams} teams={teams} empty="None" />}
@@ -73,12 +58,12 @@ export function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTe
             <table className="people-table">
               <thead>
                 <tr>
-                  <th scope="col">Person</th>
-                  <th scope="col" className="w-2/5">Events</th>
-                  <th scope="col">Teams</th>
+                  <th scope="col" className="w-[24%]">Person</th>
+                  <th scope="col" className="w-[28%]">Serving</th>
+                  <th scope="col" className="w-[16%]">Teams</th>
                   <th scope="col">Unavailable</th>
                   <th scope="col">Status</th>
-                  <th scope="col"><span className="sr-only">Edit profile</span></th>
+                  <th scope="col" className="w-px"><span className="sr-only">Edit profile</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -87,7 +72,7 @@ export function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTe
                     <th scope="row">
                       <div className="table-person">
                         <Avatar person={person} />
-                        <span><strong>{person.name}</strong><small>{person.email}</small></span>
+                        <span><strong>{person.name}{person.id === viewerId && <small> (You)</small>}</strong><small>{person.email}</small></span>
                       </div>
                     </th>
                     <td><PersonEventBadges person={person} slots={slots} /></td>
@@ -96,7 +81,8 @@ export function PeopleDirectory({ people, teams, slots, filterTeamId, onFilterTe
                     </td>
                     <td>{unavailableDates(person)}</td>
                     <td>{person.active ? <span className="people-status-active"><i /> Active</span> : 'Inactive'}</td>
-                    <td><button type="button" className="row-action" aria-label={`Edit ${person.name}`} onClick={() => onEdit(person)}><Icon name="edit" /></button></td>
+                    <td><button type="button" className="directory-action" aria-label={person.id === viewerId ? `My account for ${person.name}` : `Edit ${person.name}`}
+                      onClick={() => onEdit(person)}><Icon name={person.id === viewerId ? 'settings' : 'edit'} /></button></td>
                   </tr>
                 ))}
               </tbody>

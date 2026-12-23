@@ -46,6 +46,7 @@ it('passes the invitation only for Google signup', async () => {
 it('asks for the current password before starting an explicit link', async () => {
   render(<Account />);
   const user = userEvent.setup();
+  await user.click(await screen.findByRole('button', { name: 'Sign-in & security' }));
   await user.click(await screen.findByRole('button', { name: 'Link Google' }));
   expect(start).not.toHaveBeenCalled();
   await user.type(screen.getByLabelText('Current password'), 'real-password');
@@ -56,6 +57,7 @@ it('asks for the current password before starting an explicit link', async () =>
 it('reauthenticates Google-only users before setting up a password', async () => {
   global.fetch = jest.fn().mockResolvedValue(reply({ ...member, username: null, googleLinked: true }));
   render(<Account />);
+  await userEvent.click(await screen.findByRole('button', { name: 'Sign-in & security' }));
   expect(await screen.findByText('Linked')).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Set up password' }));
   expect(start).toHaveBeenCalledWith({ intent: 'password' });

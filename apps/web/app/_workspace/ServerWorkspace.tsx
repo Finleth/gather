@@ -5,19 +5,22 @@ import { useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountStatus, type ActiveAccount } from '@gather/shared';
 import { AccountSettings } from '../account/AccountSettings';
+import { ServerPersonProfile, MyAccountAccess } from '../_people/ServerPersonProfile';
+import { MemberSegmentPreferences } from '../_availability/ServerSegmentPreferences';
+import { ServerTeams } from '../_teams/ServerTeams';
 import { AuthLayout } from '../_accounts/AuthLayout';
 import { api, listenForIdentityChanges, me, message, notifyIdentityChange } from '../_accounts/api';
 import { MemberWorkspace } from './MemberWorkspace';
 
-export function ServerWorkspace({ settings = false }: { settings?: boolean }) {
+export function ServerWorkspace({ settings = false, personId }: { settings?: boolean; personId?: string }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: {
     queries: { retry: false, gcTime: 0, refetchOnWindowFocus: true },
     mutations: { retry: false, gcTime: 0 },
   } }));
-  return <QueryClientProvider client={client}><ProtectedPage settings={settings} /></QueryClientProvider>;
+  return <QueryClientProvider client={client}><ProtectedPage settings={settings} personId={personId} /></QueryClientProvider>;
 }
 
-function ProtectedPage({ settings }: { settings: boolean }) {
+function ProtectedPage({ settings, personId }: { settings: boolean; personId?: string }) {
   const client = useQueryClient();
   const router = useRouter();
   const waiting = useRef(false);
@@ -29,6 +32,13 @@ function ProtectedPage({ settings }: { settings: boolean }) {
     refetchInterval: query => query.state.data?.status === 'active' ? 60000 : 5000,
   });
   const user = session.data;
+  const legacyProfile = user?.status === 'active' && personId && (personId === user.id || !user.isAdmin);
+  useEffect(() => {
+    if (!legacyProfile || !user || user.status !== 'active') return;
+    router.replace(personId === user.id
+      ? (window.location.hash === '#segments' ? '/account#serving' : '/account')
+      : `/?person=${encodeURIComponent(personId!)}#people`);
+  }, [legacyProfile, personId, router, user]);
 
   useEffect(() => {
     const refresh = () => { void client.invalidateQueries(); };
@@ -43,6 +53,7 @@ function ProtectedPage({ settings }: { settings: boolean }) {
       client.removeQueries({ queryKey: ['admin-profile'] });
       client.removeQueries({ queryKey: ['teams'] });
       client.removeQueries({ queryKey: ['team'] });
+      client.removeQueries({ queryKey: ['participation'] });
       void client.resetQueries({ queryKey: ['me'] });
     });
     window.addEventListener('focus', refresh);
@@ -95,13 +106,20 @@ function ProtectedPage({ settings }: { settings: boolean }) {
     </AuthLayout>;
   }
 
+  if (legacyProfile) return <main className="auth" aria-busy="true">Opening People or My account…</main>;
+
   return <MemberWorkspace key={`${user.id}:${user.isAdmin}`} user={user} settings={settings && <Settings user={user} />}
-    error={error} logout={logout} />;
+    profile={personId && <ServerPersonProfile key={personId} viewer={user} personId={personId} />} error={error} logout={logout} />;
 }
 
 function Settings({ user }: { user: ActiveAccount }) {
   const client = useQueryClient();
   return <AccountSettings account={{ ...user, username: user.username ?? undefined, phone: user.phone ?? '' }}
+    serving={<div className="account-serving-grid">
+      <div className="profile-participation-column"><ServerTeams viewer={user} selfService /></div>
+      <MemberSegmentPreferences viewer={user} />
+    </div>}
+    access={user.isAdmin && <MyAccountAccess viewer={user} />}
     onSave={async (profile, expectedRevision) => {
       const saved = accountStatus.parse(await api('me', { ...profile, expectedRevision }, 'PATCH'));
       client.setQueryData(['me'], saved);

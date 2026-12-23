@@ -10,7 +10,7 @@ import { SampleDay } from '../_scheduling/SampleDay';
 import { sampleEvents } from '../_scheduling/sampleEvents';
 import { filterSchedule, fullDate } from '../_scheduling/schedule';
 import { initialSlots } from '../_services/fixtures';
-import { SampleServices } from '../_services/SampleServices';
+import { ServerServices } from '../_services/ServerServices';
 import { useChurchDate } from '../_settings/useChurchDate';
 import { initialTeams } from '../_teams/fixtures';
 import { TeamFilter } from '../_teams/TeamFilter';
@@ -32,9 +32,10 @@ type Props = {
   logout: () => void;
   error: string;
   settings?: ReactNode;
+  profile?: ReactNode;
 };
 
-export function MemberWorkspace({ user, settings, logout, error }: Props) {
+export function MemberWorkspace({ user, settings, profile, logout, error }: Props) {
   const router = useRouter();
   const [section, setSection] = useState(() => sectionFromHash(window.location.hash, user.isAdmin));
   const [team, setTeam] = useState('all');
@@ -42,9 +43,9 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
   const [inviting, setInviting] = useState(false);
   const pending = useApprovals(user.id, 'pending', user.isAdmin);
   const count = pending.data?.length;
-  const showSamples = !settings && (section === 'Overview' || section === 'Schedule' || section === 'Services');
+  const showSamples = !settings && !profile && (section === 'Overview' || section === 'Schedule');
   const { today, failed, retry } = useChurchDate(user.id, showSamples);
-  const directory = usePeopleDirectory(user, !settings && (section === 'Overview' || section === 'People'));
+  const directory = usePeopleDirectory(user, !settings && !profile && (section === 'Overview' || section === 'People'));
   const activePeople = directory.isError ? undefined : directory.data?.items.filter(person => person.status === 'active');
   const events = useMemo(() => today ? sampleEvents(today) : [], [today]);
   const visible = filterSchedule(events, initialSlots, team);
@@ -67,7 +68,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
 
   function navigate(next: Section, date = '', teamId = 'all') {
     const url = next === 'Overview' ? '/' : '/#' + next.toLowerCase();
-    if (settings) return router.push(url);
+    if (settings || profile) return router.push(url);
     if (section !== next) window.history.pushState(null, '', url);
     setTeam(teamId);
     setDay(date);
@@ -87,6 +88,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
       </div>;
 
   function content() {
+    if (profile) return profile;
     if (settings) return <div className="member-home workspace-settings">{settings}</div>;
     if (section === 'Approvals' && user.isAdmin) {
       return <AdminTools userId={user.id} pending={pending} onInvite={() => setInviting(true)} />;
@@ -102,7 +104,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
       </div>
     </>;
     if (section === 'Teams') return <ServerTeams viewer={user} onPeople={id => navigate('People', '', id)} />;
-    if (section === 'Services' && user.isAdmin) return today ? <SampleServices events={events} /> : calendar;
+    if (section === 'Services' && user.isAdmin) return <ServerServices viewer={user} />;
     if (section === 'People') return <ServerPeopleDirectory user={user} accounts={directory} filterTeamId={team} onFilterTeam={setTeam} onInvite={() => setInviting(true)} />;
     return <>
       <div className="page-heading">
@@ -151,7 +153,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
           <span className="tip-orbit">✳</span><div className="panel-kicker">A LITTLE NUDGE</div>
           <h2>{user.isAdmin ? 'Bring your team together.' : 'Keep your profile up to date.'}</h2>
           <p>{user.isAdmin ? 'Send an invitation link, then review each request after email verification.'
-            : 'You can update your name, phone number and password in account settings.'}</p>
+            : 'Update your personal details and serving preferences in My account.'}</p>
           <button onClick={() => user.isAdmin ? navigate('Approvals') : router.push('/account')}>
             {user.isAdmin ? 'Review account requests' : 'Edit my profile'} <Icon name="arrow" />
           </button>
@@ -161,14 +163,14 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
     </>;
   }
 
-  return <WorkspaceShell viewer={user} admin={user.isAdmin} section={settings ? 'Account' : section}
+  return <WorkspaceShell viewer={user} admin={user.isAdmin} section={settings ? 'Account' : profile ? 'People' : section}
     navigate={navigate} onSignOut={logout} pending={count} upcoming={today ? events.length : undefined}
     help={<div className="help-card">
       <span className="help-icon">✳</span><strong>Need a hand?</strong>
-      <p>{user.isAdmin ? 'New requests appear after volunteers verify their email.' : 'Open Account settings to update your profile or password.'}</p>
+      <p>{user.isAdmin ? 'New requests appear after volunteers verify their email.' : 'Open My account to update your profile or password.'}</p>
     </div>}
     toolbar={<>
-      {user.isAdmin && <button className="text-button mobile-approvals" aria-current={!settings && section === 'Approvals' ? 'page' : undefined} onClick={() => navigate('Approvals')}>
+      {user.isAdmin && <button className="text-button mobile-approvals" aria-current={!settings && !profile && section === 'Approvals' ? 'page' : undefined} onClick={() => navigate('Approvals')}>
         Approvals {!!count && <span className="approval-count">{count}</span>}
       </button>}
       <NotificationButton />
@@ -176,7 +178,7 @@ export function MemberWorkspace({ user, settings, logout, error }: Props) {
     {error && <p role="alert">{error}</p>}
     {showSamples && <div className="preview-banner py-2 text-[11px] text-soft">
       <span className="preview-spark">✦</span>
-      <span><strong>Sample data</strong> · Services and schedules are read-only. No volunteers are assigned.</span>
+      <span><strong>Sample data</strong> · Schedules are read-only. No volunteers are assigned.</span>
     </div>}
     {content()}
     {user.isAdmin && inviting && <Invitation onClose={() => setInviting(false)} />}

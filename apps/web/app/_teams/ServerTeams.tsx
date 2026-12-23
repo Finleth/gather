@@ -1,12 +1,15 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useRouter } from 'next/navigation';
 import { teamCreate, teamDetails, teamsList, teamView, type ActiveAccount, type TeamCreate, type TeamView } from '@gather/shared';
 import { api, ApiError, message } from '../_accounts/api';
 import { Icon } from '../_components/Icon';
+import { ProfileCard } from '../_people/PersonProfileLayout';
 
 function teamError(error: unknown) {
   if (error instanceof ApiError && error.code === 'TEAM_NAME_TAKEN') return 'A team already has this name.';
   if (error instanceof ApiError && error.code === 'TEAM_HAS_MEMBERS') return 'Remove all members before deleting this team.';
+  if (error instanceof ApiError && error.code === 'TEAM_HAS_SEGMENTS') return 'Remove or reassign the recurring segments before deleting this team.';
   if (error instanceof ApiError && error.code === 'STALE_REVISION') return 'This team changed. Reload the latest details and try again.';
   return message(error);
 }
@@ -26,8 +29,9 @@ function TeamDialog({ title, busy, onClose, children }: { title: string; busy: b
   </dialog>;
 }
 
-export function ServerTeams({ viewer, onPeople }: { viewer: ActiveAccount; onPeople: (id: string) => void }) {
+export function ServerTeams({ viewer, onPeople, selfService = false }: { viewer: ActiveAccount; onPeople?: (id: string) => void; selfService?: boolean }) {
   const client = useQueryClient();
+  const router = useRouter();
   const key = ['teams', viewer.id, viewer.isAdmin];
   const query = useQuery({ queryKey: key, queryFn: async () => teamsList.parse(await api('teams')), refetchInterval: 10000 });
   const [busy, setBusy] = useState(false);
@@ -37,7 +41,7 @@ export function ServerTeams({ viewer, onPeople }: { viewer: ActiveAccount; onPeo
 
   async function refresh() {
     await Promise.all([client.invalidateQueries({ queryKey: ['teams', viewer.id] }), client.invalidateQueries({ queryKey: ['people', viewer.id] }),
-      client.invalidateQueries({ queryKey: ['me'] })]);
+      client.invalidateQueries({ queryKey: ['me'] }), client.invalidateQueries({ queryKey: ['participation', viewer.id] })]);
   }
 
   async function membership(team: TeamView, action: 'join' | 'leave') {
@@ -62,14 +66,26 @@ export function ServerTeams({ viewer, onPeople }: { viewer: ActiveAccount; onPeo
   }
 
   return <>
-    <div className="page-heading">
+    {!selfService && <div className="page-heading">
       <div><div className="eyebrow">WORKSPACE</div><h1>Teams</h1><p>Join teams and browse their members.</p></div>
-      {viewer.isAdmin && <button className="button primary" onClick={() => setEditor(null)}><Icon name="plus" /> Add team</button>}
-    </div>
+      <div className="heading-actions flex gap-2 compact:w-full">
+        <button className={`button ${viewer.isAdmin ? 'secondary' : 'primary'}`} disabled={busy} onClick={() => router.push('/account#serving')}><Icon name="edit" /> My preferences</button>
+        {viewer.isAdmin && <button className="button primary" onClick={() => setEditor(null)}><Icon name="plus" /> Add team</button>}
+      </div>
+    </div>}
     {query.isPending && <p className="empty-state">Loading teams…</p>}
     {query.isError && <p role="alert">Unable to load teams. <button className="text-button" onClick={() => query.refetch()}>Try again</button></p>}
     {error && <p role="alert" className="text-xs text-soft">{error}</p>}
-    {query.data && !query.isError && <div className="grid grid-cols-3 gap-3.5 compact:grid-cols-1 compact:gap-2.5">
+    {query.data && !query.isError && (selfService ? <ProfileCard title="My teams" icon="people">
+      {query.data.items.map(team => <div key={team.id} className="account-team-row">
+        <span className="team-tag-chip" style={{ backgroundColor: team.color + '20' }}>{team.name}</span>
+        <button type="button" className={`button ${team.joined ? 'secondary' : 'primary'} small-button`} disabled={busy}
+          aria-label={`${team.joined ? 'Leave' : 'Join'} ${team.name}`} onClick={() => team.joined ? setLeave(team) : membership(team, 'join')}>
+          {team.joined ? 'Leave team' : 'Join team'}
+        </button>
+      </div>)}
+      <button type="button" className="text-button mt-3" onClick={() => router.push('/#teams')}>Browse teams <Icon name="arrow" /></button>
+    </ProfileCard> : <div className="grid grid-cols-3 gap-3.5 compact:grid-cols-1 compact:gap-2.5">
       {query.data.items.map(team => <article className="panel slot-card flex flex-col items-start" key={team.id}>
         <div className="w-full mb-4 flex items-start justify-between">
           <span className="slot-glyph" style={{ background: team.color + '20', color: team.color }}><Icon name="people" /></span>
@@ -77,19 +93,19 @@ export function ServerTeams({ viewer, onPeople }: { viewer: ActiveAccount; onPeo
         </div>
         <div className="panel-kicker">{team.memberCount} {team.memberCount === 1 ? 'MEMBER' : 'MEMBERS'}</div>
         <h2 className="wrap-anywhere">{team.name}</h2>
-        <p className="flex-1 pb-5 leading-relaxed wrap-anywhere">{team.description || 'Recurring segments will appear here when connected.'}</p>
+        <p className="flex-1 pb-5 leading-relaxed wrap-anywhere">{team.description || 'No description yet.'}</p>
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
-          <button className="text-button" aria-label={`View people in ${team.name}`} onClick={() => onPeople(team.id)}>View people <Icon name="arrow" /></button>
+          <button className="text-button" aria-label={`View people in ${team.name}`} onClick={() => onPeople?.(team.id)}>View people <Icon name="arrow" /></button>
           <button className={`button ${team.joined ? 'secondary' : 'primary'} small-button`} disabled={busy}
             aria-label={`${team.joined ? 'Leave' : 'Join'} ${team.name}`} onClick={() => team.joined ? setLeave(team) : membership(team, 'join')}>
             {team.joined ? 'Leave team' : 'Join team'}
           </button>
         </div>
       </article>)}
-    </div>}
+    </div>)}
     {query.data?.items.length === 0 && <p className="empty-state">No teams yet.</p>}
     {leave && <TeamDialog title={`Leave ${leave.name}?`} busy={busy} onClose={() => setLeave(undefined)}>
-      <p className="modal-intro">Your team membership will be removed. You can join again whenever you’re ready.</p>
+      <p className="modal-intro">Your team membership and its segment preferences will be removed. You can join again whenever you’re ready.</p>
       <div className="flex justify-end gap-2 mt-5">
         <button className="button secondary" disabled={busy} onClick={() => setLeave(undefined)}>Cancel</button>
         <button className="button primary" disabled={busy} onClick={() => membership(leave, 'leave')}>Confirm leave</button>
@@ -169,7 +185,7 @@ function TeamEditor({ viewer, team, onClose, onChanged }: { viewer: ActiveAccoun
 
   return <TeamDialog title={team ? `Edit ${team.name}` : 'Add team'} busy={busy} onClose={onClose}>
     {confirmation ? <>
-      <p className="modal-intro">{confirmation.action === 'delete' ? `Delete ${team?.name}?` : `Remove ${confirmation.name} from ${team?.name}?`}</p>
+      <p className="modal-intro">{confirmation.action === 'delete' ? `Delete ${team?.name}?` : `Remove ${confirmation.name} from ${team?.name}? Their segment preferences for this team will be removed.`}</p>
       <div className="flex justify-end gap-2 mt-5">
         <button className="button secondary" disabled={busy} onClick={() => setConfirmation(undefined)}>Cancel</button>
         <button className="button primary" disabled={busy} onClick={confirm}>{confirmation.action === 'delete' ? 'Delete team' : 'Confirm removal'}</button>

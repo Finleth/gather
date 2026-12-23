@@ -9,7 +9,7 @@ import { api, ApiError, message, notifyIdentityChange } from '../../_accounts/ap
 import { serverAccounts } from '../../_accounts/mode';
 
 const destinations: Record<string, string> = {
-  active: '/', account: '/account', linked: '/account', password: '/account#password-setup',
+  active: '/', account: '/account', linked: '/account#security', password: '/account#password-setup',
 };
 const problems: Record<string, string> = {
   unlinked: 'This Google account isn’t linked to Gather. Sign in with your username and password to link it, or use an invitation to join.',
@@ -34,7 +34,7 @@ export default function GoogleReturn() {
     const intent = params.get('intent');
     const invite = params.get('invite');
     if (intent === 'signup' && invite) setBack('/join#invite=' + encodeURIComponent(invite));
-    else if (intent === 'link' || intent === 'password') setBack('/account');
+    else if (intent === 'link' || intent === 'password') setBack('/account#security');
     const destination = Object.hasOwn(destinations, outcome) ? destinations[outcome] : undefined;
     if (destination) {
       if (outcome !== 'password') notifyIdentityChange();

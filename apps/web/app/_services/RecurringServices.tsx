@@ -5,7 +5,7 @@ import type { ScheduledEvent } from '../_scheduling/types';
 import { Icon } from '../_components/Icon';
 import { dayNames, slotRecurrenceLabel, serviceRecurrenceLabel } from '../_scheduling/schedule';
 
-export function ServiceSetupForm({ draft, onChange, onSubmit }: { draft: ServiceDraft; onChange: (draft: ServiceDraft) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void }) {
+export function ServiceSetupForm({ draft, onChange, onSubmit, busy = false }: { draft: ServiceDraft; onChange: (draft: ServiceDraft) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; busy?: boolean }) {
   const repeatsByWeekday = draft.repeatMode === 'weekday';
 
   return (
@@ -15,7 +15,7 @@ export function ServiceSetupForm({ draft, onChange, onSubmit }: { draft: Service
       <h2>Set up a service</h2>
       <p className="modal-intro">Set when the service repeats. Each segment can have its own time, team and staffing.</p>
       <form onSubmit={onSubmit} className="modal-form">
-        <label>Service name<input required autoFocus placeholder="e.g. Sunday evening service" value={draft.name} onChange={event => onChange({ ...draft, name: event.target.value })} /></label>
+        <label>Service name<input required maxLength={100} autoFocus placeholder="e.g. Sunday evening service" value={draft.name} onChange={event => onChange({ ...draft, name: event.target.value })} /></label>
         <label>
           Repeats
           <select value={draft.repeatMode} onChange={event => onChange({ ...draft, repeatMode: event.target.value as ServiceDraft['repeatMode'] })}>
@@ -53,13 +53,13 @@ export function ServiceSetupForm({ draft, onChange, onSubmit }: { draft: Service
         ) : (
           <div className="form-note">A day that doesn’t occur in a month, such as the 31st, is skipped that month.</div>
         )}
-        <button className="button primary modal-submit" type="submit">Save service <Icon name="check" /></button>
+        <button className="button primary modal-submit" type="submit" disabled={busy}>Save service <Icon name="check" /></button>
       </form>
     </>
   );
 }
 
-export function RecurringServiceGroup({ service, roles, teams, events, onEditService, onAddRole, onEditRole }: { service: RecurringService; roles: Slot[]; teams: Team[]; events: ScheduledEvent[]; onEditService?: () => void; onAddRole?: () => void; onEditRole?: (slot: Slot) => void }) {
+export function RecurringServiceGroup({ service, roles, teams, events, onEditService, onAddRole, onEditRole }: { service: RecurringService; roles: Slot[]; teams: Team[]; events?: ScheduledEvent[]; onEditService?: () => void; onAddRole?: () => void; onEditRole?: (slot: Slot) => void }) {
   const [expanded, setExpanded] = useState(false);
   const rolesId = useId();
   const toggleLabel = expanded ? 'Hide segments' : 'Show segments';
@@ -97,7 +97,7 @@ export function RecurringServiceGroup({ service, roles, teams, events, onEditSer
               const staffingLabel = slot.staffing.mode === 'all'
                 ? 'All available people'
                 : `${slot.staffing.count} ${slot.staffing.count === 1 ? 'person' : 'people'} per event`;
-              const upcomingCount = events.filter(event => event.segments?.some(segment => segment.slotId === slot.id)).length;
+              const upcomingCount = events?.filter(event => event.segments?.some(segment => segment.slotId === slot.id)).length;
               return (
                 <li className="service-role-row" key={slot.id}>
                   <span className="service-role-time">{slot.time}</span>
@@ -107,14 +107,14 @@ export function RecurringServiceGroup({ service, roles, teams, events, onEditSer
                   </div>
                   <p className="service-role-staffing">
                     <span>{staffingLabel}</span>
-                    <span>{upcomingCount} upcoming</span>
+                    {upcomingCount !== undefined && <span>{upcomingCount} upcoming</span>}
                   </p>
                   {onEditRole && <button className="row-action" aria-label={`Edit ${slot.name}`} onClick={() => onEditRole(slot)}><Icon name="edit" /></button>}
                 </li>
               );
             })}
           </ol>
-        ) : <div className="empty-state service-empty-state">No recurring segments in this service yet. Add one to let people set service-specific preferences.</div>)}
+        ) : <div className="empty-state service-empty-state">No recurring segments in this service yet.</div>)}
       </div>
     </section>
   );

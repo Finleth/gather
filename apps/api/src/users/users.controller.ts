@@ -1,9 +1,10 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
-import { accountAccessUpdate, adminProfileUpdate, passwordChange, profileUpdate, teamSummary } from '@gather/shared';
+import { accountAccessUpdate, adminProfileUpdate, passwordChange, participationUpdate, profileUpdate, teamSummary } from '@gather/shared';
 import { PasswordService } from '../auth/password.service';
 import { statusOf } from '../auth/account-status';
 import { UsersService } from './users.service';
+import { ParticipationService } from './participation.service';
 import { RequestGuard } from '../auth/request.guard';
 import { SessionService } from '../auth/session.service';
 
@@ -14,6 +15,7 @@ export class UsersController {
     private readonly sessions: SessionService,
     private readonly users: UsersService,
     private readonly passwords: PasswordService,
+    private readonly participation: ParticipationService,
   ) {}
 
   @Get('me')
@@ -27,6 +29,34 @@ export class UsersController {
     const input = profileUpdate.safeParse(body);
     if (!input.success) throw new BadRequestException();
     return this.users.editProfile(user.id, input.data);
+  }
+
+  @Get('me/participation')
+  async myParticipation(@Req() req: Request) {
+    const user = await this.sessions.current(req, 'member');
+    return this.participation.read(user.id, false);
+  }
+
+  @Patch('me/participation')
+  async editMyParticipation(@Req() req: Request, @Body() body: unknown) {
+    const user = await this.sessions.current(req, 'member');
+    const input = participationUpdate.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return this.participation.save(user.id, user.id, input.data, false);
+  }
+
+  @Get('admin/users/:id/participation')
+  async adminParticipation(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string) {
+    await this.sessions.current(req, 'admin');
+    return this.participation.read(id, true);
+  }
+
+  @Patch('admin/users/:id/participation')
+  async editAdminParticipation(@Req() req: Request, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const actor = await this.sessions.current(req, 'admin');
+    const input = participationUpdate.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return this.participation.save(actor.id, id, input.data, true);
   }
 
   @Post('me/password')

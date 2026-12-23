@@ -85,7 +85,7 @@ describe('Teams and memberships', () => {
     expect(directory.teams.map((team: { name: string }) => team.name)).toEqual(['Hospitality team', 'Music team']);
     expect(directory.items.find((person: { id: string }) => person.id === member.id).teamIds).toEqual([music.id]);
     expect((await volunteer.get(`/api/people?teamId=${music.id}`).expect(200)).body.items).toEqual([
-      { id: member.id, firstName: member.firstName, lastName: member.lastName, isAdmin: false, status: 'active', teamIds: [music.id] },
+      { id: member.id, firstName: member.firstName, lastName: member.lastName, isAdmin: false, status: 'active', teamIds: [music.id], eventBadges: [] },
     ]);
     expect((await volunteer.get(`/api/people?teamId=${hospitality.id}`).expect(200)).body.items).toEqual([]);
     expect(await db.select().from(notifications)).toHaveLength(0);

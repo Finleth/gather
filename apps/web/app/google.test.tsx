@@ -11,6 +11,7 @@ const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace }) }));
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/');
   localStorage.clear();
   sessionStorage.clear();
   mockReplace.mockClear();
@@ -95,6 +96,7 @@ it('lets an approved Google member add a unique username and password together',
   }]));
   expect(signInWithGoogle('sample-taylor')).toBe('/');
   const settings = render(<Account />);
+  await user.click(button('Sign-in & security'));
   expect(screen.queryByText('Username')).toBeNull();
   await user.click(button('Set up password'));
   expect(screen.queryByLabelText('Current password')).toBeNull();
@@ -131,7 +133,7 @@ it('lets an approved Google member add a unique username and password together',
   expect(signInWithGoogle('sample-taylor')).toBe('/');
 });
 
-it('does not enable password login for usernames collected in older Google previews', () => {
+it('does not enable password login for usernames collected in older Google previews', async () => {
   localStorage.setItem(approvalsKey, JSON.stringify([{
     id: 'legacy', firstName: 'Sam', lastName: 'Lee', email: 'sam@example.com', phone: '',
     status: 'active', username: 'sam', googleId: 'sample-sam', googleOnly: true,
@@ -139,6 +141,7 @@ it('does not enable password login for usernames collected in older Google previ
   expect(signIn('sam')).toBeNull();
   expect(signInWithGoogle('sample-sam')).toBe('/');
   render(<Account />);
+  await userEvent.click(button('Sign-in & security'));
   expect(screen.queryByText('Username')).toBeNull();
   expect(button('Set up password')).toBeVisible();
 });
@@ -155,6 +158,7 @@ it('links a sample Google identity explicitly and keeps both sign-in methods', a
   const user = userEvent.setup();
   signIn('alex');
   const account = render(<Account />);
+  await user.click(button('Sign-in & security'));
   await user.click(button('Link Google'));
   await user.click(button(/Taylor Chen/));
   await user.click(button('Confirm link'));
@@ -171,7 +175,8 @@ it('links a sample Google identity explicitly and keeps both sign-in methods', a
   expect(mockReplace).toHaveBeenCalledWith('/');
   login.unmount();
   const linked = render(<Account />);
-  expect(screen.getByText('alex@example.com')).toBeVisible();
+  await user.click(button('Sign-in & security'));
+  expect(screen.getByRole('region', { name: 'Sign-in details' })).toHaveTextContent('alex@example.com');
   expect(button('Change password')).toBeVisible();
   linked.unmount();
   expect(signIn('alex')).toBe('/');

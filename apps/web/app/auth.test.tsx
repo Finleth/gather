@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import Login from './login/page';
 import Join from './join/page';
@@ -12,6 +12,7 @@ const mockReplace = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: mockReplace }) }));
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '/');
   localStorage.clear();
   sessionStorage.clear();
   mockReplace.mockClear();
@@ -22,7 +23,7 @@ it('shows the Gather slogan on the sign-in page', () => {
   expect(screen.getByRole('complementary')).toHaveTextContent(/Many hands\.\s*One body\./);
 });
 
-it('reserves the roomier settings cards for the signed-in account page', () => {
+it('reserves the roomier settings cards for the signed-in account page', async () => {
   const view = render(<Login />);
   expect(view.container.querySelector('.settings-card')).toBeNull();
   view.rerender(<Join />);
@@ -31,6 +32,7 @@ it('reserves the roomier settings cards for the signed-in account page', () => {
   signIn('alex');
   view.rerender(<Account />);
   expect(screen.getByRole('region', { name: 'My profile' })).toHaveClass('settings-card');
+  await userEvent.click(screen.getByRole('button', { name: 'Sign-in & security' }));
   expect(screen.getByRole('region', { name: 'Sign-in details' })).toHaveClass('settings-card');
 });
 
@@ -52,15 +54,17 @@ it('signs in as a sample member, edits their profile and signs out', async () =>
   expect(screen.queryByText('Sign out')).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Account menu' }));
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeVisible();
-  expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
+  expect(screen.getByRole('link', { name: 'My account' })).toHaveAttribute('href', '/account');
   expect(screen.getByRole('link', { name: /Alex Morgan/ })).toHaveAttribute('href', '/account');
   expect(screen.queryByText('My profile')).toBeNull();
   expect(screen.queryByText('Reset password')).toBeNull();
   member.unmount();
   const settings = render(<Account />);
-  expect(screen.getByRole('heading', { name: 'Account settings' })).toBeVisible();
+  expect(screen.getByRole('heading', { name: 'My account' })).toBeVisible();
   expect(screen.getByRole('link', { name: 'Workspace' })).toHaveAttribute('href', '/');
+  await user.click(screen.getByRole('button', { name: 'Sign-in & security' }));
   expect(screen.getByRole('button', { name: 'Change password' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Personal details' }));
   await user.click(screen.getByRole('button', { name: 'Edit profile' }));
   await user.clear(screen.getByLabelText('First name'));
   await user.type(screen.getByLabelText('First name'), 'Sam');
@@ -160,7 +164,7 @@ it('keeps the admin’s own profile when using the shared workspace', async () =
   const workspace = render(<Workspace />);
   expect(screen.getByRole('heading', { name: /Good morning, Jordan/ })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Account menu' }));
-  expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
+  expect(screen.getByRole('link', { name: 'My account' })).toHaveAttribute('href', '/account');
   workspace.unmount();
   render(<Account />);
   expect(screen.getByText('jordan@example.com')).toBeVisible();
@@ -189,6 +193,7 @@ it('keeps the current tab signed in after a password change and invalidates olde
   const page = render(<Account />);
   const click = (name: string) => user.click(screen.getByRole('button', { name }));
   expect(screen.queryByRole('link', { name: 'Reset password' })).toBeNull();
+  await click('Sign-in & security');
   await click('Change password');
   const current = screen.getByLabelText('Current password') as HTMLInputElement;
   const next = screen.getByLabelText('New password');
@@ -197,7 +202,7 @@ it('keeps the current tab signed in after a password change and invalidates olde
   expect(current).toHaveAttribute('autocomplete', 'current-password');
   expect(next).toHaveAttribute('autocomplete', 'new-password');
   expect(confirm).toHaveAttribute('autocomplete', 'new-password');
-  expect(screen.getByText('alex@example.com')).toBeVisible();
+  expect(within(screen.getByRole('region', { name: 'Sign-in details' })).getByText('alex@example.com')).toBeVisible();
   await user.type(next, 'preview-new');
   await user.type(confirm, 'preview-new');
   await click('Save password');
@@ -218,7 +223,7 @@ it('keeps the current tab signed in after a password change and invalidates olde
   expect(mockReplace).not.toHaveBeenCalled();
   expect(screen.getByRole('status')).toHaveTextContent(/still signed in/i);
   expect(screen.queryByLabelText('Current password')).toBeNull();
-  expect(screen.getByText('alex@example.com')).toBeVisible();
+  expect(within(screen.getByRole('region', { name: 'Sign-in details' })).getByText('alex@example.com')).toBeVisible();
   expect(JSON.stringify([localStorage, sessionStorage])).not.toMatch(/preview-new|preview-old/);
   page.unmount();
 
@@ -237,6 +242,7 @@ it('clears the password draft on cancel without ending the session', async () =>
   const user = userEvent.setup();
   signIn('alex');
   render(<Account />);
+  await user.click(screen.getByRole('button', { name: 'Sign-in & security' }));
   const open = () => user.click(screen.getByRole('button', { name: 'Change password' }));
   await open();
   await user.type(screen.getByLabelText('Current password'), 'preview-old');

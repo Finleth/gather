@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { readProfile } from '../_accounts/Fields';
 import { storageError, updateAccount, type Profile } from '../_accounts/preview';
 import { Icon } from '../_components/Icon';
+import { SuccessToast } from '../_components/SuccessToast';
 
 const profileFields = [
   { name: 'firstName', label: 'First name', autoComplete: 'given-name' },
@@ -15,12 +16,13 @@ export type ProfileProps = {
   onSave?: (profile: Profile, expectedRevision: number) => Promise<void>;
 };
 
-export function ProfileSettings({ account, onSave }: ProfileProps) {
+export function ProfileSettings({ account, onSave, email }: ProfileProps & { email?: string }) {
   const revision = useRef(0);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Profile | null>(null);
   const editing = draft !== null;
   const [error, setError] = useState('');
+  const [saveCount, setSaveCount] = useState(0);
   const editButton = useRef<HTMLButtonElement>(null);
   const firstName = useRef<HTMLInputElement>(null);
   const restoreFocus = useRef(false);
@@ -49,6 +51,7 @@ export function ProfileSettings({ account, onSave }: ProfileProps) {
         await onSave(fields, revision.current);
       } else updateAccount(account.id, fields);
       finish();
+      setSaveCount(count => count + 1);
     } catch (error) {
       setError(!onSave ? storageError : error instanceof ApiError && error.status === 409
         ? 'Your profile changed in another session. Reload to see the latest details.' : message(error));
@@ -58,6 +61,7 @@ export function ProfileSettings({ account, onSave }: ProfileProps) {
   }
 
   return <section className="settings-card" aria-labelledby="profile-heading">
+    {saveCount > 0 && <SuccessToast key={saveCount} text="Profile updated." />}
     <form method="post" onSubmit={save} onKeyDown={event => {
       if (editing && !busy && event.key === 'Escape') finish();
     }}>
@@ -92,6 +96,7 @@ export function ProfileSettings({ account, onSave }: ProfileProps) {
             required={editing && name !== 'phone'} pattern={name === 'phone' ? undefined : '.*\\S.*'} />
         </div>
       ))}
+      {email && <div className="settings-row"><span className="settings-label">Verified email</span><span className="settings-value wrap-anywhere">{email}</span></div>}
       {error && <p role="alert">{error} {onSave && <button type="button" className="auth-link" onClick={() => window.location.reload()}>Reload</button>}</p>}
     </form>
   </section>;

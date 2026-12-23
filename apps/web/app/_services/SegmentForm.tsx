@@ -7,7 +7,8 @@ import type { RecurringService, Slot, Staffing } from './types';
 type Props = {
   services: RecurringService[];
   teams: Team[];
-  peopleCount: number;
+  peopleCount?: number;
+  busy?: boolean;
   slot?: Slot;
   serviceId: string;
   onSave: (slot: Slot) => void;
@@ -20,12 +21,12 @@ function serviceWeeks(service?: RecurringService) {
   return service?.repeatMode === 'weekday' ? service.weeksOfMonth : allWeeks;
 }
 
-export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onSave, onError }: Props) {
+export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onSave, onError, busy = false }: Props) {
   const [parentId, setParentId] = useState(serviceId);
   const parent = services.find(service => service.id === parentId);
   const [name, setName] = useState(slot?.name ?? '');
-  const [teamId, setTeamId] = useState(slot?.teamId ?? teams[0]?.id ?? 'welcome');
-  const [time, setTime] = useState(slot ? toTimeInputValue(slot.time) : '09:00');
+  const [teamId, setTeamId] = useState(slot?.teamId ?? teams[0]?.id ?? '');
+  const [time, setTime] = useState(slot ? toTimeInputValue(slot.time) : toTimeInputValue(parent?.time ?? '09:00'));
   const [weeks, setWeeks] = useState(slot?.weeksOfMonth ?? (slot?.firstOnly ? [1] : serviceWeeks(parent)));
   const [mode, setMode] = useState<Staffing['mode']>(slot?.staffing.mode ?? 'count');
   const [count, setCount] = useState(slot?.staffing.count ?? 1);
@@ -35,6 +36,8 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
     const formatted = formatTimeInputValue(time);
     if (formatted === null) return onError('Choose a valid segment time.');
     if (!parent) return onError('Create or choose a recurring service first.');
+    if (!name.trim() || !teams.some(team => team.id === teamId)) return onError('Enter a segment name and choose a team.');
+    if (mode === 'count' && (!Number.isInteger(count) || count < 1)) return onError('Enter a positive number of people.');
     const included = parent.repeatMode === 'weekday'
       ? weeks.filter(week => parent.weeksOfMonth.includes(week)) : allWeeks;
     if (!included.length) return onError('Choose at least one week when this service occurs.');
@@ -60,9 +63,9 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
       }}>
         {services.map(service => <option key={service.id} value={service.id}>{service.name}</option>)}
       </select></label>
-      <label>Segment name<input required autoFocus placeholder="e.g. Congregational singing" value={name}
+      <label>Segment name<input required maxLength={100} autoFocus placeholder="e.g. Congregational singing" value={name}
         onChange={event => setName(event.target.value)} /></label>
-      <label>Team tag<select value={teamId} onChange={event => setTeamId(event.target.value)}>
+      <label>Team tag<select required value={teamId} onChange={event => setTeamId(event.target.value)}>
         {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
       </select></label>
       <label>Segment time<input type="time" required value={time} onChange={event => setTime(event.target.value)} /></label>
@@ -80,10 +83,10 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
       <label>Staffing<select value={mode} onChange={event => setMode(event.target.value === 'all' ? 'all' : 'count')}>
         <option value="count">Set a number</option><option value="all">All available people</option>
       </select></label>
-      {mode === 'count' ? <label>Number of people per event<input min="1" max={Math.max(peopleCount, 1)} type="number"
+      {mode === 'count' ? <label>Number of people per event<input min="1" max={peopleCount === undefined ? undefined : Math.max(peopleCount, 1)} type="number" required
         value={count} onChange={event => setCount(Number(event.target.value))} /></label>
         : <div className="form-note">Everyone who opts into this segment and has no blackout will be assigned. Percentages won’t be used.</div>}
-      <button className="button primary modal-submit" type="submit">{slot ? 'Save segment' : 'Create segment'} <Icon name="arrow" /></button>
+      <button className="button primary modal-submit" type="submit" disabled={busy || !teams.length}>{slot ? 'Save segment' : 'Create segment'} <Icon name="arrow" /></button>
     </form>
   </>;
 }

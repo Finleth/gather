@@ -30,7 +30,7 @@ export function PasswordSettings({ hasPassword }: { hasPassword: boolean }) {
 
   useEffect(() => {
     if (serverAccounts && !hasPassword && window.location.hash === '#password-setup') {
-      window.history.replaceState(window.history.state, '', window.location.pathname);
+      window.history.replaceState(window.history.state, '', '/account#security');
       rowHeight.current = panel.current?.getBoundingClientRect().height ?? 0;
       setState('open');
     }

@@ -22,6 +22,20 @@
       "when": 1797888952733,
       "tag": "0002_teams",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797971160089,
+      "tag": "0003_services",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797971977979,
+      "tag": "0004_segment_preferences",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,8 @@ import Join from './join/page';
 import Account from './account/page';
 import Forgot from './forgot-password/page';
 import Reset from './reset-password/page';
+import { ServerWorkspace } from './_workspace/ServerWorkspace';
+import PersonPage from './people/[id]/page';
 
 const mockReplace = jest.fn();
 const mockRouter = { replace: mockReplace, push: jest.fn() };
@@ -23,6 +25,9 @@ const publicPerson = ({ id, firstName, lastName, isAdmin }: typeof member) => ({
 const publicMember = publicPerson(member);
 const publicAdmin = { ...publicMember, id: 'ad3d4523-345f-4d4f-9469-e00adfd55dae', firstName: 'Kai', isAdmin: true };
 const memberDirectory = { canManageAccess: false, items: [publicMember, publicAdmin] };
+const eventBadges = ['Pick up donuts', 'Greeter', 'Prelude', 'Orchestra: Hymns 1–3'].map((name, index) => ({
+  id: `41f0cac0-557e-49d4-b2db-a7170eec281${index}`, name,
+}));
 const defaultTeams = [
   { id: '41f0cac0-557e-49d4-b2db-a7170eec2801', name: 'Hospitality', shortName: 'Hospitality', color: '#688573' },
   { id: '41f0cac0-557e-49d4-b2db-a7170eec2802', name: 'Music', shortName: 'Music', color: '#8682a1' },
@@ -33,6 +38,7 @@ const token = 'g'.repeat(43);
 beforeEach(() => {
   global.fetch = http.mockReset();
   mockReplace.mockReset();
+  mockRouter.push.mockReset();
   localStorage.clear();
   sessionStorage.clear();
 });
@@ -125,7 +131,7 @@ it.each([401, 403, 429, 503, 'network'] as const)(
   async failure => {
     http.mockResolvedValue(reply(member));
     render(<Account />);
-    expect(await screen.findByRole('heading', { name: 'Account settings' })).toBeVisible();
+    expect(await screen.findByRole('heading', { name: 'My account' })).toBeVisible();
 
     http.mockImplementation(async path => {
       if (path === '/api/auth/refresh') {
@@ -137,7 +143,7 @@ it.each([401, 403, 429, 503, 'network'] as const)(
     await act(async () => { window.dispatchEvent(new Event('focus')); });
     await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/login'));
     expect(screen.queryByText('Unable to load your account')).toBeNull();
-    expect(screen.queryByRole('heading', { name: 'Account settings' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: 'My account' })).toBeNull();
     expect(http.mock.calls.map(call => call[0])).toContain('/api/auth/refresh');
   },
 );
@@ -157,6 +163,12 @@ it('allows admins to issue an invitation and approve a verified request', async 
     if (url === '/api/me') return reply({ ...member, isAdmin: true });
     if (url === '/api/settings') return reply({ timezone: 'America/Los_Angeles' });
     if (url === '/api/people') return reply({ canManageAccess: true, items: [] });
+    if (url === '/api/teams') return reply({ items: teamRows });
+    if (url === '/api/services') return reply({ items: [{ id: 'eaac35ee-4212-4761-a917-3bdcf4e51171', name: 'Sunday morning service',
+      time: '11:00', repeatMode: 'weekday', day: 0, weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: null, revision: 1,
+      segments: ['Greeter', 'Prelude'].map((name, index) => ({ id: `eaac35ee-4212-4761-a917-3bdcf4e5117${index + 2}`, name,
+        teamId: defaultTeams[index].id, startOffsetMinutes: -15, weeksOfMonth: [1, 2, 3, 4, 5], staffing: { mode: 'count', count: 1 } })),
+    }] });
     if (url.endsWith('rotate')) return reply({ inviteToken: token }, 201);
     if (url.endsWith('/approve')) return reply({ status: 'active' });
     return reply({ items: [{ id: member.id, firstName: 'Kai', lastName: 'Lee', email: member.email }] });
@@ -166,12 +178,14 @@ it('allows admins to issue an invitation and approve a verified request', async 
   await waitFor(() => expect(approvals).toHaveTextContent('1'));
   await user.click(screen.getByRole('button', { name: 'Services' }));
   expect(await screen.findByRole('heading', { name: 'Services' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Wednesday evening' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Sunday morning service' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Wednesday evening' })).toBeNull();
   await user.click(screen.getByRole('button', { name: 'Show segments for Sunday morning service' }));
   expect(screen.getByText('Greeter')).toBeInTheDocument();
   expect(screen.getByText('Prelude')).toBeInTheDocument();
-  expect(screen.queryByRole('button', { name: /Edit service|Add segment/ })).toBeNull();
-  await user.selectOptions(screen.getByLabelText('Filter service segments by team'), 'music');
+  expect(screen.getByRole('button', { name: 'Edit service' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: 'Add segment' })).toBeEnabled();
+  await user.selectOptions(screen.getByLabelText('Filter service segments by team'), defaultTeams[1].id);
   expect(screen.queryByText('Greeter')).toBeNull();
   expect(screen.getByText('Prelude')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'People' }));
@@ -231,6 +245,7 @@ it('shows Google linking as unavailable under Sign-in details for server account
   const user = userEvent.setup();
   http.mockResolvedValue(reply(member));
   render(<Account />);
+  await user.click(await screen.findByRole('button', { name: 'Sign-in & security' }));
   const details = within(await screen.findByRole('region', { name: 'Sign-in details' }));
   expect(details.getByText('Google')).toBeVisible();
   const link = details.getByRole('button', { name: 'Link Google' });
@@ -239,7 +254,7 @@ it('shows Google linking as unavailable under Sign-in details for server account
   expect(details.getByText('Unavailable')).toBeVisible();
   await user.click(link);
   expect(screen.queryByRole('group', { name: 'Sample Google accounts' })).toBeNull();
-  expect(http.mock.calls.map(([url]) => url)).toEqual(['/api/me']);
+  expect(http.mock.calls.every(([url]) => url === '/api/me')).toBe(true);
 });
 
 it('preserves the password change confirmation when notifying other tabs', async () => {
@@ -258,6 +273,7 @@ it('preserves the password change confirmation when notifying other tabs', async
     const user = userEvent.setup();
     http.mockImplementation(async (url: string) => url === '/api/me/password' ? reply(null, 204) : reply(member));
     render(<Account />);
+    await user.click(await screen.findByRole('button', { name: 'Sign-in & security' }));
     await user.click(await screen.findByRole('button', { name: 'Change password' }));
     await user.type(screen.getByLabelText('Current password'), 'old-password');
     await user.type(screen.getByLabelText('New password'), 'new-password');
@@ -282,7 +298,7 @@ it('shows real teams and sample schedules without preview users, assignments or 
   render(<Dashboard />);
   const nav = within(await screen.findByRole('navigation', { name: 'Main navigation' }));
   expect(nav.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
-  const accountLink = screen.getByRole('link', { name: 'Cleo Lee account settings' });
+  const accountLink = screen.getByRole('link', { name: 'Cleo Lee My account' });
   expect(accountLink).toHaveAttribute('href', '/account');
   expect(accountLink).not.toHaveTextContent('•••');
   expect(accountLink).not.toHaveAttribute('aria-haspopup');
@@ -315,7 +331,7 @@ it('shows real teams and sample schedules without preview users, assignments or 
   expect(document.querySelector('[aria-current=date]')).toHaveAttribute('aria-pressed', 'true');
   await user.click(nav.getByText('People'));
   const table = await screen.findByRole('table');
-  for (const column of ['Person', 'Events', 'Teams', 'Unavailable', 'Role', 'Status']) {
+  for (const column of ['Person', 'Serving', 'Teams', 'Unavailable', 'Role', 'Status']) {
     expect(within(table).getByRole('columnheader', { name: column })).toBeInTheDocument();
   }
   expect(within(table).getByText('Kai Lee')).toBeVisible();
@@ -325,7 +341,11 @@ it('shows real teams and sample schedules without preview users, assignments or 
   expect(screen.queryByText(/^\d+ active$/)).toBeNull();
   expect(screen.queryByRole('columnheader', { name: 'Edit profile' })).toBeNull();
   expect(screen.queryByText(member.email)).toBeNull();
-  expect(within(table).queryByRole('button')).toBeNull();
+  const expand = within(table).getByRole('button', { name: 'Serving details for Kai Lee' });
+  expect(expand).toHaveAttribute('aria-expanded', 'false');
+  expect(expand.closest('td')).toBe(expand.closest('tr')?.lastElementChild);
+  expect(expand).toHaveClass('directory-action');
+  expect(screen.getByRole('columnheader', { name: 'Actions' })).toHaveClass('w-px');
   expect(screen.queryByRole('button', { name: /View profile for/ })).toBeNull();
   expect(screen.queryByText(/Demo Volunteer|Invite someone|Emily Chen|Sample data/i)).toBeNull();
   await user.click(nav.getByText('Teams'));
@@ -460,10 +480,10 @@ it('groups account settings and sign out in the avatar dropdown and dismisses it
   render(<Dashboard />);
   const toggle = await screen.findByRole('button', { name: 'Account menu', expanded: false });
   expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
-  expect(screen.queryByRole('link', { name: 'Account settings' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'My account' })).toBeNull();
   await user.click(toggle);
   expect(toggle).toHaveAttribute('aria-expanded', 'true');
-  const settings = screen.getByRole('link', { name: 'Account settings' });
+  const settings = screen.getByRole('link', { name: 'My account' });
   expect(settings).toHaveAttribute('href', '/account');
   await user.tab();
   expect(settings).toHaveFocus();
@@ -484,10 +504,10 @@ it('keeps settings in the workspace and sends navigation back to the dashboard',
   const user = userEvent.setup();
   http.mockResolvedValue(reply(member));
   render(<Account />);
-  expect(await screen.findByRole('heading', { name: 'Account settings' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'My account' })).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Account menu' }));
-  expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('link', { name: 'Cleo Lee account settings' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: 'My account' })).toHaveAttribute('aria-current', 'page');
+  expect(screen.getByRole('link', { name: 'Cleo Lee My account' })).toHaveAttribute('aria-current', 'page');
   await user.click(screen.getByRole('button', { name: 'Teams' }));
   expect(mockRouter.push).toHaveBeenCalledWith('/#teams');
 });
@@ -517,7 +537,7 @@ it('keeps one profile action per directory row and manages access inside the pro
     if (path === '/api/settings') return reply({ timezone: 'America/Los_Angeles' });
     return reply({ items: [] });
   });
-  render(<Dashboard />);
+  const view = render(<Dashboard />);
   await user.click(await screen.findByRole('button', { name: 'Account approvals' }));
   expect(screen.queryByRole('button', { name: 'Manage account access' })).toBeNull();
   expect(http.mock.calls.some(([url]) => url === '/api/admin/users')).toBe(false);
@@ -526,14 +546,15 @@ it('keeps one profile action per directory row and manages access inside the pro
   const directory = await screen.findByRole('table');
   // Keep the visually hidden profile header inside the scrollable table on mobile.
   expect(directory.parentElement).toHaveClass('relative', 'overflow-x-auto');
-  for (const column of ['Person', 'Events', 'Teams', 'Unavailable', 'Role', 'Status', 'Edit profile']) {
+  for (const column of ['Person', 'Serving', 'Teams', 'Unavailable', 'Role', 'Status', 'Edit profile']) {
     expect(within(directory).getByRole('columnheader', { name: column })).toBeInTheDocument();
   }
   expect(await screen.findByText('Kai Lee')).toBeVisible();
   const kai = within(directory).getByRole('row', { name: /Kai Lee/ });
   expect(within(kai).getByText('Member')).toBeVisible();
   expect(within(kai).getByText('Active')).toBeVisible();
-  expect(within(kai).getAllByText('—')).toHaveLength(2);
+  expect(within(kai).getAllByText('—')).toHaveLength(1);
+  expect(within(kai).getByText('No segments')).toBeVisible();
   expect(within(kai).getByText('None')).toBeVisible();
   expect(screen.getByRole('combobox', { name: 'Filter people by team' })).toBeDisabled();
   expect(screen.getByText('2 people')).toBeVisible();
@@ -542,47 +563,49 @@ it('keeps one profile action per directory row and manages access inside the pro
   expect(screen.getByText('1 active admin')).toBeVisible();
   const rowButtons = within(directory).getAllByRole('button');
   expect(rowButtons).toHaveLength(2);
-  for (const button of rowButtons) expect(button.querySelector('svg')).toBeInTheDocument();
+  for (const button of rowButtons) {
+    expect(button.querySelector('svg')).toBeInTheDocument();
+    expect(button).toHaveClass('directory-action');
+  }
   expect(within(directory).queryByRole('button', { name: /Make .*|Suspend |Reactivate / })).toBeNull();
-  await user.click(within(directory).getByRole('button', { name: 'View profile for Cleo Lee' }));
-  const ownerProfile = within(await screen.findByRole('dialog'));
-  expect(await ownerProfile.findByRole('button', { name: 'Make Cleo Lee a member' })).toBeDisabled();
-  expect(ownerProfile.getByRole('button', { name: 'Suspend Cleo Lee' })).toBeDisabled();
-  await user.click(ownerProfile.getByRole('button', { name: 'Cancel' }));
-  await user.click(within(kai).getByRole('button', { name: 'View profile for Kai Lee' }));
-  const dialog = within(await screen.findByRole('dialog'));
-  await user.type(await dialog.findByLabelText('Phone'), '555-0100');
-  await user.click(dialog.getByRole('button', { name: 'Make Kai Lee an admin' }));
-  expect(dialog.getByRole('heading', { name: 'Make an admin' })).toBeVisible();
-  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+  const ownAction = within(directory).getByRole('button', { name: 'My account for Cleo Lee' });
+  expect(ownAction.closest('td')).toBe(ownAction.closest('tr')?.lastElementChild);
+  expect(ownAction.querySelectorAll('svg circle')).toHaveLength(2);
+  await user.click(ownAction);
+  expect(mockRouter.push).toHaveBeenCalledWith('/account');
+  view.rerender(<ServerWorkspace settings />);
+  expect(await screen.findByRole('button', { name: 'Make Cleo Lee a member' })).toBeDisabled();
+  expect(screen.getByRole('button', { name: 'Suspend Cleo Lee' })).toBeDisabled();
+  view.rerender(<ServerWorkspace personId={row.id} />);
+  await user.type(await screen.findByLabelText('Phone'), '555-0100');
+  await user.click(screen.getByRole('button', { name: 'Make Kai Lee an admin' }));
+  expect(screen.getByRole('heading', { name: 'Make an admin' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Cancel action' }));
   expect(http.mock.calls.some(([url]) => url === endpoint)).toBe(false);
-  expect(dialog.getByLabelText('Phone')).toHaveValue('555-0100');
-  await user.click(dialog.getByRole('button', { name: 'Make Kai Lee an admin' }));
-  fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
-  expect(screen.getByRole('dialog')).toBeVisible();
-  expect(dialog.getByLabelText('Phone')).toHaveValue('555-0100');
-  expect(http.mock.calls.some(([url]) => url === endpoint)).toBe(false);
-  await user.click(dialog.getByRole('button', { name: 'Make Kai Lee an admin' }));
-  await user.click(dialog.getByRole('button', { name: 'Confirm' }));
-  expect(await screen.findByText('2 active admins')).toBeVisible();
-  expect(within(kai).getByText('Admin')).toBeVisible();
+  expect(screen.getByLabelText('Phone')).toHaveValue('555-0100');
+  await user.click(screen.getByRole('button', { name: 'Make Kai Lee an admin' }));
+  await user.click(screen.getByRole('button', { name: 'Confirm' }));
+  expect(await screen.findByText('Admin access granted.')).toBeVisible();
   expect(http).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({ status: 'active', isAdmin: true, expectedRevision: 1 }) }));
-  // Admins are protected at two. A real race can still cause a stale response.
-  expect(await dialog.findByRole('button', { name: 'Suspend Kai Lee' })).toBeDisabled();
-  expect(dialog.getByLabelText('Phone')).toHaveValue('555-0100');
-  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Suspend Kai Lee' })).toBeDisabled());
+  expect(screen.getByLabelText('Phone')).toHaveValue('555-0100');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/#people');
+  window.history.replaceState(null, '', '/#people');
+  view.rerender(<Dashboard />);
+  view.rerender(<ServerWorkspace personId={row.id} />);
+  expect(await screen.findByLabelText('Phone')).toHaveValue('');
   Object.assign(row, { isAdmin: false, revision: 3 });
   await act(async () => { window.dispatchEvent(new Event('focus')); });
-  await user.click(within(kai).getByRole('button', { name: 'View profile for Kai Lee' }));
-  const editing = within(await screen.findByRole('dialog'));
-  const suspend = await editing.findByRole('button', { name: 'Suspend Kai Lee' });
-  expect(suspend).toBeEnabled();
+  const suspend = await screen.findByRole('button', { name: 'Suspend Kai Lee' });
+  await waitFor(() => expect(suspend).toBeEnabled());
   await user.click(suspend);
-  await user.click(editing.getByRole('button', { name: 'Confirm' }));
-  expect(await editing.findByRole('alert')).toHaveTextContent(/account changed/i);
-  expect(editing.getByRole('button', { name: 'Suspend Kai Lee' })).toBeDisabled();
-  await user.click(editing.getByRole('button', { name: 'Reload latest' }));
-  await waitFor(() => expect(editing.getByRole('button', { name: 'Suspend Kai Lee' })).toBeEnabled());
+  await user.click(screen.getByRole('button', { name: 'Confirm' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/account changed/i);
+  expect(screen.getByRole('button', { name: 'Suspend Kai Lee' })).toBeDisabled();
+  await user.click(screen.getByRole('button', { name: 'Reload latest' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Suspend Kai Lee' })).toBeEnabled());
 });
 
 it('opens private profiles for admins, preserves a stale draft and refreshes the directory after editing', async () => {
@@ -609,45 +632,49 @@ it('opens private profiles for admins, preserves a stale draft and refreshes the
     return reply({ items: [] });
   });
   window.history.replaceState(null, '', '/#people');
-  render(<Dashboard />);
+  const view = render(<Dashboard />);
   const viewProfile = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
   expect(screen.queryByText('555-0100')).toBeNull();
   expect(http.mock.calls.some(([path]) => path === endpoint)).toBe(false);
   await user.click(viewProfile);
-  const dialog = within(await screen.findByRole('dialog'));
-  const first = await dialog.findByLabelText('First name');
+  expect(mockRouter.push).toHaveBeenCalledWith(`/people/${profile.id}`);
+  view.rerender(<ServerWorkspace personId={profile.id} />);
+  let first = await screen.findByLabelText('First name');
   expect(first).toHaveValue('Kai');
-  expect(dialog.getByLabelText('Last name')).toHaveValue('Lee');
-  expect(dialog.getByLabelText('Phone')).toHaveValue('555-0100');
-  expect(dialog.getByLabelText('Email')).toHaveAttribute('readonly');
-  expect(dialog.getByText('Member')).toBeVisible();
-  expect(dialog.getByText('Active')).toBeVisible();
+  expect(screen.getByLabelText('Last name')).toHaveValue('Lee');
+  expect(screen.getByLabelText('Phone')).toHaveValue('555-0100');
+  expect(screen.getByLabelText('Email')).toHaveAttribute('readonly');
+  expect(screen.getByText('Member')).toBeVisible();
+  expect(screen.getByText('Active')).toBeVisible();
   await user.clear(first);
   await user.type(first, 'Unsaved');
-  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
-  expect(screen.queryByRole('dialog')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/#people');
   expect(http.mock.calls.filter(([path, options]) => path === endpoint && options.method === 'PATCH')).toHaveLength(0);
-
-  await user.click(viewProfile);
-  const editing = within(await screen.findByRole('dialog'));
-  const editableName = await editing.findByLabelText('First name');
-  expect(editableName).toHaveValue('Kai');
-  await user.clear(editableName);
-  await user.type(editableName, 'Draft');
+  view.rerender(<Dashboard />);
+  view.rerender(<ServerWorkspace personId={profile.id} />);
+  first = await screen.findByLabelText('First name');
+  expect(first).toHaveValue('Kai');
+  await user.clear(first);
+  await user.type(first, 'Draft');
   profile = { ...profile, firstName: 'Updated elsewhere', revision: 2 };
   await act(async () => { window.dispatchEvent(new Event('focus')); });
-  expect(editableName).toHaveValue('Draft');
-  await user.click(editing.getByRole('button', { name: 'Save changes' }));
-  expect(await editing.findByRole('alert')).toHaveTextContent(/profile changed/i);
-  expect(editableName).toHaveValue('Draft');
-  await user.click(editing.getByRole('button', { name: 'Reload latest' }));
-  await waitFor(() => expect(editing.getByLabelText('First name')).toHaveValue('Updated elsewhere'));
-  await user.clear(editing.getByLabelText('First name'));
-  await user.type(editing.getByLabelText('First name'), 'Kim');
-  await user.clear(editing.getByLabelText('Phone'));
-  await user.click(editing.getByRole('button', { name: 'Save changes' }));
-  expect(await screen.findByRole('status')).toHaveTextContent('Profile updated.');
+  expect(first).toHaveValue('Draft');
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/profile changed/i);
+  expect(first).toHaveValue('Draft');
+  await user.click(screen.getByRole('button', { name: 'Reload latest' }));
+  await waitFor(() => expect(first).toHaveValue('Updated elsewhere'));
+  await user.clear(first);
+  await user.type(first, 'Kim');
+  await user.clear(screen.getByLabelText('Phone'));
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('Profile updated.')).toHaveClass('toast');
+  expect(screen.getByRole('status')).toHaveTextContent('Profile updated.');
+  expect(await screen.findByRole('heading', { name: 'Kim Lee' })).toBeVisible();
   expect(screen.queryByRole('dialog')).toBeNull();
+  window.history.replaceState(null, '', '/#people');
+  view.rerender(<Dashboard />);
   expect(await screen.findByRole('button', { name: 'View profile for Kim Lee' })).toBeVisible();
   expect(http).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({
     firstName: 'Kim', lastName: 'Lee', phone: '', expectedRevision: 2, teamIds: [],
@@ -660,35 +687,55 @@ it('lets admins select and clear memberships with the team checkboxes in a perso
   const ownerRow = { ...publicPerson(owner), email: owner.email, revision: 1, teamIds: [] };
   let subject = { ...publicAdmin, isAdmin: false, email: 'kai@example.test', revision: 1, teamIds: [defaultTeams[1].id] };
   const endpoint = `/api/admin/users/${subject.id}/profile`;
+  const greeter = { id: 'eaac35ee-4212-4761-a917-3bdcf4e51171', name: 'Greeter', teamId: defaultTeams[0].id,
+    teamName: 'Hospitality', serviceId: 'eaac35ee-4212-4761-a917-3bdcf4e51173', serviceName: 'Sunday morning service', staffingMode: 'count' };
+  let preferences: unknown[] = [];
   http.mockImplementation(async (path, options) => {
     if (path === '/api/me') return reply(owner);
     if (path === '/api/people') return reply({ canManageAccess: true, teams: defaultTeams, items: [ownerRow, subject] });
     if (path === endpoint && options.method === 'PATCH') {
       const input = JSON.parse(options.body);
+      preferences = input.preferences ?? preferences;
       subject = { ...subject, firstName: input.firstName, lastName: input.lastName, teamIds: input.teamIds, revision: subject.revision + 1 };
     }
-    if (path === endpoint) return reply({ ...subject, phone: null, teams: defaultTeams });
+    if (path === endpoint) return reply({ ...subject, phone: null, teams: defaultTeams, segments: [greeter], preferences });
     return reply({ items: [] });
   });
   window.history.replaceState(null, '', '/#people');
-  render(<Dashboard />);
+  const view = render(<Dashboard />);
   const open = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
   await user.click(open);
-  const dialog = within(await screen.findByRole('dialog'));
-  const teams = within(await dialog.findByRole('group', { name: 'Teams' }));
+  expect(mockRouter.push).toHaveBeenCalledWith(`/people/${subject.id}`);
+  view.rerender(<ServerWorkspace personId={subject.id} />);
+  let teams = within(await screen.findByRole('group', { name: 'Teams' }));
   expect(teams.getByRole('checkbox', { name: 'Music' })).toBeChecked();
   expect(teams.getByRole('checkbox', { name: 'Hospitality' })).not.toBeChecked();
   await user.click(teams.getByRole('checkbox', { name: 'Hospitality' }));
-  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+  await user.click(screen.getByRole('button', { name: 'Back' }));
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/#people');
   expect(http.mock.calls.some(([path, options]) => path === endpoint && options.method === 'PATCH')).toBe(false);
-  await user.click(open);
-  const editing = within(await screen.findByRole('dialog'));
-  const selection = within(await editing.findByRole('group', { name: 'Teams' }));
-  expect(selection.getByRole('checkbox', { name: 'Hospitality' })).not.toBeChecked();
-  await user.click(selection.getByRole('checkbox', { name: 'Hospitality' }));
-  await user.click(selection.getByRole('checkbox', { name: 'Music' }));
-  await user.click(editing.getByRole('button', { name: 'Save changes' }));
-  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  view.rerender(<Dashboard />);
+  view.rerender(<ServerWorkspace personId={subject.id} />);
+  teams = within(await screen.findByRole('group', { name: 'Teams' }));
+  expect(teams.getByRole('checkbox', { name: 'Hospitality' })).not.toBeChecked();
+  await user.click(teams.getByRole('checkbox', { name: 'Hospitality' }));
+  await user.click(teams.getByRole('checkbox', { name: 'Music' }));
+  const optIn = screen.getByRole('checkbox', { name: /Greeter/ });
+  expect(optIn).not.toBeChecked();
+  await user.click(optIn);
+  fireEvent.change(screen.getByRole('slider', { name: /Greeter frequency/ }), { target: { value: '75' } });
+  expect(screen.getByLabelText('Phone')).toBeVisible();
+  const slider = screen.getByRole('slider', { name: /Greeter frequency/ });
+  expect(slider).toHaveValue('75');
+  const segmentRow = optIn.closest('.segment-preference-row');
+  expect(segmentRow).toContainElement(slider);
+  expect(segmentRow?.querySelector('.segment-preference-copy')?.textContent).toContain('Sunday morning service');
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('Profile updated.')).toHaveClass('toast');
+  expect(screen.getByRole('status')).toHaveTextContent('Profile updated.');
+  window.history.replaceState(null, '', '/#people');
+  view.rerender(<Dashboard />);
+  await screen.findByRole('row', { name: /Kai Lee/ });
   const row = within(screen.getByRole('row', { name: /Kai Lee/ }));
   const hospitalityBadge = await row.findByText('Hospitality');
   expect(hospitalityBadge).toBeVisible();
@@ -698,6 +745,7 @@ it('lets admins select and clear memberships with the team checkboxes in a perso
   expect(row.queryByText('Music')).toBeNull();
   expect(http).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({
     firstName: 'Kai', lastName: 'Lee', phone: '', expectedRevision: 1, teamIds: [defaultTeams[0].id],
+    preferences: [{ segmentId: greeter.id, teamId: greeter.teamId, frequencyPercent: 75 }],
   }) }));
 });
 
@@ -717,44 +765,52 @@ it('opens admin profiles from responsive cards and switches back to the desktop 
     http.mockImplementation(async path => reply(path === '/api/me' ? owner : path === '/api/people'
       ? { canManageAccess: true, items: [ownerRow, subject] } : path.endsWith('/profile') ? { ...subject, phone: '555-0100' } : { items: [] }));
     window.history.replaceState(null, '', '/#people');
-    render(<Dashboard />);
+    const view = render(<Dashboard />);
     const card = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
     expect(screen.queryByRole('table')).toBeNull();
     expect(card).toHaveTextContent('kai@example.test');
     expect(card).toHaveTextContent('Member');
     expect(card).toHaveTextContent('Suspended');
-    expect(within(card).getByText('Events')).toBeVisible();
+    expect(within(card).getByText('Serving')).toBeVisible();
     expect(within(card).getByText('Teams')).toBeVisible();
-    expect(within(card).getAllByText('—')).toHaveLength(1);
+    expect(within(card).getByText('No segments')).toBeVisible();
     expect(within(card).getByText('None')).toBeVisible();
     expect(within(card).queryByRole('button')).toBeNull();
     await user.click(card);
-    const dialog = within(await screen.findByRole('dialog'));
-    expect(await dialog.findByLabelText('Phone')).toHaveValue('555-0100');
-    expect(dialog.getByRole('button', { name: 'Reactivate Kai Lee' })).toBeEnabled();
-    await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+    expect(mockRouter.push).toHaveBeenCalledWith(`/people/${subject.id}`);
+    view.rerender(<ServerWorkspace personId={subject.id} />);
+    expect(await screen.findByLabelText('Phone')).toHaveValue('555-0100');
+    expect(screen.getByRole('button', { name: 'Reactivate Kai Lee' })).toBeEnabled();
+    window.history.replaceState(null, '', '/#people');
+    view.rerender(<Dashboard />);
     act(() => { compact = false; listeners.forEach(listener => listener()); });
     expect(await screen.findByRole('table')).toBeVisible();
     expect(card).not.toBeInTheDocument();
   } finally { window.matchMedia = original; }
 });
 
-it('opens read-only member profiles from cards without requesting private account data', async () => {
+it('expands serving details from member cards without requesting private account data', async () => {
   const original = window.matchMedia;
   window.matchMedia = jest.fn().mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
   try {
     const user = userEvent.setup();
     http.mockImplementation(async path => reply(path === '/api/people' ? { ...memberDirectory, teams: defaultTeams,
-      items: [{ ...publicMember, teamIds: [] }, { ...publicAdmin, teamIds: defaultTeams.map(team => team.id) }] } : member));
+      items: [{ ...publicMember, teamIds: [] }, { ...publicAdmin, teamIds: defaultTeams.map(team => team.id), eventBadges: eventBadges.map(badge => ({ ...badge, details: { serviceId: member.id, serviceName: 'Sunday morning service', teamId: defaultTeams[1].id, time: '10:50', repeatMode: 'weekday', day: 0, dayOfMonth: null, weeksOfMonth: [2] } })) }] } : path === '/api/me/participation'
+      ? { revision: 1, segments: [], preferences: [] } : member));
     window.history.replaceState(null, '', '/#people');
     render(<Dashboard />);
-    const card = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
+    const card = await screen.findByRole('button', { name: 'Serving details for Kai Lee' });
     expect(screen.queryByRole('table')).toBeNull();
     expect(card).toHaveTextContent('Admin');
     expect(card).toHaveTextContent('Active');
-    expect(within(card).getByText('Events')).toBeVisible();
+    expect(within(card).getByText('Serving')).toBeVisible();
     expect(within(card).getByText('Teams')).toBeVisible();
-    expect(within(card).getAllByText('—')).toHaveLength(1);
+    for (const badge of eventBadges.slice(0, 3)) {
+      expect(within(card).getByText(badge.name)).toHaveClass('soft-pill', 'green-pill', 'compact-pill');
+    }
+    expect(within(card).getByText('+1 more')).toBeVisible();
+    expect(within(card).queryByText(eventBadges[3].name)).toBeNull();
+    expect(within(card).queryByRole('button')).toBeNull();
     for (const team of defaultTeams) {
       const badge = within(card).getByText(team.shortName);
       expect(badge).toBeVisible();
@@ -764,19 +820,84 @@ it('opens read-only member profiles from cards without requesting private accoun
     }
     expect(screen.queryByText(member.email)).toBeNull();
     await user.click(card);
-    const dialog = within(await screen.findByRole('dialog'));
-    expect(dialog.getByRole('heading', { name: 'Profile for Kai Lee' })).toBeVisible();
-    expect(dialog.getByText('Admin')).toBeVisible();
-    expect(dialog.queryByLabelText('Phone')).toBeNull();
-    expect(dialog.queryByText('Account access')).toBeNull();
-    await user.click(dialog.getByRole('button', { name: 'Close' }));
-    await user.click(screen.getByRole('button', { name: 'View profile for Cleo Lee' }));
-    expect(within(screen.getByRole('dialog')).getByRole('link', { name: 'Account settings' })).toHaveAttribute('href', '/account');
-    expect(http.mock.calls.some(([path]) => path.startsWith('/api/admin/'))).toBe(false);
+    expect(card).toHaveAttribute('aria-expanded', 'true');
+    const expandedDetails = screen.getByRole('region', { name: 'Serving details for Kai Lee' });
+    expect(card.closest('.person-card')).toContainElement(expandedDetails);
+    expect(document.getElementById(card.getAttribute('aria-controls')!)).toContainElement(expandedDetails);
+    expect(within(card).queryByText('+1 more')).toBeNull();
+    expect(within(card).queryByText(eventBadges[0].name)).toBeNull();
+    const details = within(expandedDetails);
+    expect(details.getByText('Sunday morning service')).toBeVisible();
+    expect(details.getByRole('list')).toHaveClass('flex-col');
+    const detailRows = details.getAllByRole('listitem');
+    expect(detailRows).toHaveLength(eventBadges.length);
+    detailRows.forEach((row, index) => expect(row).toHaveTextContent(eventBadges[index].name));
+    expect(details.getAllByText('10:50 AM')).toHaveLength(4);
+    expect(details.getAllByText('2nd Sunday')).toHaveLength(4);
+    expect(mockRouter.push).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Phone')).toBeNull();
+    expect(http.mock.calls.some(([path]) => path.startsWith('/api/admin/') || path === '/api/me/participation')).toBe(false);
+    await user.click(card);
+    expect(screen.queryByRole('region', { name: 'Serving details for Kai Lee' })).toBeNull();
+    expect(within(card).getByText('+1 more')).toBeVisible();
+    const ownCard = screen.getByRole('button', { name: 'My account for Cleo Lee' });
+    expect(ownCard.querySelectorAll('.person-card-arrow svg circle')).toHaveLength(2);
+    await user.click(ownCard);
+    expect(mockRouter.push).toHaveBeenCalledWith('/account');
   } finally { window.matchMedia = original; }
 });
 
-it('keeps local server account cards ready for events and teams without example assignments', async () => {
+it.each([false, true])('shows saved event badges with per-person expansion (admin: %s)', async isAdmin => {
+  const user = userEvent.setup();
+  const viewer = { ...member, isAdmin };
+  const items = [{ ...publicMember, isAdmin, eventBadges: [] }, { ...publicAdmin, eventBadges }];
+  http.mockImplementation(async path => reply(path === '/api/people' ? {
+    canManageAccess: isAdmin,
+    items: isAdmin ? items.map(person => ({ ...person, email: `${person.firstName}@example.test`, revision: 1 })) : items,
+  } : path === '/api/settings' ? { timezone: 'America/Los_Angeles' } : viewer));
+  window.history.replaceState(null, '', '/#people');
+  render(<Dashboard />);
+  const row = within(await screen.findByRole('row', { name: /Kai Lee/ }));
+  expect(screen.getByRole('columnheader', { name: 'Person' })).toHaveClass('w-[24%]');
+  expect(screen.getByRole('columnheader', { name: 'Serving' })).toHaveClass('w-[28%]');
+  expect(screen.getByRole('columnheader', { name: 'Teams' })).toHaveClass('w-[16%]');
+  if (isAdmin) expect(screen.getByRole('columnheader', { name: 'Edit profile' })).toHaveClass('w-px');
+  else expect(screen.getByRole('columnheader', { name: 'Actions' })).toHaveClass('w-px');
+  for (const badge of eventBadges.slice(0, 3)) {
+    expect(row.getByText(badge.name)).toHaveClass('soft-pill', 'green-pill', 'compact-pill');
+  }
+  expect(row.queryByText(eventBadges[3].name)).toBeNull();
+  if (isAdmin) {
+    const more = row.getByRole('button', { name: '+1 more serving segments for Kai Lee' });
+    expect(more).toHaveAttribute('aria-expanded', 'false');
+    await user.click(more);
+    expect(row.getByText(eventBadges[3].name)).toBeVisible();
+    await user.click(row.getByRole('button', { name: 'Show less for Kai Lee' }));
+    expect(row.queryByText(eventBadges[3].name)).toBeNull();
+  } else {
+    const expand = row.getByRole('button', { name: 'Serving details for Kai Lee' });
+    expect(expand.closest('td')).toBe(expand.closest('tr')?.lastElementChild);
+    expect(expand.querySelector('svg path[d="m6 9 6 6 6-6"]')).toBeInTheDocument();
+    await user.click(expand);
+    const details = within(screen.getByRole('region', { name: 'Serving details for Kai Lee' }));
+    expect(details.getByRole('list')).toHaveClass('flex-col');
+    const detailRows = details.getAllByRole('listitem');
+    expect(detailRows).toHaveLength(eventBadges.length);
+    detailRows.forEach((row, index) => expect(row).toHaveTextContent(eventBadges[index].name));
+    expect(expand).toHaveAttribute('aria-expanded', 'true');
+    await user.click(row.getByText('Kai Lee'));
+    expect(screen.queryByRole('region', { name: 'Serving details for Kai Lee' })).toBeNull();
+  }
+  expect(within(screen.getByRole('row', { name: /Cleo Lee/ })).getByText('No segments')).toBeVisible();
+  expect(mockRouter.push).not.toHaveBeenCalled();
+  const ownAction = screen.getByRole('button', { name: 'My account for Cleo Lee' });
+  expect(ownAction.closest('td')).toBe(ownAction.closest('tr')?.lastElementChild);
+  expect(ownAction.querySelectorAll('svg circle')).toHaveLength(2);
+  await user.click(ownAction);
+  expect(mockRouter.push).toHaveBeenCalledWith('/account');
+});
+
+it('shows empty event badges and teams without example assignments', async () => {
   const original = window.matchMedia;
   const environment = jest.replaceProperty(process, 'env', { ...process.env, NODE_ENV: 'development' });
   window.matchMedia = jest.fn().mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
@@ -784,13 +905,13 @@ it('keeps local server account cards ready for events and teams without example 
     http.mockImplementation(async path => reply(path === '/api/people' ? memberDirectory : member));
     window.history.replaceState(null, '', '/#people');
     render(<Dashboard />);
-    const first = within(await screen.findByRole('button', { name: 'View profile for Cleo Lee' }));
-    const second = within(screen.getByRole('button', { name: 'View profile for Kai Lee' }));
+    const first = within(await screen.findByRole('button', { name: 'My account for Cleo Lee' }));
+    const second = within(screen.getByRole('button', { name: 'Serving details for Kai Lee' }));
     expect(screen.queryByText('Example badges')).toBeNull();
     for (const card of [first, second]) {
-      expect(card.getByText('Events')).toBeVisible();
+      expect(card.getByText('Serving')).toBeVisible();
       expect(card.getByText('Teams')).toBeVisible();
-      expect(card.getAllByText('—')).toHaveLength(1);
+      expect(card.getByText('No segments')).toBeVisible();
       expect(card.getByText('None')).toBeVisible();
       expect(card.queryByText(/Orchestra|Room setup|Pick up donuts|Welcome|Music|Operations/)).toBeNull();
     }
@@ -828,28 +949,232 @@ it('reactivates suspended accounts and removes admin controls after self-demotio
     }
     return reply({ items: [] });
   });
-  render(<Dashboard />);
-  await user.click(await screen.findByRole('button', { name: 'People' }));
-  await user.click(await screen.findByRole('button', { name: 'View profile for Pat Lee' }));
-  const profile = within(await screen.findByRole('dialog'));
-  await user.click(await profile.findByRole('button', { name: 'Reactivate Pat Lee' }));
-  await user.click(profile.getByRole('button', { name: 'Confirm' }));
-  expect(await profile.findByRole('button', { name: 'Suspend Pat Lee' })).toBeEnabled();
-  await user.click(profile.getByRole('button', { name: 'Suspend Pat Lee' }));
-  await user.click(profile.getByRole('button', { name: 'Confirm' }));
-  expect(await profile.findByRole('button', { name: 'Reactivate Pat Lee' })).toBeEnabled();
-  await user.click(profile.getByRole('button', { name: 'Cancel' }));
-  await user.click(screen.getByRole('button', { name: 'View profile for Cleo Lee' }));
-  const ownerProfile = within(await screen.findByRole('dialog'));
-  await user.click(await ownerProfile.findByRole('button', { name: 'Make Cleo Lee a member' }));
-  await user.click(ownerProfile.getByRole('button', { name: 'Confirm' }));
+  const view = render(<ServerWorkspace personId={subject.id} />);
+  const reactivate = await screen.findByRole('button', { name: 'Reactivate Pat Lee' });
+  expect(reactivate).toHaveClass('secondary');
+  expect(reactivate).not.toHaveClass('danger');
+  await user.click(reactivate);
+  expect(screen.getByRole('button', { name: 'Confirm' })).toHaveClass('primary');
+  await user.click(screen.getByRole('button', { name: 'Confirm' }));
+  const suspend = await screen.findByRole('button', { name: 'Suspend Pat Lee' });
+  expect(suspend).toBeEnabled();
+  expect(suspend).toHaveClass('danger');
+  await user.click(suspend);
+  expect(screen.getByRole('button', { name: 'Confirm' })).toHaveClass('danger');
+  await user.click(screen.getByRole('button', { name: 'Confirm' }));
+  expect(await screen.findByRole('button', { name: 'Reactivate Pat Lee' })).toBeEnabled();
+  view.rerender(<ServerWorkspace settings />);
+  await user.click(await screen.findByRole('button', { name: 'Make Cleo Lee a member' }));
+  await user.click(screen.getByRole('button', { name: 'Confirm' }));
+  await waitFor(() => expect(screen.queryByRole('navigation', { name: 'Admin navigation' })).toBeNull());
+  expect(screen.queryByRole('button', { name: 'Make Cleo Lee an admin' })).toBeNull();
+  expect(await screen.findByRole('heading', { name: 'My account' })).toBeVisible();
+  window.history.replaceState(null, '', '/#people');
+  view.rerender(<Dashboard />);
   const directory = await screen.findByRole('table');
   expect(within(directory).getByText('Kai Lee')).toBeVisible();
-  expect(screen.getByRole('heading', { name: 'People' })).toBeVisible();
-  expect(screen.queryByRole('navigation', { name: 'Admin navigation' })).toBeNull();
   expect(screen.queryByRole('columnheader', { name: 'Edit profile' })).toBeNull();
-  expect(screen.queryByRole('dialog')).toBeNull();
-  expect(screen.queryByText(/^\d+ active admins?$/)).toBeNull();
   expect(screen.queryByText(owner.email)).toBeNull();
   expect(screen.queryByText('Pat Lee')).toBeNull();
+});
+
+it('loads real recurring services and saves edits with the parent revision', async () => {
+  const user = userEvent.setup();
+  const serviceId = 'eaac35ee-4212-4761-a917-3bdcf4e51171';
+  const segmentId = 'eaac35ee-4212-4761-a917-3bdcf4e51172';
+  const segment = { id: segmentId, name: 'Prelude', teamId: defaultTeams[1].id, startOffsetMinutes: -10,
+    weeksOfMonth: [1, 2, 3, 4, 5], staffing: { mode: 'count', count: 1 } };
+  let service = { id: serviceId, name: 'Real Sunday service', time: '11:00', repeatMode: 'weekday', day: 0,
+    weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: null, revision: 1, segments: [segment] };
+  window.history.replaceState(null, '', '/#services');
+  http.mockImplementation(async (path, init) => {
+    if (path === '/api/services') return reply({ items: [service] });
+    if (path === `/api/services/${serviceId}/segments/${segmentId}` && init.method === 'PATCH') {
+      service = { ...service, revision: 2, segments: [{ ...segment, name: JSON.parse(init.body).name }] };
+      return reply(service);
+    }
+    if (path === '/api/teams') return reply({ items: teamRows });
+    if (path === '/api/admin/approvals?status=pending') return reply({ items: [] });
+    return reply({ ...member, isAdmin: true });
+  });
+  render(<Dashboard />);
+  expect(await screen.findByRole('heading', { name: 'Real Sunday service' })).toBeVisible();
+  expect(screen.queryByText('Sample data')).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Show segments for Real Sunday service' }));
+  expect(screen.getByText('10:50 AM')).toBeVisible();
+  expect(screen.queryByText(/0 upcoming/)).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Edit Prelude' }));
+  const editor = within(await screen.findByRole('dialog'));
+  await user.clear(editor.getByLabelText('Segment name'));
+  await user.type(editor.getByLabelText('Segment name'), 'Opening music');
+  await user.click(editor.getByRole('button', { name: 'Save segment' }));
+  expect(await screen.findByText('Opening music')).toBeVisible();
+  expect(http).toHaveBeenCalledWith(`/api/services/${serviceId}/segments/${segmentId}`, expect.objectContaining({
+    method: 'PATCH', body: JSON.stringify({ name: 'Opening music', teamId: defaultTeams[1].id, startOffsetMinutes: -10,
+      weeksOfMonth: [1, 2, 3, 4, 5], staffing: { mode: 'count', count: 1 }, expectedRevision: 1 }),
+  }));
+  expect(localStorage).toHaveLength(0);
+});
+
+it('creates a monthly service and preserves a stale draft until the admin reloads it', async () => {
+  const user = userEvent.setup();
+  const id = 'eaac35ee-4212-4761-a917-3bdcf4e51171';
+  let items: unknown[] = [];
+  window.history.replaceState(null, '', '/#services');
+  http.mockImplementation(async (path, init) => {
+    if (path === '/api/services' && init.method === 'POST') {
+      const created = { ...JSON.parse(init.body), id, revision: 1, segments: [] };
+      items = [created];
+      return reply(created, 201);
+    }
+    if (path === '/api/services') return reply({ items });
+    if (path === `/api/services/${id}` && init.method === 'PATCH') {
+      items = [{ name: 'Newer name', time: '08:30', repeatMode: 'monthly-date', day: null, weeksOfMonth: [], dayOfMonth: 31, id, revision: 2, segments: [] }];
+      return reply({ code: 'STALE_REVISION' }, 409);
+    }
+    if (path === `/api/services/${id}?expectedRevision=2` && init.method === 'DELETE') {
+      items = [];
+      return reply(undefined, 204);
+    }
+    if (path === '/api/teams') return reply({ items: teamRows });
+    if (path.startsWith('/api/admin/approvals')) return reply({ items: [] });
+    return reply({ ...member, isAdmin: true });
+  });
+  render(<Dashboard />);
+  await user.click(await screen.findByRole('button', { name: 'Add service' }));
+  let form = within(await screen.findByRole('dialog'));
+  await user.type(form.getByLabelText('Service name'), 'Monthly practice');
+  await user.selectOptions(form.getByLabelText('Repeats'), 'monthly-date');
+  await user.clear(form.getByLabelText('Day of month'));
+  await user.type(form.getByLabelText('Day of month'), '31');
+  await user.click(form.getByRole('button', { name: 'Save service' }));
+  expect(await screen.findByRole('heading', { name: 'Monthly practice' })).toBeVisible();
+  await user.click(screen.getByRole('button', { name: 'Edit service' }));
+  form = within(await screen.findByRole('dialog'));
+  await user.clear(form.getByLabelText('Service name'));
+  await user.type(form.getByLabelText('Service name'), 'Unsaved name');
+  await user.click(form.getByRole('button', { name: 'Save service' }));
+  expect(await form.findByRole('alert')).toHaveTextContent(/changed/i);
+  expect(form.getByLabelText('Service name')).toHaveValue('Unsaved name');
+  await user.click(form.getByRole('button', { name: 'Reload latest' }));
+  form = within(await screen.findByRole('dialog'));
+  expect(form.getByLabelText('Service name')).toHaveValue('Newer name');
+  await user.click(form.getByRole('button', { name: 'Delete service' }));
+  await user.click(form.getByRole('button', { name: 'Confirm deletion' }));
+  expect(await screen.findByText('No recurring services yet.')).toBeVisible();
+});
+
+it('reveals joined team segments and persists each opt-in and frequency', async () => {
+  const user = userEvent.setup();
+  const music = defaultTeams[1];
+  const prelude = { id: 'eaac35ee-4212-4761-a917-3bdcf4e51171', name: 'Prelude', teamId: music.id, teamName: music.name,
+    serviceId: 'eaac35ee-4212-4761-a917-3bdcf4e51173', serviceName: 'Sunday morning service', staffingMode: 'count' };
+  const orchestra = { ...prelude, id: 'eaac35ee-4212-4761-a917-3bdcf4e51172', name: 'Orchestra: Hymns 1–3', staffingMode: 'all' };
+  let joined = false;
+  let revision = 1;
+  let preferences: unknown[] = [];
+  const participation = () => ({ revision, segments: joined ? [prelude, orchestra] : [], preferences });
+  http.mockImplementation(async (path, options) => {
+    if (path === '/api/me') return reply({ ...member, revision });
+    if (path === '/api/people') return reply({ ...memberDirectory, teams: defaultTeams, items: [{ ...publicMember, teamIds: joined ? [music.id] : [] }] });
+    if (path === '/api/teams') return reply({ items: [teamRows[0], { ...teamRows[1], joined }] });
+    if (path === `/api/teams/${music.id}/join`) { joined = true; revision++; return reply({ ...teamRows[1], joined }); }
+    if (path === `/api/teams/${music.id}/leave`) { joined = false; preferences = []; revision++; return reply({ ...teamRows[1], joined }); }
+    if (path === '/api/me/participation') {
+      if (options.method === 'PATCH') {
+        const input = JSON.parse(options.body);
+        if (input.expectedRevision !== revision) return reply({ code: 'STALE_REVISION' }, 409);
+        preferences = input.preferences;
+        revision++;
+      }
+      return reply(participation());
+    }
+    return reply({ items: [] });
+  });
+  window.history.replaceState(null, '', '/#teams');
+  const view = render(<Dashboard />);
+  await user.click(await screen.findByRole('button', { name: 'My preferences' }));
+  expect(mockRouter.push).toHaveBeenCalledWith('/account#serving');
+  window.history.replaceState(null, '', '/account#serving');
+  view.rerender(<ServerWorkspace settings />);
+  expect(await screen.findByText(/No available segments/)).toBeVisible();
+  await user.click(await screen.findByRole('button', { name: 'Join Music' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Leave Music' })).toBeEnabled());
+  expect(await screen.findByRole('heading', { name: 'My account' })).toBeVisible();
+  const choice = await screen.findByRole('checkbox', { name: /Prelude/ });
+  expect(choice).not.toBeChecked();
+  await user.click(choice);
+  expect(screen.getByRole('slider', { name: /Prelude frequency/ })).toHaveValue('100');
+  fireEvent.change(screen.getByRole('slider', { name: /Prelude frequency/ }), { target: { value: '65' } });
+  await user.click(screen.getByRole('checkbox', { name: /Orchestra: Hymns/ }));
+  expect(screen.queryByRole('slider', { name: /Orchestra/ })).toBeNull();
+  await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+  expect(await screen.findByText('Preferences saved.')).toHaveClass('toast');
+  expect(screen.getByRole('status')).toHaveTextContent('Preferences saved.');
+  expect(preferences).toEqual(expect.arrayContaining([
+    { segmentId: prelude.id, teamId: music.id, frequencyPercent: 65 },
+    { segmentId: orchestra.id, teamId: music.id, frequencyPercent: 100 },
+  ]));
+  await user.click(screen.getByRole('checkbox', { name: /Prelude/ }));
+  revision++;
+  await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(/preferences or available segments changed/i);
+  expect(screen.getByRole('checkbox', { name: /Prelude/ })).not.toBeChecked();
+  await user.click(screen.getByRole('button', { name: 'Reload latest' }));
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: /Prelude/ })).toBeChecked());
+  await user.click(screen.getByRole('checkbox', { name: /Prelude/ }));
+  await user.click(screen.getByRole('button', { name: 'Save preferences' }));
+  expect(await screen.findByText('Preferences saved.')).toHaveClass('toast');
+  expect(screen.getByRole('status')).toHaveTextContent('Preferences saved.');
+  expect(preferences).toEqual([{ segmentId: orchestra.id, teamId: music.id, frequencyPercent: 100 }]);
+  await user.click(screen.getByRole('button', { name: 'Leave Music' }));
+  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm leave' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Join Music' })).toBeEnabled());
+  expect(await screen.findByText(/No available segments/)).toBeVisible();
+  expect(screen.queryByRole('checkbox', { name: /Prelude/ })).toBeNull();
+  expect(preferences).toEqual([]);
+});
+
+it('opens serving preferences in My account and redirects old self profile links', async () => {
+  const user = userEvent.setup();
+  http.mockImplementation(async path => reply(path === '/api/me/participation'
+    ? { revision: 1, segments: [], preferences: [] } : path === '/api/teams' ? { items: teamRows } : member));
+  const view = render(<Account />);
+  await user.click(await screen.findByRole('button', { name: 'Serving preferences' }));
+  expect(await screen.findByRole('group', { name: 'Open to these segments' })).toBeVisible();
+  expect(await screen.findByRole('region', { name: 'My teams' })).toBeVisible();
+  expect(screen.queryByRole('region', { name: 'My profile' })).toBeNull();
+  expect(mockRouter.push).not.toHaveBeenCalled();
+  window.history.replaceState(null, '', `/people/${member.id}#segments`);
+  view.rerender(<ServerWorkspace personId={member.id} />);
+  await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/account#serving'));
+});
+
+it('renders the three user editing cards on a dedicated People page', async () => {
+  const owner = { ...member, isAdmin: true };
+  const subject = { ...publicAdmin, email: 'kai@example.test', revision: 1, isAdmin: false, teamIds: [] };
+  http.mockImplementation(async path => reply(path === '/api/me' ? owner : path === '/api/people'
+    ? { canManageAccess: true, items: [subject], teams: defaultTeams }
+    : path.endsWith('/profile') ? { ...subject, phone: '555-0100', teams: defaultTeams, segments: [], preferences: [] } : { items: [] }));
+  window.history.replaceState(null, '', `/people/${subject.id}`);
+  render(await PersonPage({ params: Promise.resolve({ id: subject.id }) }));
+  expect(await screen.findByRole('heading', { name: 'Kai Lee' })).toBeVisible();
+  const accountCard = screen.getByRole('region', { name: 'Account details' });
+  const teamsCard = screen.getByRole('region', { name: 'Teams' });
+  const segmentsCard = screen.getByRole('region', { name: 'Segments' });
+  expect(accountCard).toBeVisible();
+  expect(teamsCard).toBeVisible();
+  expect(segmentsCard).toBeVisible();
+  expect(teamsCard.parentElement).toBe(segmentsCard.parentElement);
+  expect(segmentsCard.previousElementSibling).toBe(teamsCard);
+  expect(accountCard.parentElement).not.toBe(segmentsCard.parentElement);
+  expect(screen.getByLabelText('Phone')).toHaveValue('555-0100');
+  expect(screen.getByRole('checkbox', { name: 'Music' })).toBeEnabled();
+  const back = screen.getByRole('button', { name: 'Back' });
+  expect(back).toBeEnabled();
+  expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+  await userEvent.click(back);
+  expect(mockRouter.push).toHaveBeenLastCalledWith('/#people');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'People' })).toHaveAttribute('aria-current', 'page');
 });
