@@ -26,7 +26,7 @@ export function PreviewTeams({ teams, people, slots, onAdd, onFilter }: {
         const peopleCount = people.filter(person => person.teams.includes(team.id)).length;
         return <article className="panel slot-card workspace-team-card" key={team.id}>
           <div className="mb-5 flex items-start justify-between">
-            <span className="slot-glyph" style={{ background: team.color + '20', color: team.color }}><Icon name="people" /></span>
+            <span className="slot-glyph" style={{ background: team.color + '20', color: team.color }}><Icon name="teams" /></span>
             <button className="button secondary small-button" onClick={() => onFilter(team.id)}>Filter by tag <Icon name="arrow" /></button>
           </div>
           <div className="panel-kicker">TEAM TAG</div>
@@ -46,7 +46,7 @@ export function PreviewTeams({ teams, people, slots, onAdd, onFilter }: {
 export function TeamForm({ onSave }: { onSave: (name: string) => void }) {
   const [draft, setDraft] = useState('');
   return <>
-    <div className="modal-icon mint"><Icon name="people" /></div>
+    <div className="modal-icon mint"><Icon name="teams" /></div>
     <div className="panel-kicker">GROW YOUR COMMUNITY</div>
     <h2>Add a team tag</h2>
     <p className="modal-intro">Create a tag that you can use to group people and recurring segments in the shared workspace.</p>

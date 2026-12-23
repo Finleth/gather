@@ -298,6 +298,13 @@ it('shows real teams and sample schedules without preview users, assignments or 
   render(<Dashboard />);
   const nav = within(await screen.findByRole('navigation', { name: 'Main navigation' }));
   expect(nav.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
+  const teamsIcon = nav.getByRole('button', { name: 'Teams' }).querySelector('svg');
+  const peopleIcon = nav.getByRole('button', { name: 'People' }).querySelector('svg');
+  expect(teamsIcon).toBeInTheDocument();
+  expect(peopleIcon).toBeInTheDocument();
+  expect(teamsIcon?.innerHTML).not.toBe(peopleIcon?.innerHTML);
+  expect(screen.getByText('Teams', { selector: '.stat-top > span' }).parentElement?.querySelector('svg')?.innerHTML).toBe(teamsIcon?.innerHTML);
+  expect(screen.getByText('Active people').parentElement?.querySelector('svg')?.innerHTML).toBe(peopleIcon?.innerHTML);
   const accountLink = screen.getByRole('link', { name: 'Cleo Lee My account' });
   expect(accountLink).toHaveAttribute('href', '/account');
   expect(accountLink).not.toHaveTextContent('•••');
@@ -351,6 +358,9 @@ it('shows real teams and sample schedules without preview users, assignments or 
   await user.click(nav.getByText('Teams'));
   expect(await screen.findByRole('heading', { name: 'Hospitality' })).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Music' })).toBeInTheDocument();
+  for (const card of screen.getAllByRole('article')) {
+    expect(card.querySelector('.slot-glyph svg')?.innerHTML).toBe(teamsIcon?.innerHTML);
+  }
   expect(screen.queryByText(/Emily Chen|Add a team/i)).toBeNull();
   expect(screen.getByRole('button', { name: 'Join Music' })).toBeEnabled();
   expect(localStorage.getItem(previewKey)).toBe(saved);
@@ -689,6 +699,8 @@ it('lets admins select and clear memberships with the team checkboxes in a perso
   const endpoint = `/api/admin/users/${subject.id}/profile`;
   const greeter = { id: 'eaac35ee-4212-4761-a917-3bdcf4e51171', name: 'Greeter', teamId: defaultTeams[0].id,
     teamName: 'Hospitality', serviceId: 'eaac35ee-4212-4761-a917-3bdcf4e51173', serviceName: 'Sunday morning service', staffingMode: 'count' };
+  const wednesdayGreeter = { ...greeter, id: 'eaac35ee-4212-4761-a917-3bdcf4e51174',
+    serviceId: 'eaac35ee-4212-4761-a917-3bdcf4e51175', serviceName: 'Wednesday evening' };
   let preferences: unknown[] = [];
   http.mockImplementation(async (path, options) => {
     if (path === '/api/me') return reply(owner);
@@ -698,7 +710,7 @@ it('lets admins select and clear memberships with the team checkboxes in a perso
       preferences = input.preferences ?? preferences;
       subject = { ...subject, firstName: input.firstName, lastName: input.lastName, teamIds: input.teamIds, revision: subject.revision + 1 };
     }
-    if (path === endpoint) return reply({ ...subject, phone: null, teams: defaultTeams, segments: [greeter], preferences });
+    if (path === endpoint) return reply({ ...subject, phone: null, teams: defaultTeams, segments: [greeter, wednesdayGreeter], preferences });
     return reply({ items: [] });
   });
   window.history.replaceState(null, '', '/#people');
@@ -720,16 +732,22 @@ it('lets admins select and clear memberships with the team checkboxes in a perso
   expect(teams.getByRole('checkbox', { name: 'Hospitality' })).not.toBeChecked();
   await user.click(teams.getByRole('checkbox', { name: 'Hospitality' }));
   await user.click(teams.getByRole('checkbox', { name: 'Music' }));
-  const optIn = screen.getByRole('checkbox', { name: /Greeter/ });
+  const sunday = within(screen.getByRole('group', { name: 'Sunday morning service' }));
+  const wednesday = within(screen.getByRole('group', { name: 'Wednesday evening' }));
+  const optIn = sunday.getByRole('checkbox', { name: 'Greeter' });
+  const otherOptIn = wednesday.getByRole('checkbox', { name: 'Greeter' });
   expect(optIn).not.toBeChecked();
   await user.click(optIn);
-  fireEvent.change(screen.getByRole('slider', { name: /Greeter frequency/ }), { target: { value: '75' } });
+  expect(otherOptIn).not.toBeChecked();
+  fireEvent.change(sunday.getByRole('slider', { name: /Greeter frequency/ }), { target: { value: '75' } });
+  await user.click(otherOptIn);
+  fireEvent.change(wednesday.getByRole('slider', { name: /Greeter frequency/ }), { target: { value: '50' } });
   expect(screen.getByLabelText('Phone')).toBeVisible();
-  const slider = screen.getByRole('slider', { name: /Greeter frequency/ });
+  const slider = sunday.getByRole('slider', { name: /Greeter frequency/ });
   expect(slider).toHaveValue('75');
   const segmentRow = optIn.closest('.segment-preference-row');
   expect(segmentRow).toContainElement(slider);
-  expect(segmentRow?.querySelector('.segment-preference-copy')?.textContent).toContain('Sunday morning service');
+  expect(segmentRow?.querySelector('.segment-preference-copy')?.textContent).toBe('Greeter');
   await user.click(screen.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByText('Profile updated.')).toHaveClass('toast');
   expect(screen.getByRole('status')).toHaveTextContent('Profile updated.');
@@ -745,7 +763,10 @@ it('lets admins select and clear memberships with the team checkboxes in a perso
   expect(row.queryByText('Music')).toBeNull();
   expect(http).toHaveBeenCalledWith(endpoint, expect.objectContaining({ method: 'PATCH', body: JSON.stringify({
     firstName: 'Kai', lastName: 'Lee', phone: '', expectedRevision: 1, teamIds: [defaultTeams[0].id],
-    preferences: [{ segmentId: greeter.id, teamId: greeter.teamId, frequencyPercent: 75 }],
+    preferences: [
+      { segmentId: greeter.id, teamId: greeter.teamId, frequencyPercent: 75 },
+      { segmentId: wednesdayGreeter.id, teamId: greeter.teamId, frequencyPercent: 50 },
+    ],
   }) }));
 });
 
@@ -805,6 +826,8 @@ it('expands serving details from member cards without requesting private account
     expect(card).toHaveTextContent('Active');
     expect(within(card).getByText('Serving')).toBeVisible();
     expect(within(card).getByText('Teams')).toBeVisible();
+    const teamField = within(card).getByText('Teams').parentElement;
+    expect(teamField?.nextElementSibling).toContainElement(within(card).getByText('Serving'));
     for (const badge of eventBadges.slice(0, 3)) {
       expect(within(card).getByText(badge.name)).toHaveClass('soft-pill', 'green-pill', 'compact-pill');
     }
@@ -821,6 +844,7 @@ it('expands serving details from member cards without requesting private account
     expect(screen.queryByText(member.email)).toBeNull();
     await user.click(card);
     expect(card).toHaveAttribute('aria-expanded', 'true');
+    expect(within(card).getByText('Teams').parentElement).toBe(teamField);
     const expandedDetails = screen.getByRole('region', { name: 'Serving details for Kai Lee' });
     expect(card.closest('.person-card')).toContainElement(expandedDetails);
     expect(document.getElementById(card.getAttribute('aria-controls')!)).toContainElement(expandedDetails);
@@ -840,6 +864,7 @@ it('expands serving details from member cards without requesting private account
     await user.click(card);
     expect(screen.queryByRole('region', { name: 'Serving details for Kai Lee' })).toBeNull();
     expect(within(card).getByText('+1 more')).toBeVisible();
+    expect(teamField?.nextElementSibling).toContainElement(within(card).getByText('Serving'));
     const ownCard = screen.getByRole('button', { name: 'My account for Cleo Lee' });
     expect(ownCard.querySelectorAll('.person-card-arrow svg circle')).toHaveLength(2);
     await user.click(ownCard);
@@ -1070,10 +1095,12 @@ it('reveals joined team segments and persists each opt-in and frequency', async 
   const prelude = { id: 'eaac35ee-4212-4761-a917-3bdcf4e51171', name: 'Prelude', teamId: music.id, teamName: music.name,
     serviceId: 'eaac35ee-4212-4761-a917-3bdcf4e51173', serviceName: 'Sunday morning service', staffingMode: 'count' };
   const orchestra = { ...prelude, id: 'eaac35ee-4212-4761-a917-3bdcf4e51172', name: 'Orchestra: Hymns 1–3', staffingMode: 'all' };
+  const offertory = { ...prelude, id: 'eaac35ee-4212-4761-a917-3bdcf4e51174', name: 'Offertory',
+    serviceId: 'eaac35ee-4212-4761-a917-3bdcf4e51175', serviceName: 'Wednesday evening' };
   let joined = false;
   let revision = 1;
   let preferences: unknown[] = [];
-  const participation = () => ({ revision, segments: joined ? [prelude, orchestra] : [], preferences });
+  const participation = () => ({ revision, segments: joined ? [prelude, offertory, orchestra] : [], preferences });
   http.mockImplementation(async (path, options) => {
     if (path === '/api/me') return reply({ ...member, revision });
     if (path === '/api/people') return reply({ ...memberDirectory, teams: defaultTeams, items: [{ ...publicMember, teamIds: joined ? [music.id] : [] }] });
@@ -1101,19 +1128,27 @@ it('reveals joined team segments and persists each opt-in and frequency', async 
   await user.click(await screen.findByRole('button', { name: 'Join Music' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Leave Music' })).toBeEnabled());
   expect(await screen.findByRole('heading', { name: 'My account' })).toBeVisible();
-  const choice = await screen.findByRole('checkbox', { name: /Prelude/ });
+  const sunday = within(await screen.findByRole('group', { name: 'Sunday morning service' }));
+  const wednesday = within(screen.getByRole('group', { name: 'Wednesday evening' }));
+  expect(sunday.getAllByRole('checkbox')).toHaveLength(2);
+  expect(wednesday.getAllByRole('checkbox')).toHaveLength(1);
+  expect(sunday.getByRole('checkbox', { name: /Orchestra: Hymns/ })).toBeVisible();
+  const choice = sunday.getByRole('checkbox', { name: 'Prelude' });
   expect(choice).not.toBeChecked();
   await user.click(choice);
   expect(screen.getByRole('slider', { name: /Prelude frequency/ })).toHaveValue('100');
   fireEvent.change(screen.getByRole('slider', { name: /Prelude frequency/ }), { target: { value: '65' } });
   await user.click(screen.getByRole('checkbox', { name: /Orchestra: Hymns/ }));
   expect(screen.queryByRole('slider', { name: /Orchestra/ })).toBeNull();
+  await user.click(wednesday.getByRole('checkbox', { name: 'Offertory' }));
+  fireEvent.change(wednesday.getByRole('slider', { name: 'Offertory frequency' }), { target: { value: '50' } });
   await user.click(screen.getByRole('button', { name: 'Save preferences' }));
   expect(await screen.findByText('Preferences saved.')).toHaveClass('toast');
   expect(screen.getByRole('status')).toHaveTextContent('Preferences saved.');
   expect(preferences).toEqual(expect.arrayContaining([
     { segmentId: prelude.id, teamId: music.id, frequencyPercent: 65 },
     { segmentId: orchestra.id, teamId: music.id, frequencyPercent: 100 },
+    { segmentId: offertory.id, teamId: music.id, frequencyPercent: 50 },
   ]));
   await user.click(screen.getByRole('checkbox', { name: /Prelude/ }));
   revision++;
@@ -1126,7 +1161,10 @@ it('reveals joined team segments and persists each opt-in and frequency', async 
   await user.click(screen.getByRole('button', { name: 'Save preferences' }));
   expect(await screen.findByText('Preferences saved.')).toHaveClass('toast');
   expect(screen.getByRole('status')).toHaveTextContent('Preferences saved.');
-  expect(preferences).toEqual([{ segmentId: orchestra.id, teamId: music.id, frequencyPercent: 100 }]);
+  expect(preferences).toEqual([
+    { segmentId: orchestra.id, teamId: music.id, frequencyPercent: 100 },
+    { segmentId: offertory.id, teamId: music.id, frequencyPercent: 50 },
+  ]);
   await user.click(screen.getByRole('button', { name: 'Leave Music' }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm leave' }));
   await waitFor(() => expect(screen.getByRole('button', { name: 'Join Music' })).toBeEnabled());

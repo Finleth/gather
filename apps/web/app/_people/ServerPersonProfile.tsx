@@ -194,7 +194,7 @@ function AdminPersonProfile({ viewer, personId, activeAdmins, accessOnly = false
         {accessControls}
       </ProfileCard>
       <div className="profile-participation-column">
-        <ProfileCard title="Teams" icon="people" className="profile-teams">
+        <ProfileCard title="Teams" icon="teams" className="profile-teams">
           <TeamCheckboxes teams={current.teams} selected={current.teamIds} disabled={disabled} onChange={teamIds => change({ teamIds })} emptyMessage="No teams available." />
         </ProfileCard>
         <ProfileCard title="Segments" icon="calendar" id="segments" className="profile-segments">

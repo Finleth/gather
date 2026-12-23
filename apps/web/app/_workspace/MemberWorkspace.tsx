@@ -120,7 +120,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
         <Summary title="Upcoming events" value={today ? events.length : undefined} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
         {user.isAdmin
           ? <Summary title="Pending approvals" icon="check" color="lavender" value={count} action="Review requests" onClick={() => navigate('Approvals')} />
-          : <Summary title="Teams" value={directory.isError ? undefined : directory.data?.teams.length} icon="people" color="lavender" action="View teams" onClick={() => navigate('Teams')} />}
+          : <Summary title="Teams" value={directory.isError ? undefined : directory.data?.teams.length} icon="teams" color="lavender" action="View teams" onClick={() => navigate('Teams')} />}
       </div>
       <div className="overview-schedule">
         <section className="panel schedule-panel">

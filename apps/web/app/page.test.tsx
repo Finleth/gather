@@ -30,6 +30,26 @@ describe('Home page', () => {
     expect(screen.queryByText(/all teams|across (your )?teams/i)).not.toBeInTheDocument();
   });
 
+  it('uses a distinct three-person Teams icon in navigation and team cards', async () => {
+    const user = userEvent.setup();
+    render(<Home />);
+    const nav = within(screen.getByRole('navigation', { name: 'Main navigation' }));
+    const teamButton = nav.getByRole('button', { name: 'Teams' });
+    const teamIcon = teamButton.querySelector('svg');
+    expect(teamIcon).toHaveAttribute('aria-hidden', 'true');
+    expect(teamIcon?.querySelectorAll('circle')).toHaveLength(3);
+    for (const section of ['People', 'Overview', 'Schedule']) {
+      expect(teamIcon?.innerHTML).not.toBe(nav.getByRole('button', { name: section }).querySelector('svg')?.innerHTML);
+    }
+
+    await user.click(teamButton);
+    for (const card of screen.getAllByRole('article')) {
+      expect(card.querySelector('.slot-glyph svg')?.innerHTML).toBe(teamIcon?.innerHTML);
+    }
+    await user.click(screen.getByRole('button', { name: 'Add a team tag' }));
+    expect(screen.getByRole('dialog').querySelector('.modal-icon svg')?.innerHTML).toBe(teamIcon?.innerHTML);
+  });
+
   it('shows account approvals without a Settings placeholder in admin navigation', () => {
     render(<Home />);
     const admin = within(screen.getByRole('navigation', { name: 'Admin navigation' }));

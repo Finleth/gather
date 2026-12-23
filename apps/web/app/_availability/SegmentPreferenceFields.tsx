@@ -1,6 +1,7 @@
+import { useId } from 'react';
 import type { PreferenceSegment, SegmentPreference } from '@gather/shared';
 
-type SegmentOption = Pick<PreferenceSegment, 'id' | 'name' | 'serviceName' | 'staffingMode'>;
+type SegmentOption = Pick<PreferenceSegment, 'id' | 'name' | 'serviceId' | 'serviceName' | 'staffingMode'>;
 
 export function SegmentOptions({ segments, selectedIds, frequencies, onToggle, onFrequency, disabled, minFrequency = 0, emptyMessage = 'Select a team to see available segments.' }: {
   segments: SegmentOption[];
@@ -12,27 +13,40 @@ export function SegmentOptions({ segments, selectedIds, frequencies, onToggle, o
   minFrequency?: number;
   emptyMessage?: string;
 }) {
+  const headingId = useId();
+  const services = new Map<string, SegmentOption[]>();
+  for (const segment of segments) {
+    const group = services.get(segment.serviceId);
+    if (group) group.push(segment);
+    else services.set(segment.serviceId, [segment]);
+  }
+
   return <>
     <fieldset className="slot-fieldset" disabled={disabled}>
       <legend>Open to these segments</legend>
       {!segments.length && <small className="field-hint">{emptyMessage}</small>}
-      {segments.map(segment => {
-        const selected = selectedIds.includes(segment.id);
-        const frequency = frequencies[segment.id] ?? 100;
-        return <div className="segment-preference-row" key={segment.id}>
-          <label className="check-label">
-            <input type="checkbox" checked={selected} onChange={event => onToggle(segment.id, event.target.checked)} />
-            <span className="segment-preference-copy"><span>{segment.name}</span><small>{segment.serviceName}</small></span>
-          </label>
-          {segment.staffingMode === 'all'
-            ? <span className="segment-preference-all">All eligible people are assigned</span>
-            : selected && <label className="preference-frequency">
-              <span>{frequency}%</span>
-              <input aria-label={`${segment.name} frequency`} type="range" min={minFrequency} max="150" step="5" value={frequency}
-                onChange={event => onFrequency(segment.id, Number(event.target.value))} />
-            </label>}
-        </div>;
-      })}
+      {[...services].map(([serviceId, options]) => (
+        <div className="segment-preference-service" key={serviceId} role="group" aria-labelledby={`${headingId}-${serviceId}`}>
+          <h3 id={`${headingId}-${serviceId}`}>{options[0].serviceName || 'Recurring service'}</h3>
+          {options.map(segment => {
+            const selected = selectedIds.includes(segment.id);
+            const frequency = frequencies[segment.id] ?? 100;
+            return <div className="segment-preference-row" key={segment.id}>
+              <label className="check-label">
+                <input type="checkbox" checked={selected} onChange={event => onToggle(segment.id, event.target.checked)} />
+                <span className="segment-preference-copy">{segment.name}</span>
+              </label>
+              {segment.staffingMode === 'all'
+                ? <span className="segment-preference-all">All eligible people are assigned</span>
+                : selected && <label className="preference-frequency">
+                  <span>{frequency}%</span>
+                  <input aria-label={`${segment.name} frequency`} type="range" min={minFrequency} max="150" step="5" value={frequency}
+                    onChange={event => onFrequency(segment.id, Number(event.target.value))} />
+                </label>}
+            </div>;
+          })}
+        </div>
+      ))}
     </fieldset>
     <small className="field-hint">100% is the standard rotation. Lower values mean fewer assignments.</small>
   </>;

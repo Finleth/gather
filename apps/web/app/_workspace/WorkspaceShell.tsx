@@ -6,7 +6,7 @@ import { AccountMenu, WorkspaceAccountLink } from './WorkspaceAccountLink';
 const workspaceNavigation = [
   { section: 'Overview', icon: 'overview' },
   { section: 'Schedule', icon: 'calendar' },
-  { section: 'Teams', icon: 'people' },
+  { section: 'Teams', icon: 'teams' },
   { section: 'People', icon: 'people' },
   { section: 'Services', icon: 'calendar' },
 ] as const;

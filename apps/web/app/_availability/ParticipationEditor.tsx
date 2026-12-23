@@ -69,11 +69,11 @@ export function ParticipationEditor({ person, teams, slots, services, onSave, se
         </dl>
       </ProfileCard>}
       <div className="profile-participation-column">
-        <ProfileCard title="Teams" icon="people" className="profile-teams">
+        <ProfileCard title="Teams" icon="teams" className="profile-teams">
           <TeamCheckboxes teams={teams} selected={draft.teams} onChange={teams => setDraft({ ...draft, teams })} />
         </ProfileCard>
         <ProfileCard title="Segments" icon="calendar" className="profile-segments" id="segments">
-          <SegmentOptions segments={available.map(slot => ({ id: slot.id, name: slot.name,
+          <SegmentOptions segments={available.map(slot => ({ id: slot.id, name: slot.name, serviceId: slot.serviceId,
             serviceName: services.find(service => service.id === slot.serviceId)?.name ?? '', staffingMode: slot.staffing.mode }))}
             selectedIds={draft.slots} frequencies={draft.frequency}
             onToggle={(id, selected) => setDraft({ ...draft,

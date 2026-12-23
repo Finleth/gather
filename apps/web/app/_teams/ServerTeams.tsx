@@ -76,7 +76,7 @@ export function ServerTeams({ viewer, onPeople, selfService = false }: { viewer:
     {query.isPending && <p className="empty-state">Loading teams…</p>}
     {query.isError && <p role="alert">Unable to load teams. <button className="text-button" onClick={() => query.refetch()}>Try again</button></p>}
     {error && <p role="alert" className="text-xs text-soft">{error}</p>}
-    {query.data && !query.isError && (selfService ? <ProfileCard title="My teams" icon="people">
+    {query.data && !query.isError && (selfService ? <ProfileCard title="My teams" icon="teams">
       {query.data.items.map(team => <div key={team.id} className="account-team-row">
         <span className="team-tag-chip" style={{ backgroundColor: team.color + '20' }}>{team.name}</span>
         <button type="button" className={`button ${team.joined ? 'secondary' : 'primary'} small-button`} disabled={busy}
@@ -88,7 +88,7 @@ export function ServerTeams({ viewer, onPeople, selfService = false }: { viewer:
     </ProfileCard> : <div className="grid grid-cols-3 gap-3.5 compact:grid-cols-1 compact:gap-2.5">
       {query.data.items.map(team => <article className="panel slot-card flex flex-col items-start" key={team.id}>
         <div className="w-full mb-4 flex items-start justify-between">
-          <span className="slot-glyph" style={{ background: team.color + '20', color: team.color }}><Icon name="people" /></span>
+          <span className="slot-glyph" style={{ background: team.color + '20', color: team.color }}><Icon name="teams" /></span>
           {viewer.isAdmin && <button type="button" className="row-action" aria-label={`Edit ${team.name}`} title="Edit team" onClick={() => setEditor(team)}><Icon name="edit" /></button>}
         </div>
         <div className="panel-kicker">{team.memberCount} {team.memberCount === 1 ? 'MEMBER' : 'MEMBERS'}</div>

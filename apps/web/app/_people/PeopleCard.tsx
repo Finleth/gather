@@ -50,9 +50,9 @@ export function PeopleCard({ name, person, email, isViewer, role, status, events
           <span className={`person-card-status ${status}`}><i />{statusLabel}</span>
         </span>
         <span className="person-card-fields">
-          {!showDetails && <span className="person-card-field"><span>Serving</span><span className="min-w-0 wrap-anywhere">{events ?? '—'}</span></span>}
           <span className="person-card-field"><span>Teams</span><span className="min-w-0 wrap-anywhere">{teams ?? '—'}</span></span>
           {unavailable !== undefined && <span className="person-card-field"><span>Unavailable</span><span>{unavailable}</span></span>}
+          {!showDetails && <span className="person-card-field"><span>Serving</span><span className="min-w-0 wrap-anywhere">{events ?? '—'}</span></span>}
         </span>
       </span>
     </button>
