@@ -69,18 +69,18 @@ export function ProfileSettings({ account, onSave, email }: ProfileProps & { ema
         <h2 id="profile-heading"><Icon name="people" /> My profile</h2>
         <div className="profile-actions">
           {editing ? <>
-            <button type="button" disabled={busy} aria-label="Cancel" title="Cancel" onClick={finish}>
-              <Icon name="close" />
+            <button type="button" disabled={busy} className="settings-button" aria-label="Cancel" title="Cancel" onClick={finish}>
+              <Icon name="close" /><span>Cancel</span>
             </button>
-            <button disabled={busy} type="submit" aria-label="Save changes" title="Save changes">
-              <Icon name="check" />
+            <button disabled={busy} type="submit" className="settings-button settings-save" aria-label="Save changes" title="Save changes">
+              <Icon name="check" /><span>Save</span>
             </button>
-          </> : <button ref={editButton} type="button" aria-label="Edit profile" title="Edit profile"
+          </> : <button ref={editButton} type="button" className="settings-button" aria-label="Edit profile" title="Edit profile"
             onClick={() => {
               revision.current = account.revision ?? 0;
               setDraft({ firstName: account.firstName, lastName: account.lastName, phone: account.phone });
             }}>
-            <Icon name="edit" />
+            <Icon name="edit" /><span>Edit profile</span>
           </button>}
         </div>
       </div>

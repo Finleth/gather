@@ -7,14 +7,14 @@ import { SegmentForm } from './SegmentForm';
 it('keeps the segment identity and team when adjusting its service weeks', async () => {
   const user = userEvent.setup();
   const onSave = jest.fn();
-  const onError = jest.fn();
   const slot = initialSlots.find(item => item.id === 'orchestra')!;
   render(<SegmentForm services={initialServices} teams={initialTeams} peopleCount={3}
-    slot={slot} serviceId={slot.serviceId} onSave={onSave} onError={onError} />);
+    slot={slot} serviceId={slot.serviceId} onSave={onSave} />);
   await user.click(screen.getByLabelText('1st'));
   await user.click(screen.getByLabelText('3rd'));
   await user.click(screen.getByRole('button', { name: 'Save segment' }));
-  expect(onError).toHaveBeenCalledWith('Choose at least one week when this service occurs.');
+  expect(screen.getByRole('alert')).toHaveTextContent('Choose at least one week when this service occurs.');
+  expect(screen.getByRole('group', { name: 'Include this segment on service weeks' })).toHaveAccessibleDescription('Choose at least one week when this service occurs.');
   expect(onSave).not.toHaveBeenCalled();
   await user.click(screen.getByLabelText('1st'));
   await user.click(screen.getByRole('button', { name: 'Save segment' }));

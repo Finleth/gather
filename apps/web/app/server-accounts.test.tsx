@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { TeamView } from '@gather/shared';
 import Login from './login/page';
 import Dashboard from './page';
 import Join from './join/page';
@@ -183,13 +184,19 @@ it('allows admins to issue an invitation and approve a verified request', async 
   await user.click(screen.getByRole('button', { name: 'Show segments for Sunday morning service' }));
   expect(screen.getByText('Greeter')).toBeInTheDocument();
   expect(screen.getByText('Prelude')).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: 'Edit service' })).toBeEnabled();
-  expect(screen.getByRole('button', { name: 'Add segment' })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /^Edit service:/ })).toBeEnabled();
+  expect(screen.getByRole('button', { name: /^Add segment:/ })).toBeEnabled();
   await user.selectOptions(screen.getByLabelText('Filter service segments by team'), defaultTeams[1].id);
   expect(screen.queryByText('Greeter')).toBeNull();
   expect(screen.getByText('Prelude')).toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'People' }));
-  await user.click(screen.getByRole('button', { name: 'Invite someone' }));
+  const invite = screen.getByRole('button', { name: 'Invite someone' });
+  await user.click(invite);
+  const invitation = screen.getByRole('dialog', { name: 'Invite someone' });
+  await user.pointer({ keys: '[MouseLeft]', target: invitation, coords: { clientX: 20, clientY: 20 } });
+  expect(invitation).not.toBeInTheDocument();
+  expect(invite).toHaveFocus();
+  await user.click(invite);
   expect(http.mock.calls.some(([url]) => url.endsWith('rotate'))).toBe(false);
   await user.click(screen.getByRole('button', { name: /Create invitation link/ }));
   expect(await screen.findByLabelText('Invitation link')).toHaveValue(window.location.origin + '/join#invite=' + token);
@@ -372,6 +379,7 @@ it('lets a member join a real team, browse filtered People and leave with confir
   const music = defaultTeams[1];
   let joined = false;
   let revision = 1;
+  let finishLeave!: () => void;
   const musicView = () => ({ ...teamRows[1], joined, memberCount: joined ? 1 : 0, revision });
   http.mockImplementation(async (path, options) => {
     if (path === '/api/me') return reply(member);
@@ -382,6 +390,7 @@ it('lets a member join a real team, browse filtered People and leave with confir
       return reply(musicView());
     }
     if (path === `/api/teams/${music.id}/leave` && options.method === 'POST') {
+      await new Promise<void>(resolve => { finishLeave = resolve; });
       joined = false;
       revision++;
       return reply(musicView());
@@ -408,8 +417,22 @@ it('lets a member join a real team, browse filtered People and leave with confir
   const dialog = within(screen.getByRole('dialog'));
   await user.click(dialog.getByRole('button', { name: 'Cancel' }));
   expect(joined).toBe(true);
-  await user.click(screen.getByRole('button', { name: 'Leave Music' }));
-  await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Confirm leave' }));
+  const leave = screen.getByRole('button', { name: 'Leave Music' });
+  await user.click(leave);
+  const backdropClick = { keys: '[MouseLeft]', coords: { clientX: 20, clientY: 20 } };
+  const confirmation = screen.getByRole('dialog', { name: 'Leave Music?' });
+  await user.pointer({ ...backdropClick, target: confirmation });
+  expect(confirmation).not.toBeInTheDocument();
+  expect(leave).toHaveFocus();
+  expect(joined).toBe(true);
+  await user.click(leave);
+  const pendingDialog = screen.getByRole('dialog', { name: 'Leave Music?' });
+  const confirm = within(pendingDialog).getByRole('button', { name: 'Confirm leave' });
+  await user.click(confirm);
+  expect(confirm).toBeDisabled();
+  await user.pointer({ ...backdropClick, target: pendingDialog });
+  expect(pendingDialog).toBeInTheDocument();
+  finishLeave();
   expect(await screen.findByRole('button', { name: 'Join Music' })).toBeEnabled();
   expect(joined).toBe(false);
 });
@@ -418,7 +441,7 @@ it('lets admins create a team and edit it through the existing card layout', asy
   const user = userEvent.setup();
   const owner = { ...member, isAdmin: true };
   const createdId = '41f0cac0-557e-49d4-b2db-a7170eec2803';
-  let created: (typeof teamRows)[number] | undefined;
+  let created: TeamView | undefined;
   http.mockImplementation(async (path, options) => {
     if (path === '/api/me') return reply(owner);
     if (path === '/api/teams' && options.method === 'POST') {
@@ -429,15 +452,10 @@ it('lets admins create a team and edit it through the existing card layout', asy
     if (path === `/api/teams/${createdId}` && options.method === 'PATCH') {
       const { name, shortName, color, description, expectedRevision } = JSON.parse(options.body);
       if (expectedRevision !== created?.revision) return reply({ code: 'STALE_REVISION' }, 409);
-      created = { ...created!, name, shortName, color, description, revision: 2 };
+      created = { ...created!, name, shortName, color, description, revision: expectedRevision + 1 };
       return reply(created);
     }
-    if (path === `/api/teams/${createdId}`) return reply({ ...created, members: created?.memberCount ? [publicAdmin] : [] });
-    if (path === `/api/admin/teams/${createdId}/members/${publicAdmin.id}/remove`) {
-      created = { ...created!, memberCount: 0, revision: 4 };
-      return reply(created);
-    }
-    if (path === `/api/teams/${createdId}?expectedRevision=4` && options.method === 'DELETE') {
+    if (path === `/api/teams/${createdId}?expectedRevision=3` && options.method === 'DELETE') {
       created = undefined;
       return reply(undefined, 204);
     }
@@ -452,20 +470,53 @@ it('lets admins create a team and edit it through the existing card layout', asy
   expect(await screen.findByRole('heading', { name: 'Choir' })).toBeVisible();
   await user.click(screen.getByRole('button', { name: 'Edit Choir' }));
   const edit = within(screen.getByRole('dialog'));
+  created = { ...created!, description: 'Sings on Sundays', revision: 2 };
+  await user.click(edit.getByRole('button', { name: 'Save changes' }));
+  await user.click(await edit.findByRole('button', { name: 'Reload latest' }));
+  await waitFor(() => expect(edit.getByLabelText('Description')).toHaveValue('Sings on Sundays'));
   await user.clear(await edit.findByLabelText('Team name'));
   await user.type(edit.getByLabelText('Team name'), 'Choir Group');
   await user.click(edit.getByRole('button', { name: 'Save changes' }));
   expect(await screen.findByRole('heading', { name: 'Choir Group' })).toBeVisible();
-  created = { ...created!, memberCount: 1, revision: 3 };
-  await act(async () => { window.dispatchEvent(new Event('focus')); });
   await user.click(screen.getByRole('button', { name: 'Edit Choir Group' }));
   const manage = within(await screen.findByRole('dialog'));
-  await user.click(await manage.findByRole('button', { name: 'Remove Kai Lee' }));
-  await user.click(manage.getByRole('button', { name: 'Confirm removal' }));
-  await waitFor(() => expect(manage.getByRole('button', { name: 'Delete team' })).toBeEnabled());
-  await user.click(manage.getByRole('button', { name: 'Delete team' }));
+  const deleteButton = manage.getByRole('button', { name: 'Delete team' });
+  expect(deleteButton.parentElement).toBe(manage.getByRole('button', { name: 'Cancel' }).parentElement);
+  expect(deleteButton.parentElement).toBe(manage.getByRole('button', { name: 'Save changes' }).parentElement);
+  expect(deleteButton).toHaveAttribute('type', 'button');
+  expect(deleteButton).toBeEnabled();
+  await user.click(deleteButton);
+  expect(manage.getByText('Delete Choir Group?')).toBeVisible();
   await user.click(manage.getByRole('button', { name: 'Delete team' }));
   await waitFor(() => expect(screen.queryByRole('heading', { name: 'Choir Group' })).toBeNull());
+});
+
+it('keeps members in the filtered People directory and out of the team editor', async () => {
+  const user = userEvent.setup();
+  const owner = { ...member, isAdmin: true };
+  const music = { ...teamRows[1], memberCount: 1 };
+  http.mockImplementation(async path => {
+    if (path === '/api/me') return reply(owner);
+    if (path === '/api/teams') return reply({ items: [music] });
+    if (path === `/api/teams/${music.id}`) return reply({ ...music, members: [publicAdmin] });
+    if (path === '/api/people') return reply({ canManageAccess: true, teams: defaultTeams, items: [
+      { ...publicPerson(owner), email: owner.email, revision: owner.revision, teamIds: [] },
+      { ...publicAdmin, email: 'kai@example.test', revision: 1, teamIds: [music.id] },
+    ] });
+    return reply({ items: [] });
+  });
+  window.history.replaceState(null, '', '/#teams');
+  render(<Dashboard />);
+  await user.click(await screen.findByRole('button', { name: 'Edit Music' }));
+  const dialog = within(screen.getByRole('dialog', { name: 'Edit Music' }));
+  expect(dialog.queryByRole('heading', { name: 'Members' })).not.toBeInTheDocument();
+  expect(dialog.queryByText('Kai Lee')).not.toBeInTheDocument();
+  expect(dialog.getByRole('button', { name: 'Delete team' })).toBeDisabled();
+  expect(http).not.toHaveBeenCalledWith(`/api/teams/${music.id}`, expect.anything());
+  await user.click(dialog.getByRole('button', { name: 'Cancel' }));
+  await user.click(screen.getByRole('button', { name: 'View people in Music' }));
+  expect(await screen.findByRole('row', { name: /Kai Lee/ })).toBeVisible();
+  expect(screen.queryByRole('row', { name: /Cleo Lee/ })).not.toBeInTheDocument();
 });
 
 it('lets members retry the calendar when workspace settings are unavailable', async () => {
@@ -1028,7 +1079,13 @@ it('loads real recurring services and saves edits with the parent revision', asy
   await user.click(screen.getByRole('button', { name: 'Show segments for Real Sunday service' }));
   expect(screen.getByText('10:50 AM')).toBeVisible();
   expect(screen.queryByText(/0 upcoming/)).toBeNull();
-  await user.click(screen.getByRole('button', { name: 'Edit Prelude' }));
+  const edit = screen.getByRole('button', { name: 'Edit Prelude' });
+  await user.click(edit);
+  const segmentDialog = await screen.findByRole('dialog');
+  await user.pointer({ keys: '[MouseLeft]', target: segmentDialog, coords: { clientX: 20, clientY: 20 } });
+  expect(segmentDialog).not.toBeInTheDocument();
+  expect(edit).toHaveFocus();
+  await user.click(edit);
   const editor = within(await screen.findByRole('dialog'));
   await user.clear(editor.getByLabelText('Segment name'));
   await user.type(editor.getByLabelText('Segment name'), 'Opening music');
@@ -1074,7 +1131,7 @@ it('creates a monthly service and preserves a stale draft until the admin reload
   await user.type(form.getByLabelText('Day of month'), '31');
   await user.click(form.getByRole('button', { name: 'Save service' }));
   expect(await screen.findByRole('heading', { name: 'Monthly practice' })).toBeVisible();
-  await user.click(screen.getByRole('button', { name: 'Edit service' }));
+  await user.click(screen.getByRole('button', { name: /^Edit service:/ }));
   form = within(await screen.findByRole('dialog'));
   await user.clear(form.getByLabelText('Service name'));
   await user.type(form.getByLabelText('Service name'), 'Unsaved name');
@@ -1141,7 +1198,7 @@ it('reveals joined team segments and persists each opt-in and frequency', async 
   await user.click(screen.getByRole('checkbox', { name: /Orchestra: Hymns/ }));
   expect(screen.queryByRole('slider', { name: /Orchestra/ })).toBeNull();
   await user.click(wednesday.getByRole('checkbox', { name: 'Offertory' }));
-  fireEvent.change(wednesday.getByRole('slider', { name: 'Offertory frequency' }), { target: { value: '50' } });
+  fireEvent.change(wednesday.getByRole('slider', { name: /^Offertory frequency/ }), { target: { value: '50' } });
   await user.click(screen.getByRole('button', { name: 'Save preferences' }));
   expect(await screen.findByText('Preferences saved.')).toHaveClass('toast');
   expect(screen.getByRole('status')).toHaveTextContent('Preferences saved.');

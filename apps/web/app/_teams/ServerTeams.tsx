@@ -1,7 +1,8 @@
-import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useModal } from '../_components/useModal';
+import { useId, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
-import { teamCreate, teamDetails, teamsList, teamView, type ActiveAccount, type TeamCreate, type TeamView } from '@gather/shared';
+import { teamCreate, teamsList, teamView, type ActiveAccount, type TeamCreate, type TeamView } from '@gather/shared';
 import { api, ApiError, message } from '../_accounts/api';
 import { Icon } from '../_components/Icon';
 import { ProfileCard } from '../_people/PersonProfileLayout';
@@ -15,16 +16,9 @@ function teamError(error: unknown) {
 }
 
 function TeamDialog({ title, busy, onClose, children }: { title: string; busy: boolean; onClose: () => void; children: ReactNode }) {
-  const dialog = useRef<HTMLDialogElement>(null);
+  const dialog = useModal(onClose, !busy);
   const id = useId();
-  useEffect(() => {
-    const element = dialog.current!;
-    if (element.showModal) element.showModal();
-    else element.open = true;
-    return () => element.close?.();
-  }, []);
-  return <dialog ref={dialog} className="modal-card account-access-dialog" aria-labelledby={id}
-    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+  return <dialog {...dialog} className="modal-card account-access-dialog" aria-labelledby={id}>
     <h2 id={id}>{title}</h2>{children}
   </dialog>;
 }
@@ -42,6 +36,11 @@ export function ServerTeams({ viewer, onPeople, selfService = false }: { viewer:
   async function refresh() {
     await Promise.all([client.invalidateQueries({ queryKey: ['teams', viewer.id] }), client.invalidateQueries({ queryKey: ['people', viewer.id] }),
       client.invalidateQueries({ queryKey: ['me'] }), client.invalidateQueries({ queryKey: ['participation', viewer.id] })]);
+  }
+
+  async function reloadTeam(id: string) {
+    const result = await query.refetch();
+    if (result.isSuccess) return result.data.items.find(team => team.id === id);
   }
 
   async function membership(team: TeamView, action: 'join' | 'leave') {
@@ -85,7 +84,7 @@ export function ServerTeams({ viewer, onPeople, selfService = false }: { viewer:
         </button>
       </div>)}
       <button type="button" className="text-button mt-3" onClick={() => router.push('/#teams')}>Browse teams <Icon name="arrow" /></button>
-    </ProfileCard> : <div className="grid grid-cols-3 gap-3.5 compact:grid-cols-1 compact:gap-2.5">
+    </ProfileCard> : <div className="teams-grid">
       {query.data.items.map(team => <article className="panel slot-card flex flex-col items-start" key={team.id}>
         <div className="w-full mb-4 flex items-start justify-between">
           <span className="slot-glyph" style={{ background: team.color + '20', color: team.color }}><Icon name="teams" /></span>
@@ -111,21 +110,23 @@ export function ServerTeams({ viewer, onPeople, selfService = false }: { viewer:
         <button className="button primary" disabled={busy} onClick={() => membership(leave, 'leave')}>Confirm leave</button>
       </div>
     </TeamDialog>}
-    {viewer.isAdmin && editor !== undefined && <TeamEditor viewer={viewer} team={editor ?? undefined} onClose={() => setEditor(undefined)} onChanged={refresh} />}
+    {viewer.isAdmin && editor !== undefined && <TeamEditor team={editor ?? undefined} onClose={() => setEditor(undefined)} onChanged={refresh} onReload={reloadTeam} />}
   </>;
 }
 
-function TeamEditor({ viewer, team, onClose, onChanged }: { viewer: ActiveAccount; team?: TeamView; onClose: () => void; onChanged: () => Promise<void> }) {
+function TeamEditor({ team, onClose, onChanged, onReload }: {
+  team?: TeamView;
+  onClose: () => void;
+  onChanged: () => Promise<void>;
+  onReload: (id: string) => Promise<TeamView | undefined>;
+}) {
   const client = useQueryClient();
-  const detail = useQuery({ queryKey: ['team', viewer.id, viewer.isAdmin, team?.id], enabled: !!team,
-    queryFn: async () => teamDetails.parse(await api(`teams/${team!.id}`)) });
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<TeamCreate>({ name: team?.name ?? '', shortName: team?.shortName ?? '', color: team?.color ?? '#688573', description: team?.description ?? '' });
-  const [original, setOriginal] = useState(team);
-  const [revision, setRevision] = useState(team?.revision ?? 0);
+  const [current, setCurrent] = useState(team);
   const [error, setError] = useState('');
   const [stale, setStale] = useState(false);
-  const [confirmation, setConfirmation] = useState<{ action: 'delete' } | { action: 'remove'; id: string; name: string }>();
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
   function report(error: unknown) {
     setError(teamError(error));
@@ -140,43 +141,30 @@ function TeamEditor({ viewer, team, onClose, onChanged }: { viewer: ActiveAccoun
     setBusy(true);
     setError('');
     try {
-      teamView.parse(await (team ? api(`teams/${team.id}`, { ...parsed.data, expectedRevision: revision }, 'PATCH') : api('teams', parsed.data)));
+      teamView.parse(await (current ? api(`teams/${current.id}`, { ...parsed.data, expectedRevision: current.revision }, 'PATCH') : api('teams', parsed.data)));
       await onChanged();
       onClose();
     } catch (error) { report(error); } finally { setBusy(false); }
   }
 
-  async function confirm() {
-    if (!team || !confirmation) return;
+  async function deleteTeam() {
+    if (!current) return;
     setBusy(true);
     setError('');
     try {
-      if (confirmation.action === 'delete') {
-        await api(`teams/${team.id}?expectedRevision=${revision}`, {}, 'DELETE');
-        await onChanged();
-        onClose();
-      } else {
-        const saved = teamView.parse(await api(`admin/teams/${team.id}/members/${confirmation.id}/remove`, { confirmed: true }));
-        // A membership change must not make an older team form overwrite a concurrent edit.
-        if (saved.name === original?.name && saved.shortName === original.shortName && saved.color === original.color && saved.description === original.description) {
-          setRevision(saved.revision);
-        } else {
-          setStale(true);
-          setError('This team changed. Reload the latest details and try again.');
-        }
-        await Promise.all([detail.refetch(), onChanged()]);
-      }
-    } catch (error) { report(error); } finally { setConfirmation(undefined); setBusy(false); }
+      await api(`teams/${current.id}?expectedRevision=${current.revision}`, {}, 'DELETE');
+      await onChanged();
+      onClose();
+    } catch (error) { report(error); } finally { setConfirmDelete(false); setBusy(false); }
   }
 
   async function reload() {
+    if (!current) return;
     setBusy(true);
-    const result = await detail.refetch();
-    if (result.data && !result.isError) {
-      const current = result.data;
-      setDraft({ name: current.name, shortName: current.shortName, color: current.color, description: current.description ?? '' });
-      setOriginal(current);
-      setRevision(current.revision);
+    const latest = await onReload(current.id);
+    if (latest) {
+      setDraft({ name: latest.name, shortName: latest.shortName, color: latest.color, description: latest.description ?? '' });
+      setCurrent(latest);
       setError('');
       setStale(false);
     } else setError('Unable to reload team. Try again.');
@@ -184,37 +172,26 @@ function TeamEditor({ viewer, team, onClose, onChanged }: { viewer: ActiveAccoun
   }
 
   return <TeamDialog title={team ? `Edit ${team.name}` : 'Add team'} busy={busy} onClose={onClose}>
-    {confirmation ? <>
-      <p className="modal-intro">{confirmation.action === 'delete' ? `Delete ${team?.name}?` : `Remove ${confirmation.name} from ${team?.name}? Their segment preferences for this team will be removed.`}</p>
+    {confirmDelete ? <>
+      <p className="modal-intro">Delete {current?.name}?</p>
       <div className="flex justify-end gap-2 mt-5">
-        <button className="button secondary" disabled={busy} onClick={() => setConfirmation(undefined)}>Cancel</button>
-        <button className="button primary" disabled={busy} onClick={confirm}>{confirmation.action === 'delete' ? 'Delete team' : 'Confirm removal'}</button>
+        <button className="button secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>Cancel</button>
+        <button className="button danger" disabled={busy} onClick={deleteTeam}>Delete team</button>
       </div>
     </> : <>
       <form className="modal-form" onSubmit={save}>
-        <label>Team name<input required maxLength={100} autoFocus readOnly={busy} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
+        <label>Team name<input required maxLength={100} autoFocus data-initial-focus readOnly={busy} value={draft.name} onChange={event => setDraft({ ...draft, name: event.target.value })} /></label>
         <label>Short name<input maxLength={40} placeholder="Same as team name" readOnly={busy} value={draft.shortName} onChange={event => setDraft({ ...draft, shortName: event.target.value })} /></label>
         <label>Description<input maxLength={500} readOnly={busy} value={draft.description} onChange={event => setDraft({ ...draft, description: event.target.value })} /></label>
         <label>Color<input type="color" disabled={busy} value={draft.color} onChange={event => setDraft({ ...draft, color: event.target.value })} /></label>
         {error && <p role="alert" className="text-xs">{error} {stale && <button type="button" className="text-button" disabled={busy} onClick={reload}>Reload latest</button>}</p>}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-nowrap justify-end gap-2 compact:gap-1.5 compact:[&>.button]:px-2">
+          {current && <button type="button" className="button danger-outline mr-auto" disabled={busy || stale || current.memberCount !== 0}
+            onClick={() => setConfirmDelete(true)}>Delete team</button>}
           <button type="button" className="button secondary" disabled={busy} onClick={onClose}>Cancel</button>
           <button type="submit" className="button primary" disabled={busy || stale}>{team ? 'Save changes' : 'Create team'}</button>
         </div>
       </form>
-      {team && <section className="border-t border-line mt-5 pt-3">
-        <h3 className="text-sm">Members</h3>
-        {detail.isPending && <p className="text-xs text-soft">Loading members…</p>}
-        {detail.isError && <p role="alert" className="text-xs">Unable to load members. <button className="text-button" onClick={() => detail.refetch()}>Try again</button></p>}
-        {detail.data?.members.length === 0 && <p className="text-xs text-soft">No members yet.</p>}
-        {detail.data?.members.map(person => <div key={person.id} className="flex items-center justify-between gap-2 py-2 text-xs">
-          <span className="min-w-0 wrap-anywhere">{person.firstName} {person.lastName}{person.status === 'suspended' && ' (Suspended)'}</span>
-          <button className="button secondary small-button" disabled={busy || stale} aria-label={`Remove ${person.firstName} ${person.lastName}`}
-            onClick={() => setConfirmation({ action: 'remove', id: person.id, name: `${person.firstName} ${person.lastName}` })}>Remove</button>
-        </div>)}
-        <button className="button secondary small-button mt-3" disabled={busy || stale || detail.data?.memberCount !== 0}
-          onClick={() => setConfirmation({ action: 'delete' })}>Delete team</button>
-      </section>}
     </>}
   </TeamDialog>;
 }

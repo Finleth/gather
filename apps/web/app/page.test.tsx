@@ -401,7 +401,7 @@ describe('Home page', () => {
     expect(serviceNames()).toEqual(['Additional service', 'Sunday morning service', 'Wednesday evening']);
     expect(screen.getByText(/Sunday · 12:00 AM/)).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: 'Edit service' })[0]);
+    await user.click(screen.getAllByRole('button', { name: /^Edit service:/ })[0]);
     const editTime = screen.getByLabelText('Time');
     expect(editTime).toHaveValue('00:00');
     fireEvent.change(editTime, { target: { value: '12:00' } });
@@ -409,7 +409,7 @@ describe('Home page', () => {
     expect(serviceNames()).toEqual(['Sunday morning service', 'Additional service', 'Wednesday evening']);
     expect(screen.getByText(/Sunday · 12:00 PM/)).toBeInTheDocument();
 
-    await user.click(screen.getAllByRole('button', { name: 'Edit service' })[1]);
+    await user.click(screen.getAllByRole('button', { name: /^Edit service:/ })[1]);
     await user.selectOptions(screen.getByLabelText('Weekday'), '6');
     await saveService();
     expect(serviceNames()).toEqual(['Sunday morning service', 'Wednesday evening', 'Additional service']);
@@ -431,7 +431,7 @@ describe('Home page', () => {
       'Saturday service', 'Early on the first', 'Late on the first', 'Second of the month',
     ]);
 
-    await user.click(screen.getAllByRole('button', { name: 'Edit service' })[2]);
+    await user.click(screen.getAllByRole('button', { name: /^Edit service:/ })[2]);
     expect(screen.getByLabelText('Day of month')).toHaveValue(1);
     expect(screen.getByLabelText('Time')).toHaveValue('13:00');
   });
@@ -442,7 +442,7 @@ describe('Home page', () => {
 
     await user.click(screen.getByRole('button', { name: 'Services' }));
     expect(screen.getByText(/Wednesday · 7:00 PM · 1 segment$/)).toBeInTheDocument();
-    await user.click(screen.getAllByRole('button', { name: 'Add segment' })[1]);
+    await user.click(screen.getAllByRole('button', { name: /^Add segment:/ })[1]);
     expect(screen.getByRole('heading', { name: 'New recurring segment' })).toBeInTheDocument();
     await user.type(screen.getByLabelText('Segment name'), 'Welcome guests');
     await user.click(screen.getByRole('button', { name: 'Create segment' }));

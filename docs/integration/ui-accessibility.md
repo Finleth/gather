@@ -1,0 +1,40 @@
+# UI styling and accessibility
+
+Gather keeps its sage-green palette, DM Sans body typography, Manrope headings and illustrated authentication screens. The workspace and authentication layouts use the same text, action and form-control conventions.
+
+## Styles
+
+Use the palette in [globals.css](../../apps/web/app/globals.css) for text, focus indicators, control borders and primary actions. Decorative borders and card backgrounds can be lighter. Text intended for reading must meet a 4.5:1 contrast ratio for normal text or 3:1 for large text. Use 3:1 contrast for necessary control boundaries and meaningful non-text indicators. Editable fields use a near-white sage fill. Text, number, date and time inputs and editor dropdowns share a 1px muted edge with at least 3:1 contrast. Editor dropdowns keep a contrasting chevron. The native arrow returns in forced-colors mode. On keyboard focus, the fill deepens slightly and a single 1px sage outline identifies the focused field. Buttons, icon actions and filters with recognizable labels or chevrons use the lighter button border token. Buttons retain their standard keyboard focus outline.
+
+| Element | Default size |
+| --- | --- |
+| Page heading | 2rem desktop, down to 1.625rem on mobile |
+| Card heading | 1.125rem |
+| Body, labels, navigation and action text | 0.875rem |
+| Secondary metadata and badges | 0.75–0.8125rem |
+| Form input | 1rem |
+| Standard action and input | At least 44px high |
+| Compact desktop action | At least 36px high |
+| Primary authentication or modal submit | At least 48px high |
+| Common icon action | 44px square |
+
+Use primary green for completion and secondary white with a subtle outline for alternatives. Use dark red text on a pale warm surface for destructive action buttons, and solid red for their confirmations. Provide readable labels and names for icon actions. Serving overflow buttons match the size of segment badges, use bold labels, and keep the standard focus indicator. Their pointer target extends to at least 24px square. Mobile favors 44px controls wherever practical, while the calendar grid fits seven date columns within narrow screens.
+
+## Keyboard and screen readers
+
+- Workspace navigation and the main content use separate landmarks. The first keyboard link skips to the main content. Each workspace section and account or authentication screen provides a descriptive page title.
+- The calendar date group uses a roving Tab stop. Arrow keys move by day or week, Home and End move within a week, and Page Up and Page Down move by month. Enter or Space selects the focused date. Date names include scheduled-service information.
+- Use native modal dialogs with a named heading and restore focus to their opening control on dismissal. Click or tap the backdrop, press Escape, or use the labeled close or cancel control to dismiss the dialog when dismissal is available.
+- Keep focus indicators visible. Mobile workspace navigation reserves space for scrolling focused controls into view.
+- Associate password guidance, field-specific errors and preference instructions with their inputs. Announce frequency values as percentages and include the service name in the slider label.
+- Use visible labels for profile edit, cancel and save actions. Keep the profile fields mounted throughout the edit.
+
+## Responsive verification
+
+The responsive directory uses cards through 1050px and tables at larger widths. Expanded serving details use the same list layout in both views, with the team badge and recurrence wrapping below each segment name. The sidebar changes to icon navigation at 790px and bottom navigation at 590px. Verify each breakpoint just above and below it. Test widths of 320px, 390px, 600px, 791px and 1280px, including long service names, email addresses and multiple team badges. Upcoming schedule rows should preserve the service title, time and assignment count.
+
+## Release verification
+
+Use the [accessibility regressions](../../apps/web/app/accessibility.test.tsx), existing web tests, TypeScript and lint checks for changes to these conventions. Use keyboard-only browser testing, 200% zoom and narrow viewport reflow checks, contrast measurement, and screen-reader testing of both member and admin flows. WCAG conformance requires evaluating all applicable criteria across real account flows and assistive technologies. The regression suite covers specific behaviors and is part of that evaluation.
+
+See the [W3C WCAG 2.2 recommendation](https://www.w3.org/TR/WCAG22/) and [ADA web accessibility guidance](https://www.ada.gov/resources/web-guidance/).

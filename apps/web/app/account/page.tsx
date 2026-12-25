@@ -15,6 +15,8 @@ import { AccountSettings } from './AccountSettings';
 import { usePreviewData } from '../_workspace/usePreviewData';
 import { ParticipationEditor } from '../_availability/ParticipationEditor';
 import { enforceTeamAssignments } from '../_scheduling/schedule';
+import { PageTitle } from '../_components/PageTitle';
+import { SkipLink } from '../_components/SkipLink';
 import { SuccessToast } from '../_components/SuccessToast';
 
 export default function Account() {
@@ -35,7 +37,9 @@ function PreviewAccount() {
 
   if (!account) return <main className="auth" aria-busy="true">Loading account…</main>;
   if (account.status !== 'active') return <ApplicationStatus account={account} onSignOut={signOut} />;
-  return <main className="member-home">
+  return <div className="member-home">
+    <PageTitle title="My account" />
+    <SkipLink />
     <header>
       <Brand />
       <nav aria-label="Member navigation">
@@ -43,11 +47,11 @@ function PreviewAccount() {
         <AccountMenu account={account} current onSignOut={signOut} />
       </nav>
     </header>
-    <div className="member-content" key={account.id}>
+    <main className="member-content" id="main-content" tabIndex={-1} key={account.id}>
       <AccountSettings account={account} serving={<PreviewServing account={account} accounts={accounts} />} />
       <p className="auth-notice">Account preview · Sample details stay in this browser.</p>
-    </div>
-  </main>;
+    </main>
+  </div>;
 }
 
 function PreviewServing({ account, accounts }: { account: PreviewAccountData; accounts: PreviewAccountData[] }) {

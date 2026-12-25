@@ -14,6 +14,7 @@ import { Icon } from '../_components/Icon';
 export function RegistrationForm() {
   const password = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
+  const [usernameError, setUsernameError] = useState('');
   const router = useRouter();
 
   const inviteToken = useLinkToken('invite', serverAccounts);
@@ -25,6 +26,8 @@ export function RegistrationForm() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setUsernameError('');
+    setError('');
     const data = new FormData(event.currentTarget);
     const username = String(data.get('username')).trim();
     const email = String(data.get('email')).trim();
@@ -41,7 +44,7 @@ export function RegistrationForm() {
         router.replace('/account');
       } catch (error) {
         setBusy(false);
-        if (error instanceof ApiError && error.status === 409) setError('That username is taken. Choose another one.');
+        if (error instanceof ApiError && error.status === 409) setUsernameError('That username is taken. Choose another one.');
         else if (error instanceof ApiError && error.status === 403) setError('This invitation is no longer valid. Ask an admin for a new link.');
         else setError(message(error));
       }
@@ -49,7 +52,8 @@ export function RegistrationForm() {
     }
     try {
       const problem = register({ ...readProfile(data), email, username });
-      if (problem) setError(problem);
+      if (problem?.startsWith('That username') || problem?.startsWith('Choose a username')) setUsernameError(problem);
+      else if (problem) setError(problem);
       else router.replace('/account');
     } catch {
       setError(storageError);
@@ -58,10 +62,9 @@ export function RegistrationForm() {
 
   return <>
     <form method="post" className="auth-form" onSubmit={submit}>
-      <UsernameField />
+      <UsernameField error={usernameError} />
       <ProfileFields />
-      <PasswordField inputRef={password} />
-      <small>Use at least 8 characters for your {serverAccounts ? 'password' : 'sample password'}.</small>
+      <PasswordField inputRef={password} hint={`Use at least 8 characters for your ${serverAccounts ? 'password' : 'sample password'}.`} />
       {error && <p role="alert">{error}</p>}
       <button disabled={busy} className="auth-action">Create account <Icon name="arrow" /></button>
     </form>

@@ -1,3 +1,4 @@
+import { EmailText } from '../_people/EmailText';
 import { useState } from 'react';
 import { Icon } from '../_components/Icon';
 import { storageError, updateAccount, type PreviewAccount } from './preview';
@@ -63,7 +64,7 @@ export function ApprovalList({ rows, filter, setFilter, decide, onInvite, feedba
           <span className="avatar approval-avatar">{account.firstName[0]}{account.lastName[0]}</span>
           <span className="member-copy flex min-w-0 flex-1 compact:flex-[1_1_calc(100%-44px)] flex-col gap-1">
             <strong>{name}</strong>
-            <small>{account.email}{account.requested && ' · Requested ' + account.requested.toLowerCase()}</small>
+            <small><EmailText email={account.email} />{account.requested && ' · Requested ' + account.requested.toLowerCase()}</small>
           </span>
           {filter === 'pending' && <button className="button secondary small-button" disabled={busy} aria-label={`Decline ${name}`}
             onClick={() => decide(account.id, 'declined')}>Decline</button>}

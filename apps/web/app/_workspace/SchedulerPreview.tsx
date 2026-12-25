@@ -1,11 +1,12 @@
 'use client';
 
-import { useState, useMemo, useEffect, type FormEvent } from 'react';
+import { useState, useMemo, useEffect, useId, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import type { Person } from '../_people/types';
 import type { Staffing, RecurringService, Slot, ServiceDraft } from '../_services/types';
 import type { EventSegment, ScheduledEvent } from '../_scheduling/types';
+import { PreviewDialog } from '../_components/PreviewDialog';
 import { Icon } from '../_components/Icon';
 import { Avatar } from '../_people/Avatar';
 import { PersonEventBadges, PeopleDirectory } from '../_people/PeopleDirectory';
@@ -40,6 +41,9 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
   const [scheduleTeamFilter, setScheduleTeamFilter] = useState('all');
   const [peopleTeamFilter, setPeopleTeamFilter] = useState('all');
   const [rolesTeamFilter, setRolesTeamFilter] = useState('all');
+  const modalHeading = useId();
+  const rangeErrorId = useId();
+  const [rangeError, setRangeError] = useState('');
   const [modal, setModal] = useState<'generate' | 'oneoff' | 'service' | 'event' | 'slot' | 'team' | 'invite' | null>(null);
   const [selectedEvent, setSelectedEvent] = useState<string | null>(null);
   const [toast, setToast] = useState('');
@@ -87,9 +91,10 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
     const start = new Date(`${rangeStart}T12:00:00Z`);
     const end = new Date(`${rangeEnd}T12:00:00Z`);
     if (end < start) {
-      notify('Choose an end date after the start date.');
+      setRangeError('Choose an end date after the start date.');
       return;
     }
+    setRangeError('');
     const { candidates, generated } = buildSchedule({
       start, end, rangeStart, rangeEnd, events, services, teamSlots: slots, teamPeople: people,
     });
@@ -243,18 +248,19 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
 
   return (
     <>
-      <WorkspaceShell viewer={viewer} section={personId ? 'People' : section} admin pending={approvals.length} upcoming={nextEvents.length}
+      <WorkspaceShell viewer={viewer} section={personId ? 'People' : section} title={personId ? 'Person profile' : undefined} admin pending={approvals.length} upcoming={nextEvents.length}
         onSignOut={signOut}
         navigate={navigate}
-        help={<div className="help-card"><span className="help-icon">✳</span><strong>Need a hand?</strong>
+        help={<div className="help-card"><span className="help-icon" aria-hidden="true">✳</span><strong>Need a hand?</strong>
           <p>Learn how to get your team started.</p>
           <button onClick={() => notify('Help center coming soon.')}>Visit help center <Icon name="arrow" /></button>
         </div>}
         toolbar={<>
           <span className="saved-label"><i /> Saved just now</span>
-          <button className="icon-button" aria-label="Notifications" onClick={() => navigate('Approvals')}>♧{approvals.length > 0 && <i />}</button>
+          <button className="text-button mobile-approvals" aria-current={section === 'Approvals' ? 'page' : undefined} onClick={() => navigate('Approvals')}>Approvals {!!approvals.length && <span className="approval-count">{approvals.length}</span>}</button>
+          <button className="icon-button" aria-label="Notifications" onClick={() => navigate('Approvals')}><Icon name="bell" />{approvals.length > 0 && <i />}</button>
         </>}>
-          <div className="preview-banner"><span className="preview-spark">✦</span><span><strong>Workspace preview</strong> · Changes are saved in this browser.</span><button onClick={() => { for (const key of Object.keys(localStorage)) {
+          <div className="preview-banner"><span className="preview-spark" aria-hidden="true">✦</span><span><strong>Workspace preview</strong> · Changes are saved in this browser.</span><button onClick={() => { for (const key of Object.keys(localStorage)) {
             if (key.startsWith('community-scheduler-')) localStorage.removeItem(key);
           }
           signOut();
@@ -264,8 +270,8 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
             : <><Link href="/#people" className="text-button profile-back">Back to People</Link><p className="empty-state">This profile is not available.</p></>
             : <p role="status" className="empty-state">Loading profile…</p>) : <>
           {section === 'Overview' && <>
-            <div className="page-heading"><div><div className="eyebrow">{today && fullDate.format(new Date(today)).toUpperCase()}</div><h1>Good morning, {viewer.firstName} <span>✦</span></h1><p>Here’s what’s coming up.</p></div><button className="button primary" onClick={() => setModal('generate')}><Icon name="calendar" /> Generate schedule</button></div>
-            <div className="grid grid-cols-[repeat(3,1fr)] gap-[15px] compact:grid-cols-1 compact:gap-[9px]">
+            <div className="page-heading"><div><div className="eyebrow">{today && fullDate.format(new Date(today)).toUpperCase()}</div><h1>Good morning, {viewer.firstName} <span aria-hidden="true">✦</span></h1><p>Here’s what’s coming up.</p></div><button className="button primary" onClick={() => setModal('generate')}><Icon name="calendar" /> Generate schedule</button></div>
+            <div className="summary-grid">
               <div className="stat-card"><div className="stat-top"><span>Active people</span><span className="stat-icon green"><Icon name="people" /></span></div><div className="stat-value">{people.filter(person => person.active).length}<small> people</small></div><div className="stat-foot"><span className="tiny-avatars">{people.slice(0, 4).map(person => <Avatar key={person.id} person={person} size="small" />)}</span><span>Ready to be scheduled</span></div></div>
               <div className="stat-card"><div className="stat-top"><span>Upcoming events</span><span className="stat-icon peach"><Icon name="calendar" /></span></div><div className="stat-value">{nextEvents.length}<small> this month</small></div><div className="stat-foot"><span className="stat-note">Next up</span><strong>{nextEvents[0] ? dateLabel(nextEvents[0].date, { month: 'short', day: 'numeric' }) : '—'}</strong></div></div>
               <div className="stat-card"><div className="stat-top"><span>Pending approvals</span><span className="stat-icon lavender"><Icon name="check" /></span></div><div className="stat-value">{approvals.length}<small> {approvals.length === 1 ? 'request' : 'requests'}</small></div><div className="stat-foot"><button className="inline-link" onClick={() => setSection('Approvals')}>Review requests <Icon name="arrow" /></button></div></div>
@@ -295,7 +301,7 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
                   ))}
                 </div>
               </section>
-              <section className="tip-card"><span className="tip-orbit">✳</span><div className="panel-kicker">A LITTLE NUDGE</div><h2>Keep the rotation feeling fair.</h2><p>Frequency is a preference. When availability gets tight, the schedule can still fill unstaffed segments first.</p><button onClick={() => setSection('Services')}>Review segment preferences <Icon name="arrow" /></button><div className="tip-decoration">✳</div></section>
+              <section className="tip-card"><span className="tip-orbit" aria-hidden="true">✳</span><div className="panel-kicker">A LITTLE NUDGE</div><h2>Keep the rotation feeling fair.</h2><p>Frequency is a preference. When availability gets tight, the schedule can still fill unstaffed segments first.</p><button onClick={() => setSection('Services')}>Review segment preferences <Icon name="arrow" /></button><div className="tip-decoration" aria-hidden="true">✳</div></section>
             </div>
           </>}
 
@@ -319,18 +325,17 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
           </>}
       </WorkspaceShell>
 
-      {modal && <div className="modal-backdrop" onMouseDown={event => { if (event.target === event.currentTarget) { setModal(null); setSelectedEvent(null); } }}><section className="modal-card" role="dialog" aria-modal="true">
-        <button className="modal-close" aria-label="Close" onClick={() => { setModal(null); setSelectedEvent(null); }}><Icon name="close" /></button>
-        {modal === 'generate' && <><div className="modal-icon mint"><Icon name="calendar" /></div><div className="panel-kicker">MAKE A NEW ROTATION</div><h2>Generate schedule</h2><p className="modal-intro">Fill open dates for recurring segments across all teams. You can review and adjust assignments after.</p><form onSubmit={generateSchedule} className="modal-form"><label>Start date<input required type="date" value={rangeStart} onChange={event => setRangeStart(event.target.value)} /></label><label>End date<input required type="date" value={rangeEnd} onChange={event => setRangeEnd(event.target.value)} /></label><div className="form-note">{slots.length} recurring {slots.length === 1 ? 'segment' : 'segments'} · {people.filter(person => person.active).length} active people</div><button className="button primary modal-submit" type="submit">Generate schedule <Icon name="arrow" /></button></form></>}
-        {modal === 'invite' && <InviteLink />}
-        {modal === 'service' && <ServiceSetupForm draft={serviceDraft} onChange={setServiceDraft} onSubmit={addService} />}
+      {modal && <PreviewDialog headingId={modalHeading} onClose={() => { setModal(null); setSelectedEvent(null); setRangeError(''); }}>
+        {modal === 'generate' && <><div className="modal-icon mint"><Icon name="calendar" /></div><div className="panel-kicker">MAKE A NEW ROTATION</div><h2 id={modalHeading}>Generate schedule</h2><p className="modal-intro">Fill open dates for recurring segments across all teams. You can review and adjust assignments after.</p><form onSubmit={generateSchedule} className="modal-form"><label>Start date<input required type="date" value={rangeStart} onChange={event => { setRangeStart(event.target.value); setRangeError(''); }} /></label><label>End date<input required type="date" value={rangeEnd} aria-invalid={!!rangeError || undefined} aria-describedby={rangeError ? rangeErrorId : undefined} onChange={event => { setRangeEnd(event.target.value); setRangeError(''); }} /></label>{rangeError && <p id={rangeErrorId} role="alert">{rangeError}</p>}<div className="form-note">{slots.length} recurring {slots.length === 1 ? 'segment' : 'segments'} · {people.filter(person => person.active).length} active people</div><button className="button primary modal-submit" type="submit">Generate schedule <Icon name="arrow" /></button></form></>}
+        {modal === 'invite' && <InviteLink headingId={modalHeading} />}
+        {modal === 'service' && <ServiceSetupForm headingId={modalHeading} draft={serviceDraft} onChange={setServiceDraft} onSubmit={addService} />}
         {modal === 'oneoff' && <>
           <div className="modal-icon mint"><Icon name="calendar" /></div>
           <div className="panel-kicker">SCHEDULE</div>
-          <h2>One-off service</h2>
+          <h2 id={modalHeading}>One-off service</h2>
           <p className="modal-intro">Choose a date and start time. Then add segments for each team.</p>
           <form className="modal-form" onSubmit={createOneOffService}>
-            <label>Service name<input required autoFocus pattern={'.*\\S.*'} name="title" placeholder="e.g. Christmas Eve service" /></label>
+            <label>Service name<input required autoFocus data-initial-focus pattern={'.*\\S.*'} name="title" placeholder="e.g. Christmas Eve service" /></label>
             <div className="form-row">
               <label>Date<input required name="date" type="date" min={today} defaultValue={scheduleDate < today ? today : scheduleDate} /></label>
               <label>Time<input required name="time" type="time" defaultValue="11:30" /></label>
@@ -338,17 +343,17 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
             <button className="button primary modal-submit" type="submit">Create service <Icon name="arrow" /></button>
           </form>
         </>}
-        {modal === 'event' && currentEvent?.segments ? <ServiceEditor
+        {modal === 'event' && currentEvent?.segments ? <ServiceEditor headingId={modalHeading}
           event={currentEvent} title={eventDraft.title} segments={eventDraft.segments}
           people={people} slots={slots} teams={workspaceTeams} events={events}
           onTitleChange={title => setEventDraft({ ...eventDraft, title })}
           onSegmentsChange={segments => setEventDraft({ ...eventDraft, segments })}
           onSaveSegment={saveSegment} onSubmit={saveEvent}
-        /> : modal === 'event' && currentEvent && <><div className="modal-icon mint"><Icon name="edit" /></div><div className="panel-kicker">{dateLabel(currentEvent.date, { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}</div><h2>Edit assignment</h2><p className="modal-intro">Rename it or update who’s assigned. You can leave the event unassigned.</p><form onSubmit={saveEvent} className="modal-form"><label>Event or segment name<input required value={eventDraft.title} onChange={event => setEventDraft({ ...eventDraft, title: event.target.value })} /></label><label>Staffing for this date<select value={eventDraft.useRoleDefault ? 'default' : eventDraft.staffingMode} onChange={change => setEventDraft({ ...eventDraft, useRoleDefault: change.target.value === 'default', staffingMode: change.target.value === 'all' ? 'all' : 'count', headcount: change.target.value === 'default' ? currentEventDefaultStaffing.count : eventDraft.headcount })}><option value="default">Use segment default</option><option value="count">Override: set a number</option><option value="all">Override: all available</option></select></label>{effectiveEventMode === 'all' ? <div className="form-note">All opted-in people from this team who are available will be assigned. Frequency preferences don’t apply.</div> : <fieldset className="slot-fieldset"><legend>People assigned</legend>{people.filter(person => person.active && Boolean(currentEvent.slotId && person.slots.includes(currentEvent.slotId) && person.teams.includes(slots.find(slot => slot.id === currentEvent.slotId)?.teamId ?? ''))).map(person => <label key={person.id} className="check-label"><input type="checkbox" checked={eventDraft.personIds.includes(person.id)} onChange={change => setEventDraft({ ...eventDraft, personIds: change.target.checked ? [...eventDraft.personIds, person.id] : eventDraft.personIds.filter(id => id !== person.id) })} /> {person.name}</label>)}</fieldset>}<div className="form-note">{currentEvent.time} · Recurring segment</div><button className="button primary modal-submit" type="submit">Save changes <Icon name="check" /></button></form></>}
-        {modal === 'slot' && segment && <SegmentForm {...segment} services={orderedServices}
-          teams={workspaceTeams} peopleCount={people.length} onSave={saveSlot} onError={notify} />}
-        {modal === 'team' && <TeamForm onSave={addTeam} />}
-      </section></div>}
+        /> : modal === 'event' && currentEvent && <><div className="modal-icon mint"><Icon name="edit" /></div><div className="panel-kicker">{dateLabel(currentEvent.date, { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}</div><h2 id={modalHeading}>Edit assignment</h2><p className="modal-intro">Rename it or update who’s assigned. You can leave the event unassigned.</p><form onSubmit={saveEvent} className="modal-form"><label>Event or segment name<input required value={eventDraft.title} onChange={event => setEventDraft({ ...eventDraft, title: event.target.value })} /></label><label>Staffing for this date<select value={eventDraft.useRoleDefault ? 'default' : eventDraft.staffingMode} onChange={change => setEventDraft({ ...eventDraft, useRoleDefault: change.target.value === 'default', staffingMode: change.target.value === 'all' ? 'all' : 'count', headcount: change.target.value === 'default' ? currentEventDefaultStaffing.count : eventDraft.headcount })}><option value="default">Use segment default</option><option value="count">Override: set a number</option><option value="all">Override: all available</option></select></label>{effectiveEventMode === 'all' ? <div className="form-note">All opted-in people from this team who are available will be assigned. Frequency preferences don’t apply.</div> : <fieldset className="slot-fieldset"><legend>People assigned</legend>{people.filter(person => person.active && Boolean(currentEvent.slotId && person.slots.includes(currentEvent.slotId) && person.teams.includes(slots.find(slot => slot.id === currentEvent.slotId)?.teamId ?? ''))).map(person => <label key={person.id} className="check-label"><input type="checkbox" checked={eventDraft.personIds.includes(person.id)} onChange={change => setEventDraft({ ...eventDraft, personIds: change.target.checked ? [...eventDraft.personIds, person.id] : eventDraft.personIds.filter(id => id !== person.id) })} /> {person.name}</label>)}</fieldset>}<div className="form-note">{currentEvent.time} · Recurring segment</div><button className="button primary modal-submit" type="submit">Save changes <Icon name="check" /></button></form></>}
+        {modal === 'slot' && segment && <SegmentForm headingId={modalHeading} {...segment} services={orderedServices}
+          teams={workspaceTeams} peopleCount={people.length} onSave={saveSlot} />}
+        {modal === 'team' && <TeamForm headingId={modalHeading} onSave={addTeam} />}
+      </PreviewDialog>}
       {toast && <div className="toast" role="status"><span aria-hidden="true">✓</span>{toast}</div>}
     </>
   );

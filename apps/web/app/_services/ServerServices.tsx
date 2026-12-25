@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useModal } from '../_components/useModal';
+import { useId, useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { segmentCreate, serviceCreate, servicesList, serviceView, teamsList, type ActiveAccount, type SegmentView, type ServiceView } from '@gather/shared';
 import { api, ApiError, message } from '../_accounts/api';
@@ -96,24 +97,18 @@ function TemplateEditor({ editor, teams, onClose, onChanged, onReload }: {
   editor: Editor; teams: Team[]; onClose: () => void; onChanged: (saved?: ServiceView, deletedId?: string) => Promise<void>; onReload: () => Promise<boolean>;
 }) {
   const client = useQueryClient();
-  const dialog = useRef<HTMLDialogElement>(null);
+  const headingId = useId();
   const service = editor.service;
   const segment = editor.kind === 'segment' ? editor.segment : undefined;
   const [draft, setDraft] = useState<ServiceDraft>(() => service ? { ...displayService(service), time: service.time } : defaultServiceDraft);
   const [busy, setBusy] = useState(false);
+  const dialog = useModal(onClose, !busy);
   const [error, setError] = useState('');
   const [stale, setStale] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const canDelete = editor.kind === 'service' ? !!service : !!segment;
-  const label = editor.kind === 'service' ? service ? 'Edit service' : 'Add service' : segment ? 'Edit recurring segment' : 'Add recurring segment';
   const path = service ? `services/${service.id}` : 'services';
 
-  useEffect(() => {
-    const element = dialog.current!;
-    if (element.showModal) element.showModal();
-    else element.open = true;
-    return () => element.close?.();
-  }, []);
 
   async function perform(action: () => Promise<void>) {
     if (busy || stale) return;
@@ -163,23 +158,22 @@ function TemplateEditor({ editor, teams, onClose, onChanged, onReload }: {
     setBusy(false);
   }
 
-  return <dialog ref={dialog} className="modal-card account-access-dialog" aria-label={label}
-    onCancel={event => { event.preventDefault(); if (!busy) onClose(); }}>
+  return <dialog {...dialog} className="modal-card account-access-dialog" aria-labelledby={headingId}>
     {confirmDelete ? <>
-      <h2>Delete {segment?.name ?? service?.name}?</h2>
+      <h2 id={headingId}>Delete {segment?.name ?? service?.name}?</h2>
       {editor.kind === 'service' && <p className="modal-intro">All recurring segments in this service will also be removed.</p>}
       <div className="flex justify-end gap-2 mt-5">
         <button className="button secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>Back</button>
-        <button className="button primary" disabled={busy || stale} onClick={remove}>Confirm deletion</button>
+        <button className="button danger" disabled={busy || stale} onClick={remove}>Confirm deletion</button>
       </div>
     </> : <>
       <fieldset disabled={busy || stale} className="border-0 p-0 m-0 min-w-0">
-        {editor.kind === 'service' ? <ServiceSetupForm draft={draft} onChange={setDraft} onSubmit={saveService} busy={busy || stale} />
-          : <SegmentForm serviceId={editor.service.id} services={[displayService(editor.service)]} teams={teams}
-            slot={segment && displaySegment(editor.service, segment, teams)} onSave={saveSegment} onError={setError} busy={busy || stale} />}
+        {editor.kind === 'service' ? <ServiceSetupForm headingId={headingId} draft={draft} onChange={setDraft} onSubmit={saveService} busy={busy || stale} />
+          : <SegmentForm headingId={headingId} serviceId={editor.service.id} services={[displayService(editor.service)]} teams={teams}
+            slot={segment && displaySegment(editor.service, segment, teams)} onSave={saveSegment} busy={busy || stale} />}
       </fieldset>
       <div className="flex justify-between gap-2 mt-4">
-        {canDelete && <button className="button secondary small-button" disabled={busy || stale} onClick={() => setConfirmDelete(true)}>{editor.kind === 'service' ? 'Delete service' : 'Delete segment'}</button>}
+        {canDelete && <button className="button danger-outline small-button" disabled={busy || stale} onClick={() => setConfirmDelete(true)}>{editor.kind === 'service' ? 'Delete service' : 'Delete segment'}</button>}
         <button className="button secondary small-button ml-auto" disabled={busy} onClick={onClose}>Cancel</button>
       </div>
     </>}

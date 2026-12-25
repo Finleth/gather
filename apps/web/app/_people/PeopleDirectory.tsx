@@ -1,3 +1,4 @@
+import { EmailText } from './EmailText';
 import { Icon } from '../_components/Icon';
 import type { Person } from './types';
 import type { Team } from '../_teams/types';
@@ -72,7 +73,7 @@ export function PeopleDirectory({ people, teams, slots, viewerId, filterTeamId, 
                     <th scope="row">
                       <div className="table-person">
                         <Avatar person={person} />
-                        <span><strong>{person.name}{person.id === viewerId && <small> (You)</small>}</strong><small>{person.email}</small></span>
+                        <span><strong>{person.name}{person.id === viewerId && <small> (You)</small>}</strong><small><EmailText email={person.email} /></small></span>
                       </div>
                     </th>
                     <td><PersonEventBadges person={person} slots={slots} /></td>

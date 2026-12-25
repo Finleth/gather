@@ -45,13 +45,13 @@ it.each([false, true])('expands from the password row height unless reduced moti
   }
 });
 
-it('uses one edit icon and keeps the same fields mounted when editing and saving', async () => {
+it('uses one labeled edit action and keeps the same fields mounted when editing and saving', async () => {
   const user = userEvent.setup();
   const page = render(<Account />);
   const profile = within(screen.getByRole('region', { name: 'My profile' }));
   expect(profile.getAllByRole('button')).toHaveLength(1);
   const edit = button('Edit profile');
-  expect(edit).toHaveTextContent(/^$/);
+  expect(edit).toHaveTextContent("Edit profile");
   expect(edit.querySelector('svg')).toBeInTheDocument();
   const fields = profile.getAllByRole('textbox');
   expect(fields).toHaveLength(3);

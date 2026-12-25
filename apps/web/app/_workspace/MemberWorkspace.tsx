@@ -110,12 +110,12 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       <div className="page-heading">
         <div>
           <div className="eyebrow">{today && fullDate.format(new Date(today)).toUpperCase()}</div>
-          <h1>Welcome, {user.firstName} <span>✦</span></h1>
+          <h1>Welcome, {user.firstName} <span aria-hidden="true">✦</span></h1>
           <p>Here’s what’s coming up.</p>
         </div>
         {invite}
       </div>
-      <div className="grid grid-cols-[repeat(3,1fr)] gap-[15px] compact:grid-cols-1 compact:gap-[9px]">
+      <div className="summary-grid">
         <Summary title="Active people" value={activePeople?.length} icon="people" color="green" action="View directory" onClick={() => navigate('People')} />
         <Summary title="Upcoming events" value={today ? events.length : undefined} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
         {user.isAdmin
@@ -150,23 +150,23 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
           </> : directory.isPending ? 'Loading people…' : 'No active people.'}</p>}
         </section>
         <section className="tip-card">
-          <span className="tip-orbit">✳</span><div className="panel-kicker">A LITTLE NUDGE</div>
+          <span className="tip-orbit" aria-hidden="true">✳</span><div className="panel-kicker">A LITTLE NUDGE</div>
           <h2>{user.isAdmin ? 'Bring your team together.' : 'Keep your profile up to date.'}</h2>
           <p>{user.isAdmin ? 'Send an invitation link, then review each request after email verification.'
             : 'Update your personal details and serving preferences in My account.'}</p>
           <button onClick={() => user.isAdmin ? navigate('Approvals') : router.push('/account')}>
             {user.isAdmin ? 'Review account requests' : 'Edit my profile'} <Icon name="arrow" />
           </button>
-          <div className="tip-decoration">✳</div>
+          <div className="tip-decoration" aria-hidden="true">✳</div>
         </section>
       </div>
     </>;
   }
 
-  return <WorkspaceShell viewer={user} admin={user.isAdmin} section={settings ? 'Account' : profile ? 'People' : section}
+  return <WorkspaceShell viewer={user} admin={user.isAdmin} section={settings ? 'Account' : profile ? 'People' : section} title={profile ? 'Person profile' : undefined}
     navigate={navigate} onSignOut={logout} pending={count} upcoming={today ? events.length : undefined}
     help={<div className="help-card">
-      <span className="help-icon">✳</span><strong>Need a hand?</strong>
+      <span className="help-icon" aria-hidden="true">✳</span><strong>Need a hand?</strong>
       <p>{user.isAdmin ? 'New requests appear after volunteers verify their email.' : 'Open My account to update your profile or password.'}</p>
     </div>}
     toolbar={<>
@@ -176,8 +176,8 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       <NotificationButton />
     </>}>
     {error && <p role="alert">{error}</p>}
-    {showSamples && <div className="preview-banner py-2 text-[11px] text-soft">
-      <span className="preview-spark">✦</span>
+    {showSamples && <div className="preview-banner py-2">
+      <span className="preview-spark" aria-hidden="true">✦</span>
       <span><strong>Sample data</strong> · Schedules are read-only. No volunteers are assigned.</span>
     </div>}
     {content()}

@@ -30,7 +30,8 @@ function chooseOneOffAssignees(available: Person[], service: ScheduledEvent, eve
     .slice(0, count);
 }
 
-function SegmentForm({ service, segment, people, teams, events, onSave, onCancel }: {
+function SegmentForm({ headingId, service, segment, people, teams, events, onSave, onCancel }: {
+  headingId?: string;
   service: ScheduledEvent;
   segment?: EventSegment;
   people: Person[];
@@ -65,10 +66,10 @@ function SegmentForm({ service, segment, people, teams, events, onSave, onCancel
   return <>
     <div className="modal-icon peach"><Icon name={segment ? 'edit' : 'plus'} /></div>
     <div className="panel-kicker">{dateLabel(service.date, { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}</div>
-    <h2>{segment ? 'Edit segment' : 'Add segment'}</h2>
+    <h2 id={headingId}>{segment ? 'Edit segment' : 'Add segment'}</h2>
     <p className="modal-intro wrap-anywhere">{service.title} · {service.time}</p>
     <form className="modal-form" onSubmit={submit}>
-      <label>Segment name<input required autoFocus pattern={'.*\\S.*'} name="title" defaultValue={segment?.title} placeholder="e.g. Holiday meal setup" /></label>
+      <label>Segment name<input required autoFocus data-initial-focus pattern={'.*\\S.*'} name="title" defaultValue={segment?.title} placeholder="e.g. Holiday meal setup" /></label>
       <div className="form-row">
         <label>Team<select required value={teamId} onChange={change => setTeamId(change.target.value)}>
           {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
@@ -89,7 +90,8 @@ function SegmentForm({ service, segment, people, teams, events, onSave, onCancel
   </>;
 }
 
-export function ServiceEditor({ event, title, segments, people, slots, teams, events, onTitleChange, onSegmentsChange, onSaveSegment, onSubmit }: {
+export function ServiceEditor({ headingId, event, title, segments, people, slots, teams, events, onTitleChange, onSegmentsChange, onSaveSegment, onSubmit }: {
+  headingId?: string;
   event: ScheduledEvent;
   title: string;
   segments: EventSegment[];
@@ -103,7 +105,7 @@ export function ServiceEditor({ event, title, segments, people, slots, teams, ev
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const [editing, setEditing] = useState<EventSegment | 'new' | null>(null);
-  if (editing) return <SegmentForm
+  if (editing) return <SegmentForm headingId={headingId}
     service={{ ...event, title, segments }} segment={editing === 'new' ? undefined : editing}
     people={people} teams={teams} events={events}
     onCancel={() => setEditing(null)}
@@ -113,7 +115,7 @@ export function ServiceEditor({ event, title, segments, people, slots, teams, ev
   return <>
     <div className="modal-icon mint"><Icon name="calendar" /></div>
     <div className="panel-kicker">{dateLabel(event.date, { weekday: 'long', month: 'long', day: 'numeric' }).toUpperCase()}{event.oneOff && ` · ${event.time}`}</div>
-    <h2>{event.oneOff ? 'Edit one-off service' : 'Edit service'}</h2>
+    <h2 id={headingId}>{event.oneOff ? 'Edit one-off service' : 'Edit service'}</h2>
     <p className="modal-intro">{event.oneOff
       ? 'Add segments and review who’s assigned to each one.'
       : 'Add segments or update assignments for this date only.'}</p>
@@ -141,7 +143,7 @@ export function ServiceEditor({ event, title, segments, people, slots, teams, ev
               {!segment.slotId && <button type="button" className="text-button" aria-label={`Edit ${segment.title}`} onClick={() => setEditing(segment)}><Icon name="edit" /> Edit</button>}
             </div>
             {mode === 'all' || !eligible.length
-              ? <div className="mt-[9px] ml-[69px] text-[9px] leading-normal text-[#758279]">{segment.personIds.map(id => people.find(person => person.id === id)?.name).filter(Boolean).join(' · ') || 'No eligible people'}</div>
+              ? <div className="mt-[9px] ml-[69px] text-xs leading-normal text-soft">{segment.personIds.map(id => people.find(person => person.id === id)?.name).filter(Boolean).join(' · ') || 'No eligible people'}</div>
               : <div className="mt-2.5 ml-[69px] grid grid-cols-2 gap-x-2.5 gap-y-1 compact:grid-cols-1">
                 {eligible.map(person => <label className="check-label" key={person.id}>
                   <input type="checkbox" checked={segment.personIds.includes(person.id)} onChange={change => {

@@ -1,3 +1,4 @@
+import { EmailText } from './EmailText';
 import { useId, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from '../_components/Icon';
 import { Avatar } from './Avatar';
@@ -40,7 +41,7 @@ export function PeopleCard({ name, person, email, isViewer, role, status, events
         <Avatar person={person} />
         <span className="person-card-identity">
           <strong>{name}{isViewer && <small> (You)</small>}</strong>
-          {email && <span id={`${id}-email`}>{email}</span>}
+          {email && <span id={`${id}-email`}><EmailText email={email} /></span>}
         </span>
         <span className={`person-card-arrow ${expanded ? 'rotate-180' : ''}`}><Icon name={isViewer ? 'settings' : expanded === undefined ? 'arrow' : 'chevron'} /></span>
       </span>

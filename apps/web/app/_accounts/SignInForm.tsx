@@ -6,7 +6,7 @@ import { api, ApiError, message, notifyIdentityChange } from './api';
 import Link from 'next/link';
 import { GoogleOption } from './GoogleOption';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../_components/Icon';
 import { UsernameField, PasswordField } from './Fields';
 import { signIn, storageError } from './preview';
@@ -14,6 +14,7 @@ import { signIn, storageError } from './preview';
 export function SignInForm() {
   const password = useRef<HTMLInputElement>(null);
   const [error, setError] = useState('');
+  const errorId = useId();
   const router = useRouter();
 
   const [busy, setBusy] = useState(false);
@@ -47,11 +48,11 @@ export function SignInForm() {
   }
 
   return <>
-    <form method="post" className="auth-form" onSubmit={submit}>
+    <form method="post" className="auth-form" aria-describedby={error ? errorId : undefined} onSubmit={submit}>
       <UsernameField />
       <PasswordField inputRef={password} login />
       <Link className="auth-forgot" href="/forgot-password">Forgot password?</Link>
-      {error && <p role="alert">{error}</p>}
+      {error && <p id={errorId} role="alert">{error}</p>}
       <button disabled={busy} className="auth-action">Sign in <Icon name="arrow" /></button>
     </form>
     <GoogleOption />

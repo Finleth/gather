@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Icon } from '../_components/Icon';
 import { ProfileCard, ProfilePageHeader } from '../_people/PersonProfileLayout';
 import { dateLabel } from '../_scheduling/schedule';
@@ -12,6 +12,7 @@ function UnavailableDates({ dates, onChange }: { dates: string[]; onChange: (dat
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [error, setError] = useState('');
+  const errorId = useId();
 
   function addRange() {
     if (!start || !end || end < start) {
@@ -34,11 +35,11 @@ function UnavailableDates({ dates, onChange }: { dates: string[]; onChange: (dat
   return <>
     <div className="field-label">Unavailable date range</div>
     <div className="form-row">
-      <label>From<input type="date" value={start} onChange={event => setStart(event.target.value)} /></label>
-      <label>Through<input type="date" value={end} onChange={event => setEnd(event.target.value)} /></label>
+      <label>From<input type="date" aria-invalid={!!error || undefined} aria-describedby={error ? errorId : undefined} value={start} onChange={event => setStart(event.target.value)} /></label>
+      <label>Through<input type="date" aria-invalid={!!error || undefined} aria-describedby={error ? errorId : undefined} value={end} onChange={event => setEnd(event.target.value)} /></label>
     </div>
     <button type="button" className="button secondary add-blackout" onClick={addRange}>Add unavailable range</button>
-    {error && <span role="alert">{error}</span>}
+    {error && <span id={errorId} role="alert">{error}</span>}
     {dates.length > 0 && <div className="blackout-list -mt-1.5 flex flex-wrap gap-[5px]">
       {dates.map(date => <button type="button" key={date} aria-label={`Remove unavailable date ${date}`}
         onClick={() => onChange(dates.filter(value => value !== date))}>{dateLabel(date)} <span>×</span></button>)}

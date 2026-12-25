@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useModal } from '../_components/useModal';
+import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { approvalList, invitation } from '@gather/shared';
 import { ApprovalList } from './ApprovalQueue';
@@ -6,13 +7,7 @@ import { Icon } from '../_components/Icon';
 import { api, ApiError, message } from './api';
 
 export function Invitation({ onClose }: { onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current!;
-    if (element.showModal) element.showModal();
-    else element.open = true;
-    return () => element.close?.();
-  }, []);
+  const dialog = useModal(onClose);
   const [link, setLink] = useState('');
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState('');
@@ -39,8 +34,7 @@ export function Invitation({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return <dialog ref={dialog} className="modal-card invitation" aria-labelledby="invite-heading"
-    onCancel={onClose}>
+  return <dialog {...dialog} className="modal-card invitation" aria-labelledby="invite-heading">
     <button className="modal-close" aria-label="Close" onClick={onClose}><Icon name="close" /></button>
     <div className="modal-icon mint"><Icon name="people" /></div>
     <h2 id="invite-heading">Invite someone</h2>

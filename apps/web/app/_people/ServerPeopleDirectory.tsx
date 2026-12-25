@@ -1,3 +1,4 @@
+import { EmailText } from './EmailText';
 import { useRouter } from 'next/navigation';
 import { Fragment, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -34,7 +35,7 @@ export function usePeopleDirectory(user: ActiveAccount, enabled: boolean) {
 export function DirectoryIdentity({ person, viewerId, email }: { person: DirectoryEntry; viewerId: string; email?: string }) {
   return <div className="table-person">
     <Avatar person={{ initials: person.firstName[0] + person.lastName[0], color: '#e4e9e4' }} />
-    <span><strong>{fullName(person)}{person.id === viewerId && <small> (You)</small>}</strong>{email && <small>{email}</small>}</span>
+    <span><strong>{fullName(person)}{person.id === viewerId && <small> (You)</small>}</strong>{email && <small><EmailText email={email} /></small>}</span>
   </div>;
 }
 

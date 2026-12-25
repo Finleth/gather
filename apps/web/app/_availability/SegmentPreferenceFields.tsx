@@ -40,7 +40,7 @@ export function SegmentOptions({ segments, selectedIds, frequencies, onToggle, o
                 ? <span className="segment-preference-all">All eligible people are assigned</span>
                 : selected && <label className="preference-frequency">
                   <span>{frequency}%</span>
-                  <input aria-label={`${segment.name} frequency`} type="range" min={minFrequency} max="150" step="5" value={frequency}
+                  <input aria-label={`${segment.name} frequency — ${segment.serviceName || "Recurring service"}`} aria-valuetext={`${frequency} percent`} aria-describedby={`${headingId}-frequency-help`} type="range" min={minFrequency} max="150" step="5" value={frequency}
                     onChange={event => onFrequency(segment.id, Number(event.target.value))} />
                 </label>}
             </div>;
@@ -48,7 +48,7 @@ export function SegmentOptions({ segments, selectedIds, frequencies, onToggle, o
         </div>
       ))}
     </fieldset>
-    <small className="field-hint">100% is the standard rotation. Lower values mean fewer assignments.</small>
+    <small id={`${headingId}-frequency-help`} className="field-hint">100% is the standard rotation. Lower values mean fewer assignments.</small>
   </>;
 }
 

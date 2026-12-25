@@ -5,17 +5,30 @@ import type { ScheduledEvent } from '../_scheduling/types';
 import { Icon } from '../_components/Icon';
 import { dayNames, slotRecurrenceLabel, serviceRecurrenceLabel } from '../_scheduling/schedule';
 
-export function ServiceSetupForm({ draft, onChange, onSubmit, busy = false }: { draft: ServiceDraft; onChange: (draft: ServiceDraft) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; busy?: boolean }) {
+export function ServiceSetupForm({ headingId, draft, onChange, onSubmit, busy = false }: { headingId?: string; draft: ServiceDraft; onChange: (draft: ServiceDraft) => void; onSubmit: (event: FormEvent<HTMLFormElement>) => void; busy?: boolean }) {
   const repeatsByWeekday = draft.repeatMode === 'weekday';
+  const errorId = useId();
+  const [invalidWeeks, setInvalidWeeks] = useState(false);
+  const weekError = invalidWeeks && repeatsByWeekday && draft.weeksOfMonth.length === 0;
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (repeatsByWeekday && !draft.weeksOfMonth.length) {
+      setInvalidWeeks(true);
+      return;
+    }
+    setInvalidWeeks(false);
+    onSubmit(event);
+  }
 
   return (
     <>
       <div className="modal-icon mint"><Icon name="calendar" /></div>
       <div className="panel-kicker">RECURRING SERVICES</div>
-      <h2>Set up a service</h2>
+      <h2 id={headingId}>Set up a service</h2>
       <p className="modal-intro">Set when the service repeats. Each segment can have its own time, team and staffing.</p>
-      <form onSubmit={onSubmit} className="modal-form">
-        <label>Service name<input required maxLength={100} autoFocus placeholder="e.g. Sunday evening service" value={draft.name} onChange={event => onChange({ ...draft, name: event.target.value })} /></label>
+      <form onSubmit={submit} className="modal-form">
+        <label>Service name<input required pattern=".*\S.*" maxLength={100} autoFocus data-initial-focus placeholder="e.g. Sunday evening service" value={draft.name} onChange={event => onChange({ ...draft, name: event.target.value })} /></label>
         <label>
           Repeats
           <select value={draft.repeatMode} onChange={event => onChange({ ...draft, repeatMode: event.target.value as ServiceDraft['repeatMode'] })}>
@@ -37,7 +50,7 @@ export function ServiceSetupForm({ draft, onChange, onSubmit, busy = false }: { 
           <label>Time<input type="time" required value={draft.time} onChange={event => onChange({ ...draft, time: event.target.value })} /></label>
         </div>
         {repeatsByWeekday ? (
-          <fieldset className="slot-fieldset">
+          <fieldset className="slot-fieldset" aria-invalid={weekError || undefined} aria-describedby={weekError ? errorId : undefined}>
             <legend>Weeks of the month</legend>
             <div className="slot-chips flex max-w-[230px] flex-wrap gap-1">
               {['1st', '2nd', '3rd', '4th', '5th'].map((ordinal, index) => {
@@ -49,6 +62,7 @@ export function ServiceSetupForm({ draft, onChange, onSubmit, busy = false }: { 
                 );
               })}
             </div>
+            {weekError && <p id={errorId} role="alert">Choose at least one week for this service.</p>}
           </fieldset>
         ) : (
           <div className="form-note">A day that doesn’t occur in a month, such as the 31st, is skipped that month.</div>
@@ -85,8 +99,8 @@ export function RecurringServiceGroup({ service, roles, teams, events, onEditSer
           <p>{service.repeatMode === 'monthly-date' ? `Day ${service.dayOfMonth} of each month` : dayNames[service.day]} · {service.time} · {roles.length} {roles.length === 1 ? 'segment' : 'segments'}</p>
         </div>
         {onEditService && onAddRole && <div className="heading-actions flex gap-2 compact:w-full">
-          <button className="button secondary small-button" onClick={onEditService}><Icon name="edit" /> Edit service</button>
-          <button className="button primary small-button" onClick={onAddRole}><Icon name="plus" /> Add segment</button>
+          <button className="button secondary small-button" aria-label={`Edit service: ${service.name}`} onClick={onEditService}><Icon name="edit" /> Edit service</button>
+          <button className="button primary small-button" aria-label={`Add segment: ${service.name}`} onClick={onAddRole}><Icon name="plus" /> Add segment</button>
         </div>}
       </div>
       <div id={rolesId} className="mt-4" hidden={!expanded}>

@@ -20,7 +20,7 @@ export function PreviewTeams({ teams, people, slots, onAdd, onFilter }: {
       </div>
       <button className="button primary" onClick={onAdd}><Icon name="plus" /> Add a team tag</button>
     </div>
-    <div className="grid grid-cols-[repeat(3,1fr)] gap-3.5 compact:grid-cols-1 compact:gap-2.5">
+    <div className="teams-grid">
       {teams.map(team => {
         const roleCount = slots.filter(slot => slot.teamId === team.id).length;
         const peopleCount = people.filter(person => person.teams.includes(team.id)).length;
@@ -33,7 +33,7 @@ export function PreviewTeams({ teams, people, slots, onAdd, onFilter }: {
           <h2>{team.name}</h2>
           <p>Used to filter the shared schedule and directory</p>
           <div className="mt-[18px] mb-3 h-px bg-[#f0f2ef]" />
-          <div className="flex justify-between text-[9px] text-[#8b978e]">
+          <div className="flex justify-between text-xs text-soft">
             <span>{peopleCount} people</span>
             <span>{roleCount} recurring {roleCount === 1 ? 'segment' : 'segments'}</span>
           </div>
@@ -43,18 +43,18 @@ export function PreviewTeams({ teams, people, slots, onAdd, onFilter }: {
   </>;
 }
 
-export function TeamForm({ onSave }: { onSave: (name: string) => void }) {
+export function TeamForm({ headingId, onSave }: { headingId?: string; onSave: (name: string) => void }) {
   const [draft, setDraft] = useState('');
   return <>
     <div className="modal-icon mint"><Icon name="teams" /></div>
     <div className="panel-kicker">GROW YOUR COMMUNITY</div>
-    <h2>Add a team tag</h2>
+    <h2 id={headingId}>Add a team tag</h2>
     <p className="modal-intro">Create a tag that you can use to group people and recurring segments in the shared workspace.</p>
     <form className="modal-form" onSubmit={event => {
       event.preventDefault();
       if (draft.trim()) onSave(draft.trim());
     }}>
-      <label>Team name<input required autoFocus placeholder="e.g. Greeters" value={draft} onChange={event => setDraft(event.target.value)} /></label>
+      <label>Team name<input required autoFocus data-initial-focus placeholder="e.g. Greeters" value={draft} onChange={event => setDraft(event.target.value)} /></label>
       <div className="form-note">People can have multiple tags.</div>
       <button className="button primary modal-submit" type="submit">Create tag <Icon name="arrow" /></button>
     </form>
