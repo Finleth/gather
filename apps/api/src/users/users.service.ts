@@ -3,7 +3,7 @@ import { and, count, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { managedAccount, managedAccounts, managedProfile, peopleDirectory, type AccountAccessUpdate, type AdminProfileUpdate, type ProfileUpdate } from '@gather/shared';
 import { statusOf } from '../auth/account-status';
 import { DatabaseService, type Transaction } from '../database/database.service';
-import { accountTokens, auditLog, segmentPreferences, segmentTemplates, serviceTemplates, sessions, teamMembers, teams, users } from '../database/schema';
+import { accountTokens, auditLog, segmentPreferences, segmentTemplates, serviceTemplates, sessions, teamMembers, teams, unavailableDates, users } from '../database/schema';
 import { lockAdminWorkspace } from '../database/workspace-lock';
 import { TeamsService } from '../teams/teams.service';
 import { ParticipationService } from './participation.service';
@@ -42,6 +42,9 @@ export class UsersService {
       const records = canManageAccess
         ? await tx.select(accessFields).from(users).where(inArray(users.status, ['active', 'suspended'])).orderBy(users.lastName, users.firstName, users.id)
         : await tx.select(directoryFields).from(users).where(eq(users.status, 'active')).orderBy(users.lastName, users.firstName, users.id);
+      const dateCounts = canManageAccess ? new Map((await tx.select({
+        userId: unavailableDates.userId, total: count(),
+      }).from(unavailableDates).groupBy(unavailableDates.userId)).map(row => [row.userId, row.total])) : undefined;
       const catalog = await tx.select(directoryTeamFields)
         .from(teams).where(isNull(teams.deletedAt)).orderBy(teams.name, teams.id);
       const memberships = await tx.select({ userId: teamMembers.userId, teamId: teamMembers.teamId }).from(teamMembers)
@@ -61,6 +64,7 @@ export class UsersService {
         .orderBy(serviceTemplates.day, serviceTemplates.dayOfMonth, serviceTemplates.time, serviceTemplates.id,
           segmentTemplates.startOffsetMinutes, segmentTemplates.name, segmentTemplates.id);
       const items = records.map(record => ({ ...record,
+        ...(dateCounts && { unavailableDateCount: dateCounts.get(record.id) ?? 0 }),
         teamIds: memberships.filter(membership => membership.userId === record.id).map(membership => membership.teamId),
         eventBadges: badges.filter(badge => badge.userId === record.id).map(badge => {
           const [hour, minute] = badge.time.split(':').map(Number);
@@ -86,6 +90,7 @@ export class UsersService {
       .where(and(eq(teamMembers.userId, userId), isNull(teams.deletedAt))).orderBy(teams.name, teams.id);
     return managedProfile.parse({ ...profile, teams: catalog, teamIds: memberships.map(team => team.id),
       segments: await this.participation.catalog(tx), preferences: await this.participation.preferences(tx, userId),
+      unavailableDates: await this.participation.dates(tx, userId),
     });
   }
 
@@ -108,7 +113,8 @@ export class UsersService {
       const membershipChanged = input.teamIds !== undefined
         && await this.teamsService.replaceMemberships(tx, actorId, userId, input.teamIds);
       const preferencesChanged = input.preferences !== undefined && await this.participation.replace(tx, actorId, userId, input.preferences);
-      if (profileChanged || membershipChanged || preferencesChanged) {
+      const datesChanged = input.unavailableDates !== undefined && await this.participation.replaceDates(tx, actorId, userId, input.unavailableDates);
+      if (profileChanged || membershipChanged || preferencesChanged || datesChanged) {
         await tx.update(users).set({ firstName, lastName, phone, revision: sql`${users.revision} + 1` }).where(eq(users.id, userId));
       }
       if (profileChanged) {

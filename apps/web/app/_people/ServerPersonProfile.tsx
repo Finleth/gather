@@ -6,6 +6,7 @@ import { SuccessToast } from '../_components/SuccessToast';
 import { api, ApiError, message, notifyIdentityChange } from '../_accounts/api';
 import { TeamCheckboxes } from '../_teams/TeamCheckboxes';
 import { SegmentPreferenceFields } from '../_availability/SegmentPreferenceFields';
+import { UnavailableDateFields } from '../_availability/UnavailableDateFields';
 import { usePeopleDirectory } from './ServerPeopleDirectory';
 import { ProfileCard, ProfilePageHeader } from './PersonProfileLayout';
 
@@ -55,6 +56,7 @@ function AdminPersonProfile({ viewer, personId, activeAdmins, accessOnly = false
   const [feedback, setFeedback] = useState<Feedback>();
   const profile = query.data;
   const current = draft ?? profile;
+  const datesChanged = !!draft && draft.unavailableDates.join() !== profile?.unavailableDates.join();
   const forbidden = query.error instanceof ApiError && query.error.status === 403;
   const unavailable = forbidden || (query.error instanceof ApiError && query.error.status === 404);
   const loaded = !!current && !unavailable;
@@ -87,8 +89,9 @@ function AdminPersonProfile({ viewer, personId, activeAdmins, accessOnly = false
     const preferencesChanged = preferences.length !== profile.preferences.length || preferences.some(preference => !profile.preferences.some(item =>
       item.segmentId === preference.segmentId && item.teamId === preference.teamId && item.frequencyPercent === preference.frequencyPercent));
     const input = adminProfileUpdate.safeParse({ firstName: draft.firstName, lastName: draft.lastName, phone: draft.phone ?? '',
-      expectedRevision: draft.revision, teamIds: draft.teamIds, ...(preferencesChanged ? { preferences } : {}) });
-    if (!input.success) { setFeedback({ error: true, text: 'Enter valid account details and segment preferences.' }); return; }
+      expectedRevision: draft.revision, teamIds: draft.teamIds, ...(preferencesChanged && { preferences }),
+      ...(datesChanged && { unavailableDates: draft.unavailableDates }) });
+    if (!input.success) { setFeedback({ error: true, text: 'Check account details, segment preferences and unavailable dates.' }); return; }
     setBusy(true);
     setFeedback(undefined);
     try {
@@ -200,6 +203,10 @@ function AdminPersonProfile({ viewer, personId, activeAdmins, accessOnly = false
         <ProfileCard title="Segments" icon="calendar" id="segments" className="profile-segments">
           <SegmentPreferenceFields segments={current.segments.filter(segment => current.teamIds.includes(segment.teamId))} preferences={current.preferences}
             onChange={preferences => change({ preferences })} disabled={disabled} />
+          <div className="border-t border-line pt-4">
+            <UnavailableDateFields dates={current.unavailableDates} onChange={unavailableDates => change({ unavailableDates })}
+              hasUnsavedChanges={datesChanged} saveLabel="Save changes" disabled={disabled} />
+          </div>
         </ProfileCard>
       </div>
     </div>

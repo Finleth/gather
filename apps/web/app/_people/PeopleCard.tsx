@@ -6,6 +6,10 @@ import type { Person } from './types';
 
 const cardLayoutQuery = '(max-width: 1050px)';
 
+export function unavailableDateCountLabel(count: number) {
+  return count ? `${count} ${count === 1 ? 'date' : 'dates'}` : 'None';
+}
+
 function subscribeToLayout(onChange: () => void) {
   const media = window.matchMedia?.(cardLayoutQuery);
   media?.addEventListener('change', onChange);

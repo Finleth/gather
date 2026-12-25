@@ -27,6 +27,7 @@ Use primary green for completion and secondary white with a subtle outline for a
 - Use native modal dialogs with a named heading and restore focus to their opening control on dismissal. Click or tap the backdrop, press Escape, or use the labeled close or cancel control to dismiss the dialog when dismissal is available.
 - Keep focus indicators visible. Mobile workspace navigation reserves space for scrolling focused controls into view.
 - Associate password guidance, field-specific errors and preference instructions with their inputs. Announce frequency values as percentages and include the service name in the slider label.
+- Use one named calendar dialog with 44px-high day buttons for unavailable dates. Announce the selected dates and explain how to confirm them. Show the range preview on hover and keyboard focus while choosing the end date. **Add** adds a single day or range to the draft, closes the calendar and restores focus to its trigger. The editor names the save button and announces when date edits are unsaved. Date removal buttons name the action and the full calendar date.
 - Use visible labels for profile edit, cancel and save actions. Keep the profile fields mounted throughout the edit.
 
 ## Responsive verification

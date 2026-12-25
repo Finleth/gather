@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { participationView, type ParticipationUpdate, type SegmentPreference } from '@gather/shared';
 import { DatabaseService, type Transaction } from '../database/database.service';
-import { auditLog, segmentPreferences, segmentTemplates, serviceTemplates, teamMembers, teams, users } from '../database/schema';
+import { auditLog, segmentPreferences, segmentTemplates, serviceTemplates, teamMembers, teams, unavailableDates, users } from '../database/schema';
 import { lockAdminWorkspace, lockWorkspace } from '../database/workspace-lock';
 
 @Injectable()
@@ -26,11 +26,18 @@ export class ParticipationService {
       .from(segmentPreferences).where(eq(segmentPreferences.userId, userId)).orderBy(segmentPreferences.segmentId);
   }
 
+  async dates(tx: Transaction, userId: string) {
+    const rows = await tx.select({ date: unavailableDates.localDate }).from(unavailableDates)
+      .where(eq(unavailableDates.userId, userId)).orderBy(unavailableDates.localDate);
+    return rows.map(row => row.date);
+  }
+
   private async view(tx: Transaction, userId: string, admin: boolean) {
     const [user] = await tx.select({ revision: users.revision }).from(users)
       .where(and(eq(users.id, userId), admin ? inArray(users.status, ['active', 'suspended']) : eq(users.status, 'active')));
     if (!user) throw new NotFoundException();
-    return participationView.parse({ ...user, segments: await this.catalog(tx, userId), preferences: await this.preferences(tx, userId) });
+    return participationView.parse({ ...user, segments: await this.catalog(tx, userId), preferences: await this.preferences(tx, userId),
+      unavailableDates: await this.dates(tx, userId) });
   }
 
   async read(userId: string, admin: boolean) {
@@ -54,6 +61,16 @@ export class ParticipationService {
     return true;
   }
 
+  // The caller holds the workspace and user row locks.
+  async replaceDates(tx: Transaction, actorId: string, userId: string, input: string[]) {
+    const current = new Set(await this.dates(tx, userId));
+    if (current.size === input.length && input.every(date => current.has(date))) return false;
+    await tx.delete(unavailableDates).where(eq(unavailableDates.userId, userId));
+    if (input.length) await tx.insert(unavailableDates).values(input.map(localDate => ({ userId, localDate })));
+    await tx.insert(auditLog).values({ actorId, entityType: 'user', entityId: userId, action: 'availability.update' });
+    return true;
+  }
+
   async save(actorId: string, userId: string, input: ParticipationUpdate, admin: boolean) {
     return this.database.db.transaction(async tx => {
       if (admin) await lockAdminWorkspace(tx, actorId);
@@ -65,7 +82,9 @@ export class ParticipationService {
         throw new ForbiddenException();
       }
       if (user.revision !== input.expectedRevision) throw new ConflictException({ code: 'STALE_REVISION', message: 'Preferences changed. Reload and try again.' });
-      if (await this.replace(tx, actorId, userId, input.preferences)) {
+      const preferencesChanged = await this.replace(tx, actorId, userId, input.preferences);
+      const datesChanged = input.unavailableDates !== undefined && await this.replaceDates(tx, actorId, userId, input.unavailableDates);
+      if (preferencesChanged || datesChanged) {
         await tx.update(users).set({ revision: sql`${users.revision} + 1` }).where(eq(users.id, userId));
       }
       return this.view(tx, userId, admin);

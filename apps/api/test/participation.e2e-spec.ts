@@ -16,15 +16,16 @@ const origin = 'http://localhost:3000';
 const headers = { Origin: origin, 'X-Gather-Request': '1' };
 const password = 'test-service-password';
 
-describe('Segment preferences', () => {
+describe('Participation', () => {
   let app: INestApplication;
   const name = `gather_test_${randomUUID().replaceAll('-', '')}`;
   const url = new URL(databaseUrl());
   const pool = new Pool({ connectionString: url.href });
   const originalUrl = process.env.DATABASE_URL;
   let created = false;
+  let admin: { id: string };
 
-  beforeAll(async () => {
+  beforeEach(async () => {
     if (!['localhost', '127.0.0.1', 'db'].includes(url.hostname)) throw Error('Use local PostgreSQL');
     await pool.query(`CREATE DATABASE "${name}"`);
     created = true;
@@ -36,20 +37,88 @@ describe('Segment preferences', () => {
     app = module.createNestApplication();
     await app.init();
     await migrate(app.get(DatabaseService).db, { migrationsFolder: './drizzle' });
+    admin = await bootstrapAdmin(app.get(DatabaseService).db, {
+      firstName: 'Test', lastName: 'Admin', email: 'admin@example.test', username: 'preferenceadmin', password,
+    });
   });
 
-  afterAll(async () => {
+  afterEach(async () => {
     await app?.close();
     if (originalUrl) process.env.DATABASE_URL = originalUrl;
     else delete process.env.DATABASE_URL;
-    if (created) await pool.query(`DROP DATABASE IF EXISTS "${name}"`);
-    await pool.end();
+    if (created) {
+      await pool.query(`DROP DATABASE IF EXISTS "${name}"`);
+      created = false;
+    }
   });
+
+  afterAll(async () => { await pool.end(); });
+
+  it('persists private unavailable dates through self-service and administrative profile edits', async () => {
+    const { db } = app.get(DatabaseService);
+    const profile = { firstName: 'Test', lastName: 'Member', email: 'availability@example.test' };
+    const passwordHash = await hash(password);
+    const [subject, observer] = await db.insert(users).values([
+      { ...profile, username: 'availabilitymember', passwordHash, status: 'active', emailVerifiedAt: new Date() },
+      { ...profile, username: 'availabilityobserver', passwordHash, status: 'active', emailVerifiedAt: new Date() },
+    ]).returning();
+    const staff = request.agent(app.getHttpServer());
+    const member = request.agent(app.getHttpServer());
+    await staff.post('/api/auth/login').set(headers).send({ username: 'preferenceadmin', password }).expect(200);
+    await member.post('/api/auth/login').set(headers).send({ username: 'availabilitymember', password }).expect(200);
+    const path = '/api/me/participation';
+    const profilePath = `/api/admin/users/${subject.id}/profile`;
+    const otherPath = `/api/admin/users/${observer.id}/participation`;
+    const initial = (await member.get(path).expect(200)).body;
+    expect(initial.unavailableDates).toEqual([]);
+    const dates = ['2032-02-28', '2032-02-29', '2032-03-01'];
+    const save = (unavailableDates: string[], expectedRevision = initial.revision) =>
+      member.patch(path).set(headers).send({ expectedRevision, preferences: [], unavailableDates });
+    await member.get(otherPath).expect(403);
+    await member.patch(otherPath).set(headers).send({ expectedRevision: observer.revision, preferences: [], unavailableDates: dates }).expect(403);
+    await member.patch(profilePath).set(headers).send({ ...profile, expectedRevision: initial.revision, unavailableDates: dates }).expect(403);
+    await member.patch(path).set(headers).send({ expectedRevision: initial.revision, userId: observer.id, preferences: [], unavailableDates: dates }).expect(400);
+    await save(['2031-02-29']).expect(400);
+    await save(['0000-02-29']).expect(400);
+    await save(['2032-03-01T00:00:00Z']).expect(400);
+    await save([dates[0], dates[0]]).expect(400);
+
+    const saved = (await save([...dates].reverse()).expect(200)).body;
+    expect(saved).toMatchObject({ revision: initial.revision + 1, unavailableDates: dates, preferences: [] });
+    await member.get(path).expect(200, saved);
+    await save(dates, saved.revision).expect(200, saved);
+    await save([], initial.revision).expect(409);
+    await member.patch(path).set(headers).send({ expectedRevision: saved.revision, preferences: [] }).expect(200, saved);
+    const privateProfile = (await staff.get(profilePath).expect(200)).body;
+    expect(privateProfile.unavailableDates).toEqual(dates);
+    const directory = async (agent: typeof member) => {
+      const { items } = (await agent.get('/api/people').expect(200)).body;
+      return items.find((person: { id: string }) => person.id === subject.id);
+    };
+    expect(await directory(member)).not.toHaveProperty('unavailableDateCount');
+    expect(await directory(member)).not.toHaveProperty('unavailableDates');
+    expect(await directory(staff)).toHaveProperty('unavailableDateCount', 3);
+    expect(await directory(staff)).not.toHaveProperty('unavailableDates');
+    const adminEdit = { firstName: 'Edited', lastName: subject.lastName, phone: '', expectedRevision: saved.revision, unavailableDates: [dates[0], dates[2]] };
+    await staff.patch(profilePath).set(headers).send({ ...adminEdit, teamIds: [randomUUID()] }).expect(409);
+    await staff.get(profilePath).expect(200, privateProfile);
+    const edited = (await staff.patch(profilePath).set(headers).send(adminEdit).expect(200)).body;
+    expect(edited).toMatchObject({ firstName: 'Edited', revision: saved.revision + 1, unavailableDates: adminEdit.unavailableDates });
+    expect(await directory(staff)).toHaveProperty('unavailableDateCount', 2);
+    await save([], saved.revision).expect(409);
+    const cleared = (await save([], edited.revision).expect(200)).body;
+    expect(cleared.unavailableDates).toEqual([]);
+    const entries = await db.select().from(auditLog).where(eq(auditLog.action, 'availability.update'));
+    expect(entries).toHaveLength(3);
+    expect(entries).toEqual(expect.arrayContaining([
+      expect.objectContaining({ actorId: subject.id, entityId: subject.id }),
+      expect.objectContaining({ actorId: admin.id, entityId: subject.id }),
+    ]));
+  }, 20000);
 
   it('allows only eligible opt-ins, saves individual frequencies, and clears obsolete preferences', async () => {
     const { db } = app.get(DatabaseService);
     const profile = { firstName: 'Test', lastName: 'Member', email: 'preferences@example.test' };
-    const admin = await bootstrapAdmin(db, { ...profile, username: 'preferenceadmin', password });
     const passwordHash = await hash(password);
     const [subject] = await db.insert(users).values([
       { ...profile, username: 'preferenceuser', passwordHash, status: 'active', emailVerifiedAt: new Date() },

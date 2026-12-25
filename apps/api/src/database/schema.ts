@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
 
 const id = () => uuid('id').defaultRandom().primaryKey();
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -84,6 +84,10 @@ export const segmentPreferences = pgTable('segment_preferences', {
   index('preference_segment').on(t.segmentId), index('preference_membership').on(t.teamId, t.userId),
   check('preference_frequency', sql`${t.frequencyPercent} between 5 and 150 and ${t.frequencyPercent} % 5 = 0`),
 ]);
+
+export const unavailableDates = pgTable('unavailable_dates', {
+  userId: userId(), localDate: date('local_date').notNull(),
+}, t => [primaryKey({ columns: [t.userId, t.localDate] })]);
 
 export const sessions = pgTable('sessions', {
   id: id(), userId: userId(),

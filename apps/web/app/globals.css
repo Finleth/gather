@@ -463,6 +463,20 @@ dialog.preview-dialog:has(.service-segments-editor) { width: min(680px, calc(100
 
 .preference-frequency input { @apply w-full min-h-8 accent-accent; }
 .field-label { @apply text-xs font-bold; color: var(--color-soft); }
+.blackout-calendar h2 { padding-right: 44px; }
+.blackout-calendar-instructions { margin: 0; min-height: 2.75rem; font-size: .875rem; line-height: 1.45; color: var(--color-soft); }
+.blackout-calendar-month {
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; margin-top: 8px;
+  padding: 6px; border-radius: 10px; background: var(--color-mint);
+}
+.blackout-calendar-month p { margin: 0; color: var(--color-deep); text-align: center; font-weight: 700; }
+.blackout-calendar-month button:disabled { opacity: .5; cursor: not-allowed; }
+.blackout-calendar .dates-grid button { min-height: 44px; max-width: 48px; border-radius: 10px; font-size: 1rem; }
+.blackout-calendar .dates-grid button[data-range="inside"] { color: var(--color-deep); background: var(--color-mint); }
+.blackout-calendar .dates-grid button[data-range="end"] { box-shadow: inset 0 0 0 2px var(--color-accent); }
+.blackout-calendar-footer { display: grid; gap: 8px; justify-items: end; margin-top: 16px; }
+.blackout-selection { font-size: .8125rem; color: var(--color-deep); }
+.blackout-selection:empty { position: absolute; }
 .add-blackout { @apply min-h-11 justify-self-start text-sm; }
 .range-value { @apply float-right text-accent font-bold; }
 .field-hint { @apply text-xs font-normal; color: var(--color-soft); }

@@ -128,6 +128,10 @@ Open [My account → Serving preferences](http://localhost:3000/account#serving)
 
 Admins can edit a person's preferences alongside team memberships by opening their People profile. The page shares the original demo’s team checkboxes, service names and frequency sliders. The admin saves all three cards in one action. When an admin removes or reassigns a segment, its opt-ins are cleared. Changing fixed staffing to all-available keeps opt-ins and resets their frequency to 100%. Preferences are used by the future schedule generation integration.
 
+### Set unavailable dates
+
+In **My account → Serving preferences**, select **Add unavailable dates**. Choose one date or select a start and end for an inclusive range. The calendar highlights your selection. Select **Add** to close the calendar and add the days to your draft. Select a date chip to remove that day. The editor marks pending date edits as **Unsaved date changes** until you choose **Save preferences**. Admins can edit an approved person's unavailable dates in their People profile with **Save changes**. The admin directory shows the number of saved days. The account holder and admins can view the individual dates.
+
 ### Manage recurring services
 
 Open [Services](http://localhost:3000/#services) as an admin. Choose **Add service** or **Edit service** to define its name, start time and recurring weekday weeks or monthly date. Expand a service to see its segments and use **Add segment** or the pencil icon to set a name, team, start time, included weeks and staffing. Segment times are relative to the service start, so changing the service time shifts its segments by the same amount. Deleting a service also removes its recurring segments after confirmation. Changes are saved to PostgreSQL and are available in other sessions. Editing a stale service offers a reload.
@@ -146,11 +150,11 @@ The initial Sunday morning service repeats every Sunday at 11:00 AM.
 | Communion | Music | 11:55 AM | 1st |
 | Postlude | Music | 12:00 PM | Every Sunday |
 
-The orchestra segment uses All available people. Other segments start with a target of one person. Schedule generation, dated service editing and unavailable-date editing are future integrations. The existing read-only sample calendar continues to demonstrate scheduling.
+The orchestra segment uses All available people. Other segments start with a target of one person. Schedule generation, dated service editing and applying unavailable dates to assignments are future integrations. The existing read-only sample calendar continues to demonstrate scheduling.
 
 ### Database migrations
 
-The [database schema](apps/api/src/database/schema.ts) includes users, teams, team memberships, service and segment templates, segment preferences, sessions, invitations, verification tokens, workspace settings, email deliveries, notifications and audit records. Migration `0001_identity` stops if it finds legacy rows. Reconcile their identities explicitly before proceeding. Never import browser preview data.
+The [database schema](apps/api/src/database/schema.ts) includes users, teams, team memberships, service and segment templates, segment preferences, unavailable dates, sessions, invitations, verification tokens, workspace settings, email deliveries, notifications and audit records. Migration `0001_identity` stops if it finds legacy rows. Reconcile their identities explicitly before proceeding. Never import browser preview data.
 
 After editing the schema, run these commands with the API container running.
 

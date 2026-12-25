@@ -6,16 +6,12 @@ import type { Slot } from '../_services/types';
 import { Avatar } from './Avatar';
 import { TeamFilter } from '../_teams/TeamFilter';
 import { TeamBadges } from '../_teams/TeamBadges';
-import { PeopleCard, usePeopleCardLayout } from './PeopleCard';
+import { PeopleCard, unavailableDateCountLabel, usePeopleCardLayout } from './PeopleCard';
 import { EventBadges } from './EventBadges';
 
 export function PersonEventBadges({ person, slots, expandable = true }: { person: Person; slots: Slot[]; expandable?: boolean }) {
   const events = person.slots.map(id => slots.find(slot => slot.id === id)).filter(slot => slot !== undefined);
   return <EventBadges name={person.name} events={events} expandable={expandable} />;
-}
-
-function unavailableDates(person: Person) {
-  return person.blackouts.length ? `${person.blackouts.length} ${person.blackouts.length === 1 ? 'date' : 'dates'}` : 'None';
 }
 
 export function PeopleDirectory({ people, teams, slots, viewerId, filterTeamId, onFilterTeam, onInvite, onEdit }: {
@@ -53,7 +49,7 @@ export function PeopleDirectory({ people, teams, slots, viewerId, filterTeamId, 
             status={person.active ? 'active' : 'inactive'} onOpen={() => onEdit(person)}
             events={<PersonEventBadges person={person} slots={slots} expandable={false} />}
             teams={<TeamBadges teamIds={person.teams} teams={teams} empty="None" />}
-            unavailable={unavailableDates(person)} />)}
+            unavailable={unavailableDateCountLabel(person.blackouts.length)} />)}
         </div> : (
           <div className="relative overflow-x-auto">
             <table className="people-table">
@@ -80,7 +76,7 @@ export function PeopleDirectory({ people, teams, slots, viewerId, filterTeamId, 
                     <td>
                       <TeamBadges teamIds={person.teams} teams={teams} />
                     </td>
-                    <td>{unavailableDates(person)}</td>
+                    <td>{unavailableDateCountLabel(person.blackouts.length)}</td>
                     <td>{person.active ? <span className="people-status-active"><i /> Active</span> : 'Inactive'}</td>
                     <td><button type="button" className="directory-action" aria-label={person.id === viewerId ? `My account for ${person.name}` : `Edit ${person.name}`}
                       onClick={() => onEdit(person)}><Icon name={person.id === viewerId ? 'settings' : 'edit'} /></button></td>

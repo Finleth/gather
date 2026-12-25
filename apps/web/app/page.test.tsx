@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import Home from './page';
 import PersonPage from './people/[id]/page';
 import { signIn } from './_accounts/preview';
+import { fullDate, localDate, monthDate } from './_scheduling/schedule';
 
 const mockPush = jest.fn();
 jest.mock('next/navigation', () => ({ useRouter: () => ({ replace: jest.fn(), push: mockPush }) }));
@@ -510,9 +511,13 @@ it('keeps team preferences and unavailable days on a newly approved profile', as
   const greeter = screen.getByRole('checkbox', { name: /Greeter/ });
   expect(greeter).not.toBeChecked();
   await user.click(greeter);
-  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2027-01-03' } });
-  fireEvent.change(screen.getByLabelText('Through'), { target: { value: '2027-01-04' } });
-  await click('Add unavailable range');
+  const today = localDate();
+  const start = monthDate(today, 0, 3);
+  const end = monthDate(today, 0, 4);
+  await click('Add unavailable dates');
+  await click(fullDate.format(new Date(start)));
+  await click(fullDate.format(new Date(end)));
+  await click('Add');
   await click('Save preferences');
   expect(screen.getByRole('status')).toHaveTextContent('Preferences saved.');
   expect(screen.getByRole('status')).toHaveClass('toast');
@@ -522,5 +527,5 @@ it('keeps team preferences and unavailable days on a newly approved profile', as
   render(await PersonPage({ params: Promise.resolve({ id }) }));
   await screen.findByRole('heading', { name: 'Sophie Turner' });
   expect(screen.getByRole('checkbox', { name: /Greeter/ })).toBeChecked();
-  expect(screen.getByRole('button', { name: 'Remove unavailable date 2027-01-04' })).toBeVisible();
+  expect(screen.getByRole('button', { name: `Remove unavailable date ${end}` })).toBeVisible();
 });

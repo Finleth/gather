@@ -36,6 +36,13 @@
       "when": 1797971977979,
       "tag": "0004_segment_preferences",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798161630573,
+      "tag": "0005_unavailable_dates",
+      "breakpoints": true
     }
   ]
 }

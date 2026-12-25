@@ -9,6 +9,7 @@ import Forgot from './forgot-password/page';
 import Reset from './reset-password/page';
 import { ServerWorkspace } from './_workspace/ServerWorkspace';
 import PersonPage from './people/[id]/page';
+import { dateLabel, fullDate, localDate, monthDate } from './_scheduling/schedule';
 
 const mockReplace = jest.fn();
 const mockRouter = { replace: mockReplace, push: jest.fn() };
@@ -584,7 +585,7 @@ it('keeps one profile action per directory row and manages access inside the pro
   const endpoint = `/api/admin/users/${row.id}/access`;
   http.mockImplementation(async (path: string, options) => {
     if (path === '/api/me') return reply(owner);
-    if (path === '/api/people') return reply({ canManageAccess: true, items: [ownerRow, row] });
+    if (path === '/api/people') return reply({ canManageAccess: true, items: [ownerRow, { ...row, unavailableDateCount: 1 }] });
     if (path.endsWith('/profile')) return reply({ ...(path.includes(ownerRow.id) ? ownerRow : row), phone: null });
     if (path === endpoint) {
       const input = JSON.parse(options.body);
@@ -614,7 +615,7 @@ it('keeps one profile action per directory row and manages access inside the pro
   const kai = within(directory).getByRole('row', { name: /Kai Lee/ });
   expect(within(kai).getByText('Member')).toBeVisible();
   expect(within(kai).getByText('Active')).toBeVisible();
-  expect(within(kai).getAllByText('—')).toHaveLength(1);
+  expect(within(kai).getByRole('cell', { name: '1 date' })).toBeVisible();
   expect(within(kai).getByText('No segments')).toBeVisible();
   expect(within(kai).getByText('None')).toBeVisible();
   expect(screen.getByRole('combobox', { name: 'Filter people by team' })).toBeDisabled();
@@ -835,7 +836,7 @@ it('opens admin profiles from responsive cards and switches back to the desktop 
     const ownerRow = { ...publicPerson(owner), email: owner.email, revision: 1 };
     const subject = { ...publicAdmin, isAdmin: false, status: 'suspended', email: 'kai@example.test', revision: 2 };
     http.mockImplementation(async path => reply(path === '/api/me' ? owner : path === '/api/people'
-      ? { canManageAccess: true, items: [ownerRow, subject] } : path.endsWith('/profile') ? { ...subject, phone: '555-0100' } : { items: [] }));
+      ? { canManageAccess: true, items: [ownerRow, { ...subject, unavailableDateCount: 2 }] } : path.endsWith('/profile') ? { ...subject, phone: '555-0100' } : { items: [] }));
     window.history.replaceState(null, '', '/#people');
     const view = render(<Dashboard />);
     const card = await screen.findByRole('button', { name: 'View profile for Kai Lee' });
@@ -845,6 +846,7 @@ it('opens admin profiles from responsive cards and switches back to the desktop 
     expect(card).toHaveTextContent('Suspended');
     expect(within(card).getByText('Serving')).toBeVisible();
     expect(within(card).getByText('Teams')).toBeVisible();
+    expect(within(card).getByText('2 dates')).toBeVisible();
     expect(within(card).getByText('No segments')).toBeVisible();
     expect(within(card).getByText('None')).toBeVisible();
     expect(within(card).queryByRole('button')).toBeNull();
@@ -1243,6 +1245,139 @@ it('opens serving preferences in My account and redirects old self profile links
   window.history.replaceState(null, '', `/people/${member.id}#segments`);
   view.rerender(<ServerWorkspace personId={member.id} />);
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/account#serving'));
+});
+
+it('lets members save inclusive unavailable ranges and remove individual days in My account', async () => {
+  const user = userEvent.setup();
+  let revision = member.revision;
+  let unavailableDates: string[] = [];
+  const save = jest.fn();
+  http.mockImplementation(async (path, options) => {
+    if (path === '/api/me') return reply({ ...member, revision });
+    if (path === '/api/teams') return reply({ items: [] });
+    if (path === '/api/me/participation') {
+      if (options.method === 'PATCH') {
+        const input = JSON.parse(options.body);
+        save(input);
+        unavailableDates = input.unavailableDates;
+        revision++;
+      }
+      return reply({ revision, segments: [], preferences: [], unavailableDates });
+    }
+    return reply(memberDirectory);
+  });
+  const view = render(<Account />);
+  await user.click(await screen.findByRole('button', { name: 'Serving preferences' }));
+  const fields = within(await screen.findByRole('group', { name: 'Unavailable dates' }));
+  const add = fields.getByRole('button', { name: 'Add unavailable dates' });
+  const instructions = fields.getByText(/after adding or removing dates/);
+  expect(instructions).toHaveTextContent('Choose Save preferences after adding or removing dates.');
+  expect(instructions).not.toHaveTextContent('Unsaved date changes.');
+  const today = localDate();
+  const [start, middle, end, single] = [13, 14, 15, 21].map(day => monthDate(today, 0, day));
+  const dayName = (date: string) => fullDate.format(new Date(date));
+  await user.click(add);
+  const picker = within(screen.getByRole('dialog', { name: 'Choose unavailable dates' }));
+  const confirmDates = picker.getByRole('button', { name: 'Add' });
+  expect(confirmDates).toBeDisabled();
+  await user.click(picker.getByRole('button', { name: 'Next month' }));
+  expect(picker.getByText(dateLabel(monthDate(today, 1), { month: 'long', year: 'numeric' }))).toBeVisible();
+  await user.click(picker.getByRole('button', { name: 'Previous month' }));
+  await user.click(picker.getByRole('button', { name: dayName(start) }));
+  expect(picker.getByRole('button', { name: `${dayName(start)}, start date` })).toHaveAttribute('aria-pressed', 'true');
+  expect(fields.queryByRole('button', { name: /Remove unavailable date/ })).toBeNull();
+  await user.keyboard('{ArrowRight}');
+  expect(picker.getByRole('button', { name: `${dayName(middle)}, end date preview` })).toHaveFocus();
+  const finalDay = picker.getByRole('button', { name: dayName(end) });
+  await user.hover(finalDay);
+  expect(picker.getByRole('button', { name: `${dayName(middle)}, in range preview` })).toHaveAttribute('data-range', 'inside');
+  expect(finalDay).toHaveAccessibleName(`${dayName(end)}, end date preview`);
+  await user.click(finalDay);
+  expect(picker.getByRole('button', { name: `${dayName(end)}, end date` })).toHaveAttribute('aria-pressed', 'true');
+  expect(picker.getByRole('button', { name: `${dayName(middle)}, in selected range` })).toHaveAttribute('aria-pressed', 'true');
+  expect(fields.queryByRole('button', { name: /Remove unavailable date/ })).toBeNull();
+  await user.click(confirmDates);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(add).toHaveFocus();
+  expect(fields.getAllByRole('button', { name: /Remove unavailable date/ })).toHaveLength(3);
+  await user.click(add);
+  const singleDayPicker = within(screen.getByRole('dialog', { name: 'Choose unavailable dates' }));
+  expect(singleDayPicker.getByRole('button', { name: `${dayName(middle)}, unavailable` })).toHaveAttribute('aria-pressed', 'true');
+  await user.click(singleDayPicker.getByRole('button', { name: dayName(single) }));
+  await user.click(singleDayPicker.getByRole('button', { name: 'Add' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(fields.getAllByRole('button', { name: /Remove unavailable date/ })).toHaveLength(4);
+  expect(instructions).toHaveTextContent('Unsaved date changes.');
+  expect(save).not.toHaveBeenCalled();
+  const savePreferences = screen.getByRole('button', { name: 'Save preferences' });
+  await user.click(savePreferences);
+  expect(await screen.findByText('Preferences saved.')).toBeVisible();
+  expect(instructions).not.toHaveTextContent('Unsaved date changes.');
+  expect(save).toHaveBeenLastCalledWith({ expectedRevision: 1, preferences: [], unavailableDates: [start, middle, end, single] });
+  await user.click(screen.getByRole('button', { name: `Remove unavailable date ${middle}` }));
+  expect(instructions).toHaveTextContent('Unsaved date changes.');
+  await user.click(savePreferences);
+  await waitFor(() => expect(save).toHaveBeenLastCalledWith({ expectedRevision: 2, preferences: [], unavailableDates: [start, end, single] }));
+  view.unmount();
+  window.history.replaceState(null, '', '/account#serving');
+  render(<Account />);
+  expect(await screen.findAllByRole('button', { name: /Remove unavailable date/ })).toHaveLength(3);
+});
+
+it('saves admin blackout edits with the profile draft and shows the updated count in People', async () => {
+  const user = userEvent.setup();
+  const owner = { ...member, isAdmin: true };
+  const subject = { ...publicAdmin, email: 'kai@example.test', revision: 1, isAdmin: false };
+  let profile = { ...subject, phone: null, unavailableDates: ['2032-02-29'] };
+  const save = jest.fn();
+  http.mockImplementation(async (path, options) => {
+    if (path === '/api/me') return reply(owner);
+    if (path === '/api/people') {
+      const { firstName, revision, unavailableDates } = profile;
+      return reply({ canManageAccess: true, items: [{ ...subject, firstName, revision, unavailableDateCount: unavailableDates.length }] });
+    }
+    if (path === `/api/admin/users/${subject.id}/profile`) {
+      if (options.method === 'PATCH') {
+        const input = JSON.parse(options.body);
+        save(input);
+        profile = { ...profile, firstName: input.firstName, unavailableDates: input.unavailableDates, revision: profile.revision + 1 };
+      }
+      return reply(profile);
+    }
+    return reply({ items: [] });
+  });
+  const view = render(<ServerWorkspace personId={subject.id} />);
+  const firstName = await screen.findByLabelText('First name');
+  const instructions = within(screen.getByRole('group', { name: 'Unavailable dates' })).getByText(/after adding or removing dates/);
+  expect(instructions).toHaveTextContent('Choose Save changes after adding or removing dates.');
+  await user.clear(firstName);
+  await user.type(firstName, 'Sam');
+  const addDates = screen.getByRole('button', { name: 'Add unavailable dates' });
+  const today = localDate();
+  const tomorrow = new Date(`${today}T12:00:00Z`);
+  tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
+  await user.click(addDates);
+  const picker = screen.getByRole('dialog', { name: 'Choose unavailable dates' });
+  const todayLabel = fullDate.format(new Date(today));
+  expect(within(picker).getByRole('button', { name: todayLabel })).toHaveFocus();
+  await user.keyboard('{Enter}');
+  expect(within(picker).getByRole('button', { name: `${todayLabel}, start date` })).toHaveFocus();
+  await user.keyboard('{ArrowRight}{Enter}');
+  await user.click(within(picker).getByRole('button', { name: 'Add' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(addDates).toHaveFocus();
+  await user.click(screen.getByRole('button', { name: 'Remove unavailable date 2032-02-29' }));
+  expect(instructions).toHaveTextContent('Unsaved date changes.');
+  expect(save).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('Profile updated.')).toBeVisible();
+  expect(instructions).not.toHaveTextContent('Unsaved date changes.');
+  expect(save).toHaveBeenCalledWith(expect.objectContaining({ firstName: 'Sam', expectedRevision: 1, unavailableDates: [today, tomorrow.toISOString().slice(0, 10)] }));
+  window.history.replaceState(null, '', '/#people');
+  view.rerender(<ServerWorkspace />);
+  act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+  const row = await screen.findByRole('row', { name: /Sam Lee/ });
+  expect(within(row).getByRole('cell', { name: '2 dates' })).toBeVisible();
 });
 
 it('renders the three user editing cards on a dedicated People page', async () => {

@@ -9,7 +9,7 @@ import { TeamFilter } from '../_teams/TeamFilter';
 import { TeamBadges } from '../_teams/TeamBadges';
 import { profilePath } from './PersonProfileLayout';
 import { Avatar } from './Avatar';
-import { PeopleCard, usePeopleCardLayout } from './PeopleCard';
+import { PeopleCard, unavailableDateCountLabel, usePeopleCardLayout } from './PeopleCard';
 import { EventBadges } from './EventBadges';
 import { ServingDetails } from './ServingDetails';
 
@@ -89,6 +89,7 @@ export function ServerPeopleDirectory({ user, accounts, filterTeamId, onFilterTe
           actionLabel={actionLabel(account)} expanded={!canManageAccess && account.id !== user.id ? expandedId === account.id : undefined}
           events={<EventBadges name={fullName(account)} events={account.eventBadges} expandable={false} />}
           teams={<TeamBadges teamIds={account.teamIds} teams={teams} empty="None" />}
+          unavailable={canManageAccess && 'unavailableDateCount' in account ? unavailableDateCountLabel(account.unavailableDateCount) : undefined}
           expandedContent={<ServingDetails name={fullName(account)} events={account.eventBadges} teams={teams} />} />)}
       </div> : <div className="relative overflow-x-auto">
         <table className="people-table">
@@ -117,7 +118,8 @@ export function ServerPeopleDirectory({ user, accounts, filterTeamId, onFilterTe
                 <th scope="row">
                   <DirectoryIdentity person={account} viewerId={user.id} email={managed?.email} />
                 </th>
-                <td><EventBadges name={name} events={account.eventBadges} expandable={!expandable} /></td><td><TeamBadges teamIds={account.teamIds} teams={teams} empty="None" /></td><td>—</td>
+                <td><EventBadges name={name} events={account.eventBadges} expandable={!expandable} /></td><td><TeamBadges teamIds={account.teamIds} teams={teams} empty="None" /></td>
+                <td>{managed ? unavailableDateCountLabel(managed.unavailableDateCount) : '—'}</td>
                 <td>{account.isAdmin ? 'Admin' : 'Member'}</td>
                 <td>{suspended ? 'Suspended' : <span className="people-status-active"><i /> Active</span>}</td>
                 <td>
@@ -133,6 +135,6 @@ export function ServerPeopleDirectory({ user, accounts, filterTeamId, onFilterTe
       </div>)}
       {rows?.length === 0 && <p className="empty-state">{selectedTeam === 'all' ? 'No approved accounts.' : 'No people match this team.'}</p>}
     </section>
-    <div className="approval-info"><span>i</span><p>Serving shows the recurring segments each person has opted into. Unavailable dates will appear here when connected.</p></div>
+    <div className="approval-info"><span>i</span><p>Serving shows the recurring segments each person has opted into.</p></div>
   </>;
 }

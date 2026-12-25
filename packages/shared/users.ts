@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { name, username } from './fields';
 import { teamSummary } from './teams';
-import { preferenceSegment, segmentPreferences } from './participation';
+import { preferenceSegment, segmentPreferences, unavailableDates } from './participation';
 
 export const profileUpdate = z.strictObject({
   firstName: name, lastName: name, phone: z.string().trim().max(40), expectedRevision: z.int().positive(),
@@ -9,6 +9,7 @@ export const profileUpdate = z.strictObject({
 export const adminProfileUpdate = profileUpdate.extend({
   teamIds: z.array(z.uuid()).refine(ids => new Set(ids).size === ids.length).optional(),
   preferences: segmentPreferences.optional(),
+  unavailableDates: unavailableDates.optional(),
 });
 export const accountStatus = z.union([
   z.strictObject({ status: z.enum(['unverified', 'pending', 'declined']) }),
@@ -43,9 +44,10 @@ export const managedAccount = z.strictObject({
 export const managedProfile = managedAccount.extend({
   phone: z.string().nullable(), teamIds, teams: z.array(teamSummary).default([]),
   segments: z.array(preferenceSegment).default([]), preferences: segmentPreferences.default([]),
+  unavailableDates: unavailableDates.default([]),
 });
 export const managedAccounts = z.strictObject({ items: z.array(managedAccount) });
-export const managedDirectoryPerson = managedAccount.extend({ teamIds, eventBadges });
+export const managedDirectoryPerson = managedAccount.extend({ teamIds, eventBadges, unavailableDateCount: z.int().nonnegative().default(0) });
 export const peopleDirectory = z.discriminatedUnion('canManageAccess', [
   z.strictObject({ canManageAccess: z.literal(false), items: z.array(directoryPerson), teams: z.array(teamSummary).default([]) }),
   z.strictObject({ canManageAccess: z.literal(true), items: z.array(managedDirectoryPerson), teams: z.array(teamSummary).default([]) }),

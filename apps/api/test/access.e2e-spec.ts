@@ -92,7 +92,8 @@ describe('Administrative account access', () => {
     });
     expect(initial.some((row: { id: string }) => row.id === pending.id)).toBe(false);
     expect(initial.some((row: { id: string }) => row.id === inactive.id)).toBe(true);
-    await staff.get('/api/people').expect(200, { canManageAccess: true, items: initial.map((row: object) => ({ ...row, teamIds: [], eventBadges: [] })), teams: catalog });
+    await staff.get('/api/people').expect(200, { canManageAccess: true,
+      items: initial.map((row: object) => ({ ...row, teamIds: [], eventBadges: [], unavailableDateCount: 0 })), teams: catalog });
     await change(staff, first.id, { status: 'suspended', isAdmin: true, expectedRevision: 1 }).expect(409);
     await change(staff, first.id, { status: 'active', isAdmin: false, expectedRevision: 1 }).expect(409);
     await change(staff, pending.id, { status: 'active', isAdmin: true, expectedRevision: pending.revision }).expect(409);
@@ -103,7 +104,7 @@ describe('Administrative account access', () => {
     await volunteer.get(list).expect(200);
     const promotedDirectory = (await volunteer.get('/api/people').expect(200)).body;
     expect(promotedDirectory.canManageAccess).toBe(true);
-    expect(promotedDirectory.items).toContainEqual({ ...promoted, teamIds: [], eventBadges: [] });
+    expect(promotedDirectory.items).toContainEqual({ ...promoted, teamIds: [], eventBadges: [], unavailableDateCount: 0 });
     await change(staff, first.id, { status: 'active', isAdmin: false, expectedRevision: 1 }).expect(409);
     await change(staff, second.id, { status: 'suspended', isAdmin: true, expectedRevision: promoted.revision }).expect(409);
     await change(staff, second.id, { status: 'active', isAdmin: false, expectedRevision: second.revision }).expect(409);
@@ -179,7 +180,7 @@ describe('Administrative account access', () => {
     const original = {
       id: subject.id, firstName: subject.firstName, lastName: subject.lastName, email: subject.email,
       phone: subject.phone, isAdmin: subject.isAdmin, status: subject.status, revision: subject.revision,
-      teamIds: [], teams, segments, preferences: [],
+      teamIds: [], teams, segments, preferences: [], unavailableDates: [],
     };
     await staff.get(path).expect(200, original);
     await staff.get(`/api/admin/users/${pending.id}/profile`).expect(404);
@@ -203,7 +204,8 @@ describe('Administrative account access', () => {
     });
     const adminDirectory = (await staff.get('/api/people').expect(200)).body.items;
     expect(adminDirectory.find((row: { id: string }) => row.id === subject.id)).toEqual({
-      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false, email: subject.email, revision: saved.revision, teamIds: [], eventBadges: [],
+      id: subject.id, firstName: 'Kim', lastName: 'Lee', status: 'active', isAdmin: false,
+      email: subject.email, revision: saved.revision, teamIds: [], eventBadges: [], unavailableDateCount: 0,
     });
 
     const next = { firstName: 'Current', lastName: 'Member', phone: '555-0101', expectedRevision: saved.revision };

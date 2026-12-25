@@ -29,6 +29,8 @@ Administrative profile edits use the existing `users` name and phone columns for
 
 [Migration 0004](../../apps/api/drizzle/0004_segment_preferences.sql) adds `segment_preferences`. Initially no member has any opted-in segments. The composite membership foreign key cascades deletes so a member rejoining a team starts with an empty selection. The segment/team foreign key prevents opting into a segment under the wrong team. Writers lock the workspace, validate against live memberships and templates, and advance the user revision on actual preference changes. A preference replacement records `participation.update` with the actor and subject. Deleting a recurring segment or service, or moving a segment to another team, clears affected preferences before changing the template. Changing a segment to all-available resets opted-in frequencies to 100. These template changes advance affected user revisions and record `participation.template_reset`.
 
+[Migration 0005](../../apps/api/drizzle/0005_unavailable_dates.sql) adds `unavailable_dates` with one PostgreSQL `date` per user and day. Existing accounts start with an empty list. Replacing dates uses the existing workspace and user row locks and shares the account revision with profile, membership and preference edits. Actual changes record `availability.update` with the actor and subject in the same transaction. Membership changes leave whole-day availability intact.
+
 ## Templates and dated records
 
 | Table | Important columns and constraints |
