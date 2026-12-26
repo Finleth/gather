@@ -10,11 +10,12 @@ export function message(error: unknown) {
   return error instanceof ApiError ? error.message : 'Unable to reach Gather. Please try again.';
 }
 
-function send(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST') {
+function send(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST', idempotencyKey?: string) {
   return fetch('/api/' + path, {
     method, cache: 'no-store',
     ...(body === undefined ? {} : {
-      headers: { 'Content-Type': 'application/json', 'X-Gather-Request': '1' },
+      headers: { 'Content-Type': 'application/json', 'X-Gather-Request': '1',
+        ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }) },
       body: JSON.stringify(body),
     }),
   });
@@ -35,14 +36,14 @@ function expireSession(): never {
   throw new ApiError(401);
 }
 
-export async function api(path: string, body?: unknown, method?: 'PATCH' | 'DELETE') {
-  let response = await send(path, body, method);
+export async function api(path: string, body?: unknown, method?: 'PATCH' | 'DELETE', idempotencyKey?: string) {
+  let response = await send(path, body, method, idempotencyKey);
   if (response.status === 401 && !path.startsWith('auth/')) {
     refreshing ??= refresh().finally(() => { refreshing = undefined; });
     const renewed = await refreshing.catch(() => null);
     // Access is already unauthorized. A failed renewal requires a new sign-in.
     if (!renewed?.ok) return expireSession();
-    response = await send(path, body, method);
+    response = await send(path, body, method, idempotencyKey);
     if (response.status === 401) return expireSession();
   }
   if (!response.ok) {

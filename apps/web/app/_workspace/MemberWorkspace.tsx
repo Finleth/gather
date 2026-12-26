@@ -1,19 +1,15 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import type { ActiveAccount } from '@gather/shared';
 import { AdminTools, Invitation, useApprovals } from '../_accounts/AdminTools';
 import { Icon } from '../_components/Icon';
 import { NotificationButton } from '../_notifications/NotificationButton';
 import { DirectoryIdentity, ServerPeopleDirectory, usePeopleDirectory } from '../_people/ServerPeopleDirectory';
-import { EventRow, MonthCalendar } from '../_scheduling/Calendar';
-import { SampleDay } from '../_scheduling/SampleDay';
-import { sampleEvents } from '../_scheduling/sampleEvents';
-import { filterSchedule, fullDate } from '../_scheduling/schedule';
-import { initialSlots } from '../_services/fixtures';
+import { MonthCalendar } from '../_scheduling/Calendar';
+import { fullDate, monthDate } from '../_scheduling/schedule';
+import { OccurrenceRow, ServerSchedule, useSchedule } from '../_scheduling/ServerSchedule';
 import { ServerServices } from '../_services/ServerServices';
 import { useChurchDate } from '../_settings/useChurchDate';
-import { initialTeams } from '../_teams/fixtures';
-import { TeamFilter } from '../_teams/TeamFilter';
 import { ServerTeams } from '../_teams/ServerTeams';
 import { sectionFromHash, WorkspaceShell, type Section } from './WorkspaceShell';
 
@@ -41,15 +37,21 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
   const [team, setTeam] = useState('all');
   const [day, setDay] = useState('');
   const [inviting, setInviting] = useState(false);
+  const [overviewMonth, setOverviewMonth] = useState('');
   const pending = useApprovals(user.id, 'pending', user.isAdmin);
   const count = pending.data?.length;
-  const showSamples = !settings && !profile && (section === 'Overview' || section === 'Schedule');
-  const { today, failed, retry } = useChurchDate(user.id, showSamples);
+  const showCalendar = !settings && !profile && (section === 'Overview' || section === 'Schedule');
+  const { today, failed, retry } = useChurchDate(user.id, showCalendar);
   const directory = usePeopleDirectory(user, !settings && !profile && (section === 'Overview' || section === 'People'));
   const activePeople = directory.isError ? undefined : directory.data?.items.filter(person => person.status === 'active');
-  const events = useMemo(() => today ? sampleEvents(today) : [], [today]);
-  const visible = filterSchedule(events, initialSlots, team);
-  const selected = day || visible[0]?.date || today;
+  const upcomingFrom = today ? monthDate(today, 0) : '';
+  const upcomingTo = today ? monthDate(today, 2, 0) : '';
+  const upcoming = useSchedule(user, upcomingFrom, upcomingTo, showCalendar);
+  const alternateMonth = !!overviewMonth && (overviewMonth < upcomingFrom || overviewMonth > upcomingTo);
+  const otherMonth = useSchedule(user, overviewMonth, overviewMonth ? monthDate(overviewMonth, 1, 0) : '',
+    showCalendar && section === 'Overview' && alternateMonth);
+  const upcomingServices = upcoming.data?.filter(item => today && item.date >= today && item.status !== 'canceled');
+  const upcomingCount = upcomingServices?.length;
 
   useEffect(() => {
     function followHash() {
@@ -57,6 +59,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       setDay('');
       setTeam('all');
       setInviting(false);
+      setOverviewMonth('');
     }
     window.addEventListener('popstate', followHash);
     window.addEventListener('hashchange', followHash);
@@ -70,6 +73,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
     const url = next === 'Overview' ? '/' : '/#' + next.toLowerCase();
     if (settings || profile) return router.push(url);
     if (section !== next) window.history.pushState(null, '', url);
+    if (section !== next) setOverviewMonth('');
     setTeam(teamId);
     setDay(date);
     setSection(next);
@@ -80,8 +84,8 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
     <Icon name="plus" /> Invite someone
   </button>;
   const calendar = today
-    ? <MonthCalendar today={today} events={visible} selectedDate={section === 'Schedule' ? selected : undefined}
-        onSelect={date => navigate('Schedule', date, team)} />
+    ? <MonthCalendar today={today} events={(alternateMonth ? otherMonth.data : upcoming.data) ?? []}
+        onSelect={date => navigate('Schedule', date, team)} onMonthChange={setOverviewMonth} />
     : <div className="panel empty-state" role="status">
         {failed ? <>Calendar unavailable. <button className="text-button" onClick={() => retry()}>Retry calendar</button></>
           : 'Loading calendar…'}
@@ -93,14 +97,14 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
     if (section === 'Approvals' && user.isAdmin) {
       return <AdminTools userId={user.id} pending={pending} onInvite={() => setInviting(true)} />;
     }
+    if (section === 'Schedule' && today) return <ServerSchedule viewer={user} today={today} date={day || today}
+      team={team} onFilter={setTeam} onSelect={setDay} />;
     if (section === 'Schedule') return <>
       <div className="page-heading">
         <div><h1>Schedule</h1><p>Select a day to see its services and segments.</p></div>
-        <TeamFilter value={team} teams={initialTeams} label="Filter schedule by team" onChange={setTeam} />
       </div>
       <div className="schedule-layout">
         {calendar}
-        {selected && <SampleDay date={selected} events={visible} />}
       </div>
     </>;
     if (section === 'Teams') return <ServerTeams viewer={user} onPeople={id => navigate('People', '', id)} />;
@@ -117,7 +121,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       </div>
       <div className="summary-grid">
         <Summary title="Active people" value={activePeople?.length} icon="people" color="green" action="View directory" onClick={() => navigate('People')} />
-        <Summary title="Upcoming events" value={today ? events.length : undefined} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
+        <Summary title="Upcoming events" value={upcomingCount} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
         {user.isAdmin
           ? <Summary title="Pending approvals" icon="check" color="lavender" value={count} action="Review requests" onClick={() => navigate('Approvals')} />
           : <Summary title="Teams" value={directory.isError ? undefined : directory.data?.teams.length} icon="teams" color="lavender" action="View teams" onClick={() => navigate('Teams')} />}
@@ -128,8 +132,11 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
             <div><div className="panel-kicker">UP NEXT</div><h2>Upcoming schedule</h2></div>
             <button className="text-button" onClick={() => navigate('Schedule')}>View schedule <Icon name="arrow" /></button>
           </div>
-          {events.slice(0, 5).map(event => <EventRow key={event.id} event={event} people={[]}
-            onClick={() => navigate('Schedule', event.date)} />)}
+          {upcomingServices?.slice(0, 5).map(item => <OccurrenceRow key={item.id} item={item}
+            onOpen={() => navigate('Schedule', item.date)} />)}
+          {today && (upcoming.isError ? <p className="empty-state" role="alert">Schedule unavailable. <button className="text-button" onClick={() => upcoming.refetch()}>Try again</button></p>
+            : upcoming.isPending ? <p className="empty-state" role="status">Loading services…</p>
+              : !upcomingServices?.length && <p className="empty-state">No upcoming services.</p>)}
           {!today && <div className="empty-state">{failed ? 'Schedule unavailable.' : 'Loading services…'}</div>}
         </section>
         {calendar}
@@ -164,7 +171,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
   }
 
   return <WorkspaceShell viewer={user} admin={user.isAdmin} section={settings ? 'Account' : profile ? 'People' : section} title={profile ? 'Person profile' : undefined}
-    navigate={navigate} onSignOut={logout} pending={count} upcoming={today ? events.length : undefined}
+    navigate={navigate} onSignOut={logout} pending={count} upcoming={upcomingCount}
     help={<div className="help-card">
       <span className="help-icon" aria-hidden="true">✳</span><strong>Need a hand?</strong>
       <p>{user.isAdmin ? 'New requests appear after volunteers verify their email.' : 'Open My account to update your profile or password.'}</p>
@@ -176,10 +183,6 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       <NotificationButton />
     </>}>
     {error && <p role="alert">{error}</p>}
-    {showSamples && <div className="preview-banner py-2">
-      <span className="preview-spark" aria-hidden="true">✦</span>
-      <span><strong>Sample data</strong> · Schedules are read-only. No volunteers are assigned.</span>
-    </div>}
     {content()}
     {user.isAdmin && inviting && <Invitation onClose={() => setInviting(false)} />}
   </WorkspaceShell>;

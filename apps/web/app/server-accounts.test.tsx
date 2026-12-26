@@ -169,7 +169,8 @@ it('allows admins to issue an invitation and approve a verified request', async 
     if (url === '/api/services') return reply({ items: [{ id: 'eaac35ee-4212-4761-a917-3bdcf4e51171', name: 'Sunday morning service',
       time: '11:00', repeatMode: 'weekday', day: 0, weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: null, revision: 1,
       segments: ['Greeter', 'Prelude'].map((name, index) => ({ id: `eaac35ee-4212-4761-a917-3bdcf4e5117${index + 2}`, name,
-        teamId: defaultTeams[index].id, startOffsetMinutes: -15, weeksOfMonth: [1, 2, 3, 4, 5], staffing: { mode: 'count', count: 1 } })),
+        teamId: defaultTeams[index].id, startOffsetMinutes: -15, durationMinutes: 5,
+        weeksOfMonth: [1, 2, 3, 4, 5], staffing: { mode: 'count', count: 1 } })),
     }] });
     if (url.endsWith('rotate')) return reply({ inviteToken: token }, 201);
     if (url.endsWith('/approve')) return reply({ status: 'active' });
@@ -295,14 +296,23 @@ it('preserves the password change confirmation when notifying other tabs', async
   }
 });
 
-it('shows real teams and sample schedules without preview users, assignments or admin actions', async () => {
+it('shows real unstaffed services to members without assignment controls', async () => {
   const user = userEvent.setup();
   const previewKey = 'community-scheduler-v8-people';
   const saved = JSON.stringify([{ name: 'Demo Volunteer' }]);
   localStorage.setItem(previewKey, saved);
   window.history.replaceState(null, '', '/#approvals');
-  http.mockImplementation(async path => reply(path === '/api/settings' ? { timezone: 'America/Los_Angeles' }
-    : path === '/api/people' ? memberDirectory : path === '/api/teams' ? { items: teamRows } : member));
+  const timezone = 'America/Los_Angeles';
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(new Date());
+  const service = { id: publicAdmin.id, date, originalDate: date, time: '11:00', timezone, revision: 0, status: 'unassigned',
+    name: 'Sunday morning service', segments: defaultTeams.map((team, index) => ({
+      id: eventBadges[index].id, teamId: team.id, teamName: team.name,
+      name: index === 0 ? 'Pick up donuts' : 'Room setup', startOffsetMinutes: index * 10, endOffsetMinutes: index * 10 + 5,
+      staffing: { mode: 'count', count: 1 }, canceled: false, people: [],
+    })) };
+  http.mockImplementation(async path => reply(path === '/api/settings' ? { timezone }
+    : path === '/api/people' ? memberDirectory : path === '/api/teams' ? { items: teamRows }
+      : path.startsWith('/api/schedules?') ? { items: [service] } : member));
   render(<Dashboard />);
   const nav = within(await screen.findByRole('navigation', { name: 'Main navigation' }));
   expect(nav.getByRole('button', { name: 'Overview' })).toHaveAttribute('aria-current', 'page');
@@ -326,21 +336,22 @@ it('shows real teams and sample schedules without preview users, assignments or 
   expect(screen.getByRole('heading', { name: 'Upcoming schedule' })).toBeInTheDocument();
   expect(await screen.findByText('Kai Lee')).toBeVisible();
   expect(screen.queryByText(/workspace preview|reset demo|saved just now|demo volunteer|generate schedule/i)).toBeNull();
-  expect(screen.getByText('Sample data')).toBeInTheDocument();
-  const services = await screen.findAllByRole('button', { name: /Sunday morning service/ });
-  expect(services[0]).toHaveTextContent('Unassigned');
-  const wednesday = screen.getAllByRole('button', { name: /Wednesday evening/ })[0];
-  expect(within(wednesday).getByText(/1 segment$/)).toBeInTheDocument();
-  expect(wednesday).not.toHaveTextContent('0 people assigned');
+  expect(screen.queryByText('Sample data')).toBeNull();
+  const [serviceRow] = await screen.findAllByRole('button', { name: /Sunday morning service/ });
+  expect(serviceRow).toHaveTextContent('Unassigned');
   expect(screen.queryByText(/Emily Chen|Noah Williams|Demo Volunteer/)).toBeNull();
-  await user.click(services[0]);
+  await user.click(serviceRow);
   expect(nav.getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page');
-  expect(screen.getByRole('button', { name: /service scheduled/, pressed: true })).toBeInTheDocument();
-  expect(screen.getByText('Pick up donuts')).toBeInTheDocument();
-  expect(screen.getByText('Room setup')).toBeInTheDocument();
-  await user.selectOptions(screen.getByLabelText('Filter schedule by team'), 'welcome');
-  expect(screen.getByText('Pick up donuts')).toBeInTheDocument();
-  expect(screen.queryByText('Room setup')).toBeNull();
+  expect(await screen.findByRole('button', { name: /service scheduled/, pressed: true })).toBeInTheDocument();
+  await user.selectOptions(await screen.findByLabelText('Filter schedule by team'), defaultTeams[0].id);
+  const row = screen.getByRole('button', { name: /Sunday morning service/ });
+  expect(row).toHaveTextContent('1 segment');
+  await user.click(row);
+  const serviceDialog = within(screen.getByRole('dialog'));
+  expect(serviceDialog.getByText('Pick up donuts')).toBeVisible();
+  expect(serviceDialog.getByText('Room setup')).toBeVisible();
+  expect(serviceDialog.queryByRole('button', { name: /edit assignments|publish/i })).toBeNull();
+  await user.click(serviceDialog.getByRole('button', { name: 'Close' }));
   await user.click(screen.getByRole('button', { name: 'Next month' }));
   await user.click(screen.getByRole('button', { name: 'Today' }));
   expect(document.querySelector('[aria-current=date]')).toHaveAttribute('aria-pressed', 'true');
@@ -524,13 +535,13 @@ it('lets members retry the calendar when workspace settings are unavailable', as
   const user = userEvent.setup();
   window.history.replaceState(null, '', '/#schedule');
   http.mockResolvedValueOnce(reply(member)).mockResolvedValueOnce(reply({}, 503))
-    .mockResolvedValueOnce(reply({ timezone: 'America/Los_Angeles' }));
+    .mockResolvedValueOnce(reply({ timezone: 'America/Los_Angeles' })).mockResolvedValue(reply({ items: [] }));
   render(<Dashboard />);
   const retry = await screen.findByRole('button', { name: 'Retry calendar' });
   expect(screen.queryByText(/no sample services for this day/i)).toBeNull();
   await user.click(retry);
   expect(await screen.findByRole('button', { name: 'Today' })).toBeInTheDocument();
-  expect(screen.getByRole('button', { name: /service scheduled/, pressed: true })).toBeInTheDocument();
+  expect(document.querySelector('[aria-current=date]')).toHaveAttribute('aria-pressed', 'true');
 });
 
 it('groups account settings and sign out in the avatar dropdown and dismisses it without logging out', async () => {
@@ -1060,7 +1071,7 @@ it('loads real recurring services and saves edits with the parent revision', asy
   const user = userEvent.setup();
   const serviceId = 'eaac35ee-4212-4761-a917-3bdcf4e51171';
   const segmentId = 'eaac35ee-4212-4761-a917-3bdcf4e51172';
-  const segment = { id: segmentId, name: 'Prelude', teamId: defaultTeams[1].id, startOffsetMinutes: -10,
+  const segment = { id: segmentId, name: 'Prelude', teamId: defaultTeams[1].id, startOffsetMinutes: -10, durationMinutes: 5,
     weeksOfMonth: [1, 2, 3, 4, 5], staffing: { mode: 'count', count: 1 } };
   let service = { id: serviceId, name: 'Real Sunday service', time: '11:00', repeatMode: 'weekday', day: 0,
     weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: null, revision: 1, segments: [segment] };
@@ -1068,7 +1079,7 @@ it('loads real recurring services and saves edits with the parent revision', asy
   http.mockImplementation(async (path, init) => {
     if (path === '/api/services') return reply({ items: [service] });
     if (path === `/api/services/${serviceId}/segments/${segmentId}` && init.method === 'PATCH') {
-      service = { ...service, revision: 2, segments: [{ ...segment, name: JSON.parse(init.body).name }] };
+      service = { ...service, revision: 2, segments: [{ ...segment, name: JSON.parse(init.body).name, durationMinutes: JSON.parse(init.body).durationMinutes }] };
       return reply(service);
     }
     if (path === '/api/teams') return reply({ items: teamRows });
@@ -1091,10 +1102,13 @@ it('loads real recurring services and saves edits with the parent revision', asy
   const editor = within(await screen.findByRole('dialog'));
   await user.clear(editor.getByLabelText('Segment name'));
   await user.type(editor.getByLabelText('Segment name'), 'Opening music');
+  expect(editor.getByLabelText('Duration (minutes)')).toHaveValue(5);
+  await user.clear(editor.getByLabelText('Duration (minutes)'));
+  await user.type(editor.getByLabelText('Duration (minutes)'), '20');
   await user.click(editor.getByRole('button', { name: 'Save segment' }));
   expect(await screen.findByText('Opening music')).toBeVisible();
   expect(http).toHaveBeenCalledWith(`/api/services/${serviceId}/segments/${segmentId}`, expect.objectContaining({
-    method: 'PATCH', body: JSON.stringify({ name: 'Opening music', teamId: defaultTeams[1].id, startOffsetMinutes: -10,
+    method: 'PATCH', body: JSON.stringify({ name: 'Opening music', teamId: defaultTeams[1].id, startOffsetMinutes: -10, durationMinutes: 20,
       weeksOfMonth: [1, 2, 3, 4, 5], staffing: { mode: 'count', count: 1 }, expectedRevision: 1 }),
   }));
   expect(localStorage).toHaveLength(0);
@@ -1407,4 +1421,113 @@ it('renders the three user editing cards on a dedicated People page', async () =
   expect(mockRouter.push).toHaveBeenLastCalledWith('/#people');
   expect(screen.queryByRole('dialog')).toBeNull();
   expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'People' })).toHaveAttribute('aria-current', 'page');
+});
+
+it('previews and saves generated drafts from the admin schedule and restores keyboard focus', async () => {
+  const user = userEvent.setup();
+  const timezone = 'America/Los_Angeles';
+  const date = new Intl.DateTimeFormat('sv-SE', { timeZone: timezone }).format(new Date());
+  const draft = {
+    id: '972cef20-bdeb-4b0a-95c1-ba1c6b98ca01', date, originalDate: date, time: '11:00', timezone,
+    name: 'Real Sunday service', status: 'draft', revision: 1,
+    segments: [
+      { id: '972cef20-bdeb-4b0a-95c1-ba1c6b98ca02', name: 'Prelude', startOffsetMinutes: -10, endOffsetMinutes: -5,
+        teamId: defaultTeams[1].id, teamName: 'Music', staffing: { mode: 'count', count: 2 }, canceled: false,
+        people: [{ id: publicAdmin.id, firstName: 'Kai', lastName: 'Lee' }, { id: member.id, firstName: 'Cleo', lastName: 'Lee' }] },
+      { id: '972cef20-bdeb-4b0a-95c1-ba1c6b98ca03', name: 'Welcome', startOffsetMinutes: -20, endOffsetMinutes: -15,
+        teamId: defaultTeams[0].id, teamName: 'Hospitality', staffing: { mode: 'count', count: 1 }, canceled: false, people: [] },
+    ],
+  };
+  const previewToken = 'a'.repeat(64);
+  const idempotencyKey = '972cef20-bdeb-4b0a-95c1-ba1c6b98ca04';
+  let saved = false;
+  let stale = true;
+  window.history.replaceState(null, '', '/#schedule');
+  http.mockImplementation(async (path, init) => {
+    if (path === '/api/me') return reply({ ...member, isAdmin: true });
+    if (path === '/api/settings') return reply({ timezone });
+    if (path === '/api/teams') return reply({ items: teamRows });
+    if (path.startsWith('/api/schedules?')) return reply({ items: saved ? [draft] : [] });
+    if (path.endsWith('/candidates')) return reply({ items: draft.segments[0].people });
+    if (path.endsWith('/assignments') && init.method === 'PATCH') {
+      expect(JSON.parse(init.body)).toMatchObject({ expectedRevision: 1, userIds: [member.id] });
+      return reply({ ...draft, revision: 2, segments: [
+        { ...draft.segments[0], people: draft.segments[0].people.filter(person => person.id === member.id) },
+        draft.segments[1],
+      ] });
+    }
+    if (path.endsWith('/publish')) {
+      expect(JSON.parse(init.body)).toMatchObject({ expectedRevision: 2 });
+      return reply({ ...draft, status: 'published', revision: 3 });
+    }
+    if (path === '/api/schedules/generate') {
+      const body = JSON.parse(init.body);
+      if (body.previewOnly) return reply({ wouldCreate: 1, wouldUpdate: 0, skippedPublished: 0, skippedExceptions: 0, conflicts: [],
+        shortages: [{ date, occurrenceName: draft.name, segmentName: 'Welcome', remaining: 1 }], previewToken, idempotencyKey });
+      expect(init.headers['Idempotency-Key']).toBe(idempotencyKey);
+      if (stale) {
+        stale = false;
+        return reply({ code: 'STALE_PREVIEW' }, 409);
+      }
+      saved = true;
+      return reply({ created: 1, updated: 0, firstDate: date, occurrences: [{ id: draft.id, revision: 1 }] });
+    }
+    return reply({ items: [] });
+  });
+  const view = render(<Dashboard />);
+  const generate = await screen.findByRole('button', { name: 'Auto-assign' });
+  expect(screen.queryByText('Sample data')).not.toBeInTheDocument();
+  await user.click(generate);
+  fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  expect(generate).toHaveFocus();
+  await user.click(generate);
+  const dialog = within(screen.getByRole('dialog', { name: 'Auto-assign' }));
+  expect(dialog.getByLabelText('Start date')).toHaveFocus();
+  await user.selectOptions(dialog.getByLabelText('Generation mode'), 'reset');
+  await user.click(dialog.getByRole('button', { name: 'Preview assignments' }));
+  expect(await dialog.findByRole('heading', { name: 'Review draft changes' })).toHaveFocus();
+  expect(dialog.getByText(/Welcome.*1 needed/)).toBeVisible();
+  expect(dialog.getByText(/replaces all assignments/i)).toBeVisible();
+  expect(http).toHaveBeenCalledWith('/api/schedules/generate', expect.objectContaining({
+    method: 'POST', body: JSON.stringify({ from: date, to: monthDate(date, 2, 0), mode: 'reset', previewOnly: true }),
+  }));
+  await user.click(dialog.getByRole('button', { name: 'Save drafts' }));
+  expect(await dialog.findByRole('alert')).toHaveTextContent(/schedule changed/i);
+  expect(dialog.getByLabelText('Generation mode')).toHaveValue('reset');
+  await user.click(dialog.getByRole('button', { name: 'Preview assignments' }));
+  await user.click(await dialog.findByRole('button', { name: 'Save drafts' }));
+  expect(await screen.findByText('1 draft created.')).toBeVisible();
+  expect(generate).toHaveFocus();
+  expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  const savedRow = await screen.findByRole('button', { name: /Real Sunday service.*Draft/ });
+  expect(savedRow).toHaveTextContent('2 assigned');
+  expect(screen.getByRole('button', { name: /service scheduled/, pressed: true })).toBeInTheDocument();
+  await user.selectOptions(screen.getByLabelText('Filter schedule by team'), defaultTeams[1].id);
+  expect(savedRow).toHaveTextContent('1 segment');
+  await user.click(savedRow);
+  const details = within(screen.getByRole('dialog', { name: 'Real Sunday service' }));
+  const prelude = details.getByRole('heading', { name: 'Prelude' }).parentElement!;
+  expect(prelude).toContainElement(details.getByText('2 of 2 assigned'));
+  const assignees = details.getByRole('list', { name: 'Assigned people' });
+  expect(prelude.nextElementSibling).toBe(assignees);
+  expect(within(assignees).getAllByRole('listitem').map(item => item.textContent)).toEqual(['Kai Lee', 'Cleo Lee']);
+  const welcome = details.getByRole('heading', { name: 'Welcome' }).parentElement!;
+  expect(welcome).toContainElement(details.getByText('0 of 1 assigned'));
+  expect(welcome.nextElementSibling).toBeNull();
+  await user.click(details.getByRole('button', { name: 'Edit assignments for Prelude' }));
+  expect(details.getByRole('heading', { name: 'Assignments for Prelude' })).toHaveFocus();
+  await user.click(await details.findByRole('checkbox', { name: 'Kai Lee' }));
+  await user.click(details.getByRole('button', { name: 'Save assignments' }));
+  expect(await details.findByText('Draft assignments saved.')).toBeVisible();
+  expect(details.queryByText('Kai Lee')).toBeNull();
+  await user.click(details.getByRole('button', { name: 'Publish roster' }));
+  expect(await details.findByText('Roster published.')).toBeVisible();
+  expect(details.getByText(/ · Published$/)).toBeVisible();
+  expect(details.queryByRole('button', { name: 'Publish roster' })).toBeNull();
+  await user.click(details.getByRole('button', { name: 'Close' }));
+  expect(savedRow).toHaveFocus();
+  view.unmount();
+  render(<Dashboard />);
+  expect(await screen.findByRole('button', { name: /Real Sunday service.*Draft/ })).toBeVisible();
 });

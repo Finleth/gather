@@ -15,6 +15,8 @@ import { TeamsController } from './teams/teams.controller';
 
 import { ServicesModule } from './services/services.module';
 import { ServicesController } from './services/services.controller';
+import { SchedulesModule } from './scheduling/schedules.module';
+import { SchedulesController } from './scheduling/schedules.controller';
 
 describe('API feature modules', () => {
   it.each([
@@ -24,6 +26,7 @@ describe('API feature modules', () => {
     [UsersModule, UsersController],
     [TeamsModule, TeamsController],
     [ServicesModule, ServicesController],
+    [SchedulesModule, SchedulesController],
   ] as const)('%p resolves its controller without the root module', async (feature, controller) => {
     const app = await Test.createTestingModule({ imports: [feature] })
       .overrideProvider(DatabaseService).useValue({}).compile();
@@ -35,7 +38,7 @@ describe('API feature modules', () => {
   });
 
   it('rejects anonymous requests before querying workspace data', async () => {
-    const app = await Test.createTestingModule({ imports: [AccountsModule, SettingsModule, UsersModule, TeamsModule, ServicesModule] })
+    const app = await Test.createTestingModule({ imports: [AccountsModule, SettingsModule, UsersModule, TeamsModule, ServicesModule, SchedulesModule] })
       .overrideProvider(DatabaseService).useValue({}).compile();
     const req = { headers: {} } as Request;
     try {
@@ -45,6 +48,7 @@ describe('API feature modules', () => {
       await expect(app.get(AccountsController).approvals(req)).rejects.toThrow(UnauthorizedException);
       await expect(app.get(TeamsController).list(req)).rejects.toThrow(UnauthorizedException);
       await expect(app.get(ServicesController).list(req)).rejects.toThrow(UnauthorizedException);
+      await expect(app.get(SchedulesController).list(req, {})).rejects.toThrow(UnauthorizedException);
     } finally {
       await app.close();
     }

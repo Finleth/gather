@@ -1,5 +1,6 @@
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, foreignKey, index, integer, pgEnum, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
+import { defaultSegmentDuration, type ScheduleGenerationSaved } from '@gather/shared';
 
 const id = () => uuid('id').defaultRandom().primaryKey();
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -63,12 +64,14 @@ export const segmentTemplates = pgTable('segment_templates', {
   id: id(), serviceId: uuid('service_template_id').notNull().references(() => serviceTemplates.id),
   teamId: uuid('team_id').notNull().references(() => teams.id), name: text('name').notNull(),
   startOffsetMinutes: integer('start_offset_min').notNull(), weeksOfMonth: integer('weeks_of_month').array().notNull(),
+  durationMinutes: integer('duration_min').default(defaultSegmentDuration).notNull(),
   staffingMode: text('staffing_mode', { enum: ['count', 'all'] }).notNull(), targetCount: integer('target_count'),
   deletedAt: instant('deleted_at'), createdAt: createdAt(),
 }, t => [
   index('segment_service').on(t.serviceId), index('segment_team').on(t.teamId),
   uniqueIndex('segment_team_identity').on(t.id, t.teamId),
   check('segment_offset', sql`${t.startOffsetMinutes} between -1439 and 1439`),
+  check('segment_duration', sql`${t.durationMinutes} between 1 and 1440`),
   check('segment_weeks', sql`cardinality(${t.weeksOfMonth}) between 1 and 5 and ${t.weeksOfMonth} <@ ARRAY[1,2,3,4,5]`),
   check('segment_staffing', sql`(${t.staffingMode} = 'count' and ${t.targetCount} is not null and ${t.targetCount} > 0)
     or (${t.staffingMode} = 'all' and ${t.targetCount} is null)`),
@@ -88,6 +91,76 @@ export const segmentPreferences = pgTable('segment_preferences', {
 export const unavailableDates = pgTable('unavailable_dates', {
   userId: userId(), localDate: date('local_date').notNull(),
 }, t => [primaryKey({ columns: [t.userId, t.localDate] })]);
+
+export const occurrences = pgTable('occurrences', {
+  id: id(),
+  templateId: uuid('service_template_id').references(() => serviceTemplates.id),
+  originalDate: date('original_date'),
+  date: date('local_date').notNull(), time: time('local_start_time').notNull(),
+  startAt: instant('start_at'), timezone: text('timezone').notNull(), name: text('name').notNull(),
+  canceledAt: instant('canceled_at'), sourceRevision: integer('source_revision'),
+  manuallyEdited: boolean('manually_edited').default(false).notNull(), revision: revision(),
+}, t => [
+  uniqueIndex('occurrence_original_key').on(t.templateId, t.originalDate),
+  index('occurrence_date').on(t.date),
+  check('occurrence_original_pair', sql`(${t.templateId} is null) = (${t.originalDate} is null)`),
+]);
+
+export const occurrenceSegments = pgTable('occurrence_segments', {
+  id: id(), occurrenceId: uuid('occurrence_id').notNull().references(() => occurrences.id),
+  templateSegmentId: uuid('template_segment_id').references(() => segmentTemplates.id),
+  teamId: uuid('team_id').notNull().references(() => teams.id), name: text('name').notNull(),
+  startOffsetMinutes: integer('start_offset_min').notNull(), endOffsetMinutes: integer('end_offset_min').notNull(),
+  startAt: instant('start_at'), endAt: instant('end_at'),
+  staffingMode: text('staffing_mode', { enum: ['count', 'all'] }).notNull(), targetCount: integer('target_count'),
+  canceledAt: instant('canceled_at'), manuallyEdited: boolean('manually_edited').default(false).notNull(),
+}, t => [
+  uniqueIndex('dated_segment_original_key').on(t.occurrenceId, t.templateSegmentId),
+  uniqueIndex('dated_segment_occurrence_identity').on(t.occurrenceId, t.id),
+  index('dated_segment_team').on(t.teamId),
+  check('dated_segment_offsets', sql`${t.startOffsetMinutes} between -1439 and 1439
+    and ${t.endOffsetMinutes} - ${t.startOffsetMinutes} between 1 and 1440`),
+  check('dated_segment_instants', sql`(${t.startAt} is null and ${t.endAt} is null)
+    or (${t.startAt} is not null and ${t.endAt} is not null and ${t.endAt} > ${t.startAt})`),
+  check('dated_segment_staffing', sql`(${t.staffingMode} = 'count' and ${t.targetCount} is not null and ${t.targetCount} > 0)
+    or (${t.staffingMode} = 'all' and ${t.targetCount} is null)`),
+]);
+
+export const rosters = pgTable('rosters', {
+  id: id(), occurrenceId: uuid('occurrence_id').notNull().references(() => occurrences.id),
+  status: text('status', { enum: ['draft', 'published', 'superseded', 'discarded'] }).notNull(),
+  createdAt: createdAt(), publishedAt: instant('published_at'),
+}, t => [
+  uniqueIndex('roster_occurrence_identity').on(t.occurrenceId, t.id),
+  uniqueIndex('roster_current_state').on(t.occurrenceId, t.status).where(sql`${t.status} in ('draft', 'published')`),
+  check('roster_state', sql`(${t.status} in ('draft', 'discarded') and ${t.publishedAt} is null)
+    or (${t.status} in ('published', 'superseded') and ${t.publishedAt} is not null)`),
+]);
+
+export const assignments = pgTable('assignments', {
+  id: id(), segmentId: uuid('occurrence_segment_id').notNull(),
+  occurrenceId: uuid('occurrence_id').notNull(), rosterId: uuid('roster_id').notNull(),
+  userId: userId(), source: text('source', { enum: ['automatic', 'manual', 'volunteer'] }).notNull(),
+  assignedBy: uuid('assigned_by').references(() => users.id), createdAt: createdAt(),
+  removedAt: instant('removed_at'), removalReason: text('removal_reason'),
+}, t => [
+  foreignKey({ name: 'assignment_roster_occurrence_fk', columns: [t.occurrenceId, t.rosterId], foreignColumns: [rosters.occurrenceId, rosters.id] }),
+  foreignKey({ name: 'assignment_segment_occurrence_fk', columns: [t.occurrenceId, t.segmentId], foreignColumns: [occurrenceSegments.occurrenceId, occurrenceSegments.id] }),
+  uniqueIndex('active_assignment_roster_segment_user').on(t.rosterId, t.segmentId, t.userId).where(sql`${t.removedAt} is null`),
+  index('active_assignment_user').on(t.userId).where(sql`${t.removedAt} is null`),
+  check('assignment_source', sql`${t.source} in ('automatic', 'manual', 'volunteer')`),
+]);
+
+export const withdrawals = pgTable('withdrawals', {
+  segmentId: uuid('occurrence_segment_id').notNull().references(() => occurrenceSegments.id),
+  userId: userId(), withdrawnAt: instant('withdrawn_at').defaultNow().notNull(),
+}, t => [primaryKey({ columns: [t.segmentId, t.userId] })]);
+
+export const scheduleGenerationRequests = pgTable('schedule_generation_requests', {
+  actorId: uuid('actor_id').notNull().references(() => users.id),
+  key: uuid('key').notNull(), fingerprint: text('fingerprint').notNull(),
+  result: jsonb('result').$type<ScheduleGenerationSaved>().notNull(), createdAt: createdAt(),
+}, t => [primaryKey({ columns: [t.actorId, t.key] })]);
 
 export const sessions = pgTable('sessions', {
   id: id(), userId: userId(),

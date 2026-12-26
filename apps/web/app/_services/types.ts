@@ -16,6 +16,7 @@ export type Slot = {
   serviceId: string;
   day: number;
   time: string;
+  durationMinutes?: number;
   firstOnly: boolean;
   repeatMode?: 'weekday' | 'monthly-date';
   weeksOfMonth?: number[];

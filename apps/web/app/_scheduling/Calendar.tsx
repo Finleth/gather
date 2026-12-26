@@ -7,11 +7,12 @@ import { Avatar } from '../_people/Avatar';
 import { monthDate, dateLabel, eventStaffing } from './schedule';
 import { CalendarDates } from './CalendarDates';
 
-export function MonthCalendar({ today, selectedDate, events, onSelect }: {
+export function MonthCalendar({ today, selectedDate, events, onSelect, onMonthChange }: {
   today: string;
   selectedDate?: string;
-  events: ScheduledEvent[];
+  events: readonly Pick<ScheduledEvent, 'date'>[];
   onSelect: (date: string) => void;
+  onMonthChange?: (monthStart: string) => void;
 }) {
   const [overviewMonth, setOverviewMonth] = useState<string>();
   const baseDate = selectedDate ?? overviewMonth ?? today;
@@ -23,7 +24,10 @@ export function MonthCalendar({ today, selectedDate, events, onSelect }: {
   function changeMonth(offset: number) {
     const next = monthDate(month, offset);
     setCursor(undefined);
-    if (!selectedDate) setOverviewMonth(next);
+    if (!selectedDate) {
+      setOverviewMonth(next);
+      onMonthChange?.(next);
+    }
     else onSelect(next === monthDate(today, 0) ? today : next);
   }
 
@@ -40,7 +44,10 @@ export function MonthCalendar({ today, selectedDate, events, onSelect }: {
         </div>
       </div>
       <CalendarDates today={today} focusedDate={focusedDate} selectedDate={selectedDate} scheduledDays={scheduledDays}
-        onFocusDate={date => setCursor({ base: baseDate, date })} onSelect={onSelect} />
+        onFocusDate={date => {
+          setCursor({ base: baseDate, date });
+          onMonthChange?.(monthDate(date, 0));
+        }} onSelect={onSelect} />
       <div className="calendar-legend">
         <span><i className="size-[5px] rounded-full bg-[#c28b69]" /> Service scheduled</span>
         <button onClick={() => onSelect(today)}>
@@ -51,11 +58,14 @@ export function MonthCalendar({ today, selectedDate, events, onSelect }: {
   );
 }
 
-export function EventRow({ event, people, slot, onClick }: { event: ScheduledEvent; people: Person[]; slot?: Slot; onClick: () => void }) {
+export function EventRow({ event, people, slot, status, onClick }: {
+  event: ScheduledEvent; people: Pick<Person, 'id' | 'name' | 'initials' | 'color'>[];
+  slot?: Slot; status?: 'Draft' | 'Canceled'; onClick: () => void;
+}) {
   const staffing = eventStaffing(event, slot);
   const assigned = people.length === 0 ? 'Unassigned' : people.length === 1 ? people[0].name : `${people.length} assigned`;
   const details = event.segments
     ? `${event.time} · ${event.oneOff ? 'One-off service · ' : ''}${event.segments.length} ${event.segments.length === 1 ? 'segment' : 'segments'}`
     : `${event.time} · ${staffing.mode === 'all' ? 'All available' : `${staffing.count} needed`}`;
-  return <button className={`event-row ${event.segments ? 'service-event-row' : ''}`} onClick={onClick}><span className="event-date flex flex-col items-center gap-0.5"><strong>{dateLabel(event.date, { day: '2-digit' })}</strong><small>{dateLabel(event.date, { month: 'short' }).toUpperCase()}</small></span><span className="event-marker rounded-sm" style={{ background: slot?.color ?? '#b88361' }} /><span className="event-info flex min-w-0 flex-1 flex-col gap-1"><strong>{event.title}</strong><small>{details}</small></span><span className="assigned-person assigned-group"><span className="assigned-avatars" aria-hidden="true">{people.slice(0, 3).map(person => <Avatar key={person.id} person={person} size="small" />)}</span><span>{assigned}</span></span><span className="event-open"><Icon name="arrow" /></span></button>;
+  return <button className={`event-row ${event.segments ? 'service-event-row' : ''}`} onClick={onClick}><span className="event-date flex flex-col items-center gap-0.5"><strong>{dateLabel(event.date, { day: '2-digit' })}</strong><small>{dateLabel(event.date, { month: 'short' }).toUpperCase()}</small></span><span className="event-marker rounded-sm" style={{ background: slot?.color ?? '#b88361' }} /><span className="event-info flex min-w-0 flex-1 flex-col gap-1"><strong>{event.title}</strong><small>{details}{status && ` · ${status}`}</small></span><span className="assigned-person assigned-group"><span className="assigned-avatars" aria-hidden="true">{people.slice(0, 3).map(person => <Avatar key={person.id} person={person} size="small" />)}</span><span>{assigned}</span></span><span className="event-open"><Icon name="arrow" /></span></button>;
 }

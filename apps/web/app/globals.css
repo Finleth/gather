@@ -419,6 +419,23 @@ dialog.preview-dialog:has(.service-segments-editor) { width: min(680px, calc(100
 .service-role-details p, .service-role-staffing { @apply text-soft text-xs; margin: 3px 0 0; line-height: 1.45; }
 .service-role-staffing { @apply grid gap-0.5 m-0; grid-area: staffing; }
 .service-role-row > .row-action { grid-area: edit; }
+.service-role-row.occurrence-segment-row {
+  grid-template-areas: "time details assignees";
+  grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: start;
+  gap: 4px 10px;
+}
+.occurrence-assignees {
+  @apply m-0 list-none p-0 text-sm text-ink;
+  grid-area: assignees;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 440px) {
+  .service-role-row.occurrence-segment-row {
+    grid-template-areas: "time assignees" "details assignees";
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  }
+}
 .service-empty-state { padding: 18px; border: 1px dashed var(--color-line); border-radius: 8px; }
 /* Standalone person view and edit page. */
 .profile-back { margin-top: 20px; }

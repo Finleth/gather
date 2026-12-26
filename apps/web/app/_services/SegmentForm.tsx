@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
+import { defaultSegmentDuration, segmentDuration } from '@gather/shared';
 import { Icon } from '../_components/Icon';
 import { formatTimeInputValue, toTimeInputValue } from '../_scheduling/schedule';
 import type { Team } from '../_teams/types';
@@ -13,6 +14,7 @@ type Props = {
   serviceId: string;
   onSave: (slot: Slot) => void;
   headingId?: string;
+  editDuration?: boolean;
 };
 
 const allWeeks = [1, 2, 3, 4, 5];
@@ -21,12 +23,13 @@ function serviceWeeks(service?: RecurringService) {
   return service?.repeatMode === 'weekday' ? service.weeksOfMonth : allWeeks;
 }
 
-export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onSave, headingId, busy = false }: Props) {
+export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onSave, headingId, busy = false, editDuration = false }: Props) {
   const [parentId, setParentId] = useState(serviceId);
   const parent = services.find(service => service.id === parentId);
   const [name, setName] = useState(slot?.name ?? '');
   const [teamId, setTeamId] = useState(slot?.teamId ?? teams[0]?.id ?? '');
   const [time, setTime] = useState(slot ? toTimeInputValue(slot.time) : toTimeInputValue(parent?.time ?? '09:00'));
+  const [duration, setDuration] = useState(slot?.durationMinutes ?? defaultSegmentDuration);
   const [weeks, setWeeks] = useState(slot?.weeksOfMonth ?? (slot?.firstOnly ? [1] : serviceWeeks(parent)));
   const [mode, setMode] = useState<Staffing['mode']>(slot?.staffing.mode ?? 'count');
   const [count, setCount] = useState(slot?.staffing.count ?? 1);
@@ -45,6 +48,9 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
     if (!parent) return setError({ field: 'service', message: 'Create or choose a recurring service first.' });
     if (!name.trim()) return setError({ field: 'name', message: 'Enter a segment name.' });
     if (!teams.some(team => team.id === teamId)) return setError({ field: 'team', message: 'Choose a team.' });
+    if (editDuration && !segmentDuration.safeParse(duration).success) {
+      return setError({ field: 'duration', message: 'Enter a duration from 1 to 1,440 minutes.' });
+    }
     if (mode === 'count' && (!Number.isInteger(count) || count < 1)) return setError({ field: 'count', message: 'Enter a positive number of people.' });
     const included = parent.repeatMode === 'weekday'
       ? weeks.filter(week => parent.weeksOfMonth.includes(week)) : allWeeks;
@@ -56,6 +62,7 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
       repeatMode: 'weekday', weeksOfMonth: included, dayOfMonth: 1,
       color: slot?.color ?? teams.find(team => team.id === teamId)?.color ?? '#688573',
       teamId, staffing: { mode, count: Math.max(1, count || 1) },
+      ...(editDuration && { durationMinutes: duration }),
     });
   }
 
@@ -77,6 +84,8 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
         {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
       </select></label>
       <label>Segment time<input {...invalid('time')} type="time" required value={time} onChange={event => setTime(event.target.value)} /></label>
+      {editDuration && <label>Duration (minutes)<input {...invalid('duration')} type="number" required min="1" max="1440"
+        value={duration || ''} onChange={event => setDuration(Number(event.target.value))} /></label>}
       {parent?.repeatMode === 'weekday' ? <fieldset className="slot-fieldset" {...invalid('weeks')}>
         <legend>Include this segment on service weeks</legend>
         <div className="slot-chips flex max-w-[230px] flex-wrap gap-1">

@@ -1,0 +1,285 @@
+import { ordinalWeekday, scheduleRangeError, serviceOccursOn, unavailableDate } from '@gather/shared';
+import { dateKey, day, minute, ScheduleClock, wallTime } from './schedule-time';
+import type {
+  GenerationInput, ScheduleAssignment, ScheduleInterval, ScheduleOccurrence, SchedulePerson, ScheduleSegment, ScheduleTemplate,
+} from './types';
+
+type TimeConflict = {
+  occurrenceId: string;
+  segmentId: string | null;
+  date: string;
+  time: string;
+  timezone: string;
+  reason: 'ambiguous' | 'nonexistent';
+};
+type GenerationPlan = {
+  created: ScheduleOccurrence[];
+  updated: ScheduleOccurrence[];
+  skipped: { occurrenceId: string; reason: 'published' | 'canceled' | 'moved' }[];
+  shortages: { occurrenceId: string; segmentId: string; remaining: number }[];
+  conflicts: TimeConflict[];
+};
+type CandidateSegment = {
+  occurrence: ScheduleOccurrence;
+  segment: ScheduleSegment;
+  interval: ScheduleInterval;
+  firstDay: string;
+  lastDay: string;
+  days: string[];
+  assignments: ScheduleAssignment[];
+};
+type Booking = ScheduleInterval & { firstDay: string };
+type Volunteer = SchedulePerson & {
+  unavailable: Set<string>;
+  bookingsByDate: Map<string, Booking[]>;
+  teamHistory: Map<string, Booking[]>;
+};
+
+function compare(a: string, b: string) {
+  return a < b ? -1 : Number(a > b);
+}
+
+function validateRange(from: string, to: string) {
+  if (!unavailableDate.safeParse(from).success || !unavailableDate.safeParse(to).success) {
+    throw new RangeError('Choose an inclusive scheduling range with valid dates.');
+  }
+  const error = scheduleRangeError({ from, to });
+  if (error) throw new RangeError(error);
+}
+
+function originalKey(templateId: string, date: string) {
+  return templateId + '/' + date;
+}
+
+export function projectOccurrence(template: ScheduleTemplate, date: Date, timezone: string): ScheduleOccurrence {
+  const dateString = dateKey(date.getTime());
+  const id = originalKey(template.id, dateString);
+  const segments = template.segments
+    .filter(segment => template.repeatMode === 'monthly-date' || segment.weeksOfMonth.includes(ordinalWeekday(date)))
+    .sort((a, b) => a.startOffsetMinutes - b.startOffsetMinutes || compare(a.id, b.id))
+    .map((segment): ScheduleSegment => ({
+      id: id + '/' + segment.id, templateSegmentId: segment.id, teamId: segment.teamId, name: segment.name,
+      startOffsetMinutes: segment.startOffsetMinutes, endOffsetMinutes: segment.endOffsetMinutes, staffing: segment.staffing,
+      canceled: false, assignments: [], withdrawnUserIds: [],
+    }));
+  return {
+    id, templateId: template.id, originalDate: dateString, date: dateString, name: template.name, time: template.time,
+    timezone, status: 'draft', segments,
+  };
+}
+
+export function projectOccurrences(from: string, to: string, timezone: string,
+  templates: readonly ScheduleTemplate[], existing: readonly Pick<ScheduleOccurrence, 'templateId' | 'originalDate'>[]) {
+  const originals = new Set(existing.flatMap(item => item.templateId && item.originalDate
+    ? [originalKey(item.templateId, item.originalDate)] : []));
+  const projected: ScheduleOccurrence[] = [];
+  const end = wallTime(to, '00:00');
+  for (let instant = wallTime(from, '00:00'); instant <= end; instant += day) {
+    const date = new Date(instant);
+    for (const template of templates) {
+      if (serviceOccursOn(template, date) && !originals.has(originalKey(template.id, dateKey(instant)))) {
+        projected.push(projectOccurrence(template, date, timezone));
+      }
+    }
+  }
+  return projected;
+}
+
+function compareOccurrences(a: ScheduleOccurrence, b: ScheduleOccurrence) {
+  return compare(a.date, b.date) || compare(a.time, b.time) || compare(a.id, b.id);
+}
+
+function retainedAssignments(segment: ScheduleSegment, mode: GenerationInput['mode']) {
+  if (mode === 'reset') return [];
+  return segment.assignments.filter(assignment => mode === 'fill' || assignment.source !== 'automatic');
+}
+
+function overlaps(a: ScheduleInterval, b: ScheduleInterval) {
+  return a.start < b.end && b.start < a.end;
+}
+
+function coveredDates(firstDay: string, lastDay: string) {
+  const dates: string[] = [];
+  const end = wallTime(lastDay, '00:00');
+  for (let date = wallTime(firstDay, '00:00'); date <= end; date += day) dates.push(dateKey(date));
+  return dates;
+}
+
+function eligibleDuring(person: Volunteer, candidate: CandidateSegment) {
+  const { firstDay, lastDay, interval } = candidate;
+  if (person.sabbaticals.some(period => period.from <= lastDay && (period.to === null || period.to >= firstDay))) return false;
+  return candidate.days.every(date => !person.unavailable.has(date)
+    && !person.bookingsByDate.get(date)?.some(booking => overlaps(booking, interval)));
+}
+
+function rotationDays(candidate: CandidateSegment, templates: Map<string, ScheduleTemplate>) {
+  const template = candidate.occurrence.templateId && templates.get(candidate.occurrence.templateId);
+  if (!template || template.repeatMode === 'monthly-date') return 30;
+  const segment = template.segments.find(item => item.id === candidate.segment.templateSegmentId);
+  const weeks = template.weeksOfMonth.filter(week => segment?.weeksOfMonth.includes(week)).length;
+  return 28 / Math.max(weeks, 1);
+}
+
+function firstBookingAtOrAfter(bookings: readonly Booking[], start: number) {
+  let low = 0;
+  let high = bookings.length;
+  while (low < high) {
+    const middle = Math.floor((low + high) / 2);
+    if (bookings[middle].start < start) low = middle + 1;
+    else high = middle;
+  }
+  return low;
+}
+
+function rotationScore(person: Volunteer, candidate: CandidateSegment, frequency: number, baseInterval: number) {
+  const history = person.teamHistory.get(candidate.segment.teamId) ?? [];
+  const mostRecent = history[firstBookingAtOrAfter(history, candidate.interval.start) - 1]?.firstDay;
+  const bookings = candidate.days.map(date => person.bookingsByDate.get(date) ?? []);
+  const sameDay = bookings.length === 1 ? bookings[0].length : new Set(bookings.flat()).size;
+  const daysSince = mostRecent
+    ? (wallTime(candidate.firstDay, '00:00') - wallTime(mostRecent, '00:00')) / day
+    : 36_500;
+  const targetInterval = Math.max(baseInterval * 100 / frequency, 1);
+  return daysSince / targetInterval / (1 + 4 * sameDay);
+}
+
+function addBooking(person: Volunteer | undefined, candidate: CandidateSegment) {
+  if (!person) return;
+  const { interval, segment, firstDay, days } = candidate;
+  const booking = { ...interval, firstDay };
+  const history = person.teamHistory.get(segment.teamId) ?? [];
+  history.splice(firstBookingAtOrAfter(history, interval.start), 0, booking);
+  person.teamHistory.set(segment.teamId, history);
+  for (const date of days) {
+    const bookings = person.bookingsByDate.get(date) ?? [];
+    bookings.push(booking);
+    person.bookingsByDate.set(date, bookings);
+  }
+}
+
+function fillSegment(
+  candidate: CandidateSegment, templates: Map<string, ScheduleTemplate>, team: readonly Volunteer[], plan: GenerationPlan,
+) {
+  const { segment, assignments } = candidate;
+  const target = segment.staffing.count ?? Infinity;
+  const vacancy = target - assignments.length;
+  if (vacancy <= 0) return;
+  const optedIn = team.flatMap(person => {
+    const frequency = segment.templateSegmentId === null ? 100 : person.preferences[segment.templateSegmentId];
+    return frequency === undefined ? [] : [{ person, frequency }];
+  });
+  const excluded = new Set([...assignments.map(item => item.userId), ...segment.withdrawnUserIds]);
+  const options = optedIn.filter(({ person }) => !excluded.has(person.id) && eligibleDuring(person, candidate));
+  const baseInterval = rotationDays(candidate, templates) * optedIn.length / target;
+  const chosen = segment.staffing.mode === 'all' ? options : options
+    .map(option => ({ ...option, score: rotationScore(option.person, candidate, option.frequency, baseInterval) }))
+    .sort((a, b) => b.score - a.score || compare(a.person.id, b.person.id)).slice(0, vacancy);
+  for (const { person } of chosen) {
+    assignments.push({ userId: person.id, source: 'automatic' });
+    addBooking(person, candidate);
+  }
+  const remaining = target - assignments.length;
+  if (segment.staffing.mode === 'count' && remaining > 0) {
+    plan.shortages.push({ occurrenceId: candidate.occurrence.id, segmentId: segment.id, remaining });
+  }
+}
+
+function rosterChanged(previous: readonly ScheduleAssignment[], next: readonly ScheduleAssignment[]) {
+  if (previous.length !== next.length) return true;
+  const sources = new Map(previous.map(assignment => [assignment.userId, assignment.source]));
+  return next.some(assignment => assignment.source !== sources.get(assignment.userId));
+}
+
+export function generateDrafts(input: GenerationInput): GenerationPlan {
+  const { from, to, mode, timezone, people, occurrences, templates } = input;
+  validateRange(from, to);
+  const plan: GenerationPlan = { created: [], updated: [], skipped: [], shortages: [], conflicts: [] };
+  const inRange = (date: string) => date >= from && date <= to;
+  const draftById = new Map<string, ScheduleOccurrence>();
+  for (const occurrence of occurrences) {
+    const { originalDate, id, date, status } = occurrence;
+    if (!inRange(date) && !(originalDate && inRange(originalDate))) continue;
+    if (status !== 'draft') plan.skipped.push({ occurrenceId: id, reason: status });
+    else if (inRange(date)) draftById.set(id, occurrence);
+    else plan.skipped.push({ occurrenceId: id, reason: 'moved' });
+  }
+  plan.skipped.sort((a, b) => compare(a.occurrenceId, b.occurrenceId));
+
+  const newDrafts = projectOccurrences(from, to, timezone, templates, occurrences);
+
+  const churchClock = new ScheduleClock(timezone);
+  const clocks = new Map([[timezone, churchClock]]);
+  const volunteers = new Map<string, Volunteer>();
+  const teams = new Map<string, Volunteer[]>();
+  for (const person of people.filter(item => item.active).sort((a, b) => compare(a.id, b.id))) {
+    const volunteer: Volunteer = {
+      ...person, unavailable: new Set(person.unavailableDates), bookingsByDate: new Map(), teamHistory: new Map(),
+    };
+    volunteers.set(person.id, volunteer);
+    for (const teamId of person.teamIds) {
+      const members = teams.get(teamId) ?? [];
+      members.push(volunteer);
+      teams.set(teamId, members);
+    }
+  }
+
+  const createdIds = new Set(newDrafts.map(item => item.id));
+  const candidates: CandidateSegment[] = [];
+  for (const occurrence of [...occurrences, ...newDrafts].sort(compareOccurrences)) {
+    if (occurrence.status === 'canceled') continue;
+    const editable = draftById.has(occurrence.id) || createdIds.has(occurrence.id);
+    const startWall = wallTime(occurrence.date, occurrence.time);
+    const clock = clocks.get(occurrence.timezone) ?? new ScheduleClock(occurrence.timezone);
+    clocks.set(occurrence.timezone, clock);
+    function resolve(value: number, segmentId: string | null) {
+      const result = clock.resolve(value);
+      if ('instant' in result) return result.instant;
+      const { wall, reason } = result;
+      const conflict = { ...wall, reason, occurrenceId: occurrence.id, segmentId, timezone: occurrence.timezone };
+      if (!plan.conflicts.some(item => item.occurrenceId === occurrence.id && item.segmentId === segmentId
+        && item.date === wall.date && item.time === wall.time)) plan.conflicts.push(conflict);
+    }
+    if (editable && (occurrence.startAt ?? resolve(startWall, null)) === undefined) continue;
+    for (const segment of occurrence.segments) {
+      if (segment.canceled || (!editable && !segment.assignments.length)) continue;
+      const start = segment.interval?.start ?? resolve(startWall + segment.startOffsetMinutes * minute, segment.id);
+      const end = segment.interval?.end ?? resolve(startWall + segment.endOffsetMinutes * minute, segment.id);
+      if (start === undefined || end === undefined) continue;
+      if (end <= start) throw new RangeError('A segment must end after it starts.');
+      const assignments = editable ? retainedAssignments(segment, mode) : [...segment.assignments];
+      const firstDay = churchClock.local(start).date;
+      const lastDay = churchClock.local(end - 1).date;
+      const candidate = {
+        occurrence, segment, assignments, interval: { start, end }, firstDay, lastDay, days: coveredDates(firstDay, lastDay),
+      };
+      for (const assignment of assignments) addBooking(volunteers.get(assignment.userId), candidate);
+      if (editable) candidates.push(candidate);
+    }
+  }
+  if (plan.conflicts.length) return plan;
+
+  const templateById = new Map(templates.map(template => [template.id, template]));
+  const changed = new Map<string, Map<string, ScheduleAssignment[]>>();
+  candidates.sort((a, b) => Number(b.segment.staffing.mode === 'all') - Number(a.segment.staffing.mode === 'all')
+    || a.interval.start - b.interval.start || compare(a.occurrence.id, b.occurrence.id) || compare(a.segment.id, b.segment.id));
+  for (const candidate of candidates) {
+    const { occurrence, segment, assignments } = candidate;
+    fillSegment(candidate, templateById, teams.get(segment.teamId) ?? [], plan);
+    if (!rosterChanged(segment.assignments, assignments)) continue;
+    const segments = changed.get(occurrence.id) ?? new Map();
+    segments.set(segment.id, assignments);
+    changed.set(occurrence.id, segments);
+  }
+
+  function applyRoster(occurrence: ScheduleOccurrence): ScheduleOccurrence {
+    const changes = changed.get(occurrence.id);
+    if (!changes) return occurrence;
+    return { ...occurrence, segments: occurrence.segments.map(segment => {
+      const assignments = changes.get(segment.id);
+      return assignments ? { ...segment, assignments } : segment;
+    }) };
+  }
+  plan.created = newDrafts.sort(compareOccurrences).map(applyRoster);
+  plan.updated = [...draftById.values()].filter(item => changed.has(item.id)).sort(compareOccurrences).map(applyRoster);
+  return plan;
+}

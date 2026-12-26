@@ -4,7 +4,7 @@ Gather is a team scheduling app with a Next.js frontend and a NestJS API using D
 
 See the [feature map](docs/integration/README.md#feature-map) for the frontend folders, NestJS modules and shared validation schemas.
 
-**Hosted accounts** — [Sign in to Gather](https://gather.warnerchurch.com/login) with your username and password or Google when configured. New members need an invitation, email verification and admin approval. Account and approval data persist in Neon. The workspace supports database-backed teams, memberships, recurring service definitions and segment preferences. Schedules and the notification bell use samples. See the [deployment runbook](docs/integration/hosting.md) for releases and email delivery.
+**Hosted accounts** — [Sign in to Gather](https://gather.warnerchurch.com/login) with your username and password or Google when configured. New members need an invitation, email verification and admin approval. Account and approval data persist in Neon. The workspace supports database-backed teams, memberships, recurring services, segment preferences and admin draft schedules. The calendar shows recurring services before staffing. Members see published assignments. See the [deployment runbook](docs/integration/hosting.md) for releases and email delivery.
 
 **Already created an admin?** Run `docker compose up -d --build --wait`, then open [Gather sign-in](http://localhost:3000/login) with your username and password. See [local accounts](#local-accounts) for invitations, approval and recovery.
 
@@ -88,7 +88,7 @@ With Node on the host, pipe the same input into `npm run admin:setup`. The comma
 
 Use the sidebar or the bottom navigation on mobile to switch between **Overview**, **Schedule**, **Teams** and **People**. Admins also have **Services**, invitations and account approvals. You can bookmark a section such as [Schedule](http://localhost:3000/#schedule). The calendar uses the church timezone. Keyboard users can Tab to the calendar, move between dates with the arrow keys, and select a date with Enter or Space. Home and End move to the beginning and end of the week, while Page Up and Page Down change months.
 
-The local workspace uses real teams, memberships and admin-managed recurring services alongside read-only sample schedules. Select an upcoming service to see its segments, or use the sample schedule filters. Sunday and Wednesday services run from today through the end of next month. The bell shows a sample notification. No volunteers are assigned. Everyone with an active account can view approved members and their team memberships in People and see the active people count and preview on Overview. Invitations, account approvals and profile updates use real accounts.
+Schedule and Overview show recurring and dated services to members and admins. Members see published rosters and admins can also review working drafts. The bell shows a sample notification. Everyone with an active account can view approved members and their team memberships in People and see the active people count and preview on Overview. Invitations, account approvals and profile updates use real accounts.
 
 The local app also supports real Google sign-in when configured. See [Google SSO setup](docs/integration/hosting.md#google-sign-in). Enable it with a development OAuth client and an exact callback URL of `http://localhost:3000/api/auth/google/callback`. For Compose, run `cp -n .env.example .env` at the repository root if you do not already have a local `.env` file. Edit `.env` with your real OAuth credentials and enable the flag, then run `docker compose up -d --build --wait`.
 
@@ -118,7 +118,7 @@ Admins open another person's editor using the pencil button or responsive card. 
 
 ### Manage teams
 
-Open [Teams](http://localhost:3000/#teams). The database starts with **Music** and **Hospitality**, each with zero members. Select **Join team** to become a member or **Leave team** and confirm to leave. **View people** opens the shared directory filtered to that team. Admins can add teams, edit their names, tag names, colors and descriptions with the pencil icon, and delete teams with no members or recurring segments. Admins manage a person’s memberships from their People profile. Membership changes persist across browsers, update People badges and are recorded in the audit log. Notifications about departures that affect assignments will be added with the scheduling integration. Leaving a team or being removed clears its segment preferences. Future-assignment reconciliation will follow with scheduling.
+Open [Teams](http://localhost:3000/#teams). The database starts with **Music** and **Hospitality**, each with zero members. Select **Join team** to become a member or **Leave team** and confirm to leave. **View people** opens the shared directory filtered to that team. Admins can add teams, edit their names, tag names, colors and descriptions with the pencil icon, and delete teams with no members, recurring segments or upcoming scheduled segments. Admins manage a person’s memberships from their People profile. Membership changes persist across browsers, update People badges and are recorded in the audit log. Notifications about departures that affect assignments will be added with the scheduling integration. Leaving a team or being removed clears its segment preferences. Future-assignment reconciliation will follow with scheduling.
 
 Promote a second admin before circulating the registration link more broadly. Reducing the active admin count through demotion or suspension must leave at least two active admins. A suspension signs the account out of all browser sessions, invalidates outstanding password-reset links and blocks password and Google sign-in. Reactivation restores sign-in access with the saved role, and the member must sign in again. Role changes affect server permissions immediately. Applicants still need approval before access can be managed here.
 
@@ -126,7 +126,7 @@ Promote a second admin before circulating the registration link more broadly. Re
 
 Open [My account → Serving preferences](http://localhost:3000/account#serving) using your own entry in People or the My preferences button in Teams. Join the teams you want to serve on from the My teams card. The Serving preferences card groups recurring segments from your teams under their service names. All segments are initially unchecked. Select the segments you want to serve in and use the frequency slider for each fixed-headcount segment. A frequency of 100% is the standard rotation, with lower or higher settings guiding less or more frequent assignments. The slider ranges from 5% to 150% in 5-point steps. All-available segments such as the orchestra have an opt-in checkbox and no slider. Choose **Save preferences** to persist your selections across browsers and see a success notification. Unchecking a segment opts out while keeping your team membership. Team memberships and segment preferences are managed in the same account section.
 
-Admins can edit a person's preferences alongside team memberships by opening their People profile. The page shares the original demo’s team checkboxes, service names and frequency sliders. The admin saves all three cards in one action. When an admin removes or reassigns a segment, its opt-ins are cleared. Changing fixed staffing to all-available keeps opt-ins and resets their frequency to 100%. Preferences are used by the future schedule generation integration.
+Admins can edit a person's preferences alongside team memberships by opening their People profile. The page shares the original demo’s team checkboxes, service names and frequency sliders. The admin saves all three cards in one action. When an admin removes or reassigns a segment, its opt-ins are cleared. Changing fixed staffing to all-available keeps opt-ins and resets their frequency to 100%. Draft generation uses the saved opt-ins and frequencies.
 
 ### Set unavailable dates
 
@@ -150,11 +150,20 @@ The initial Sunday morning service repeats every Sunday at 11:00 AM.
 | Communion | Music | 11:55 AM | 1st |
 | Postlude | Music | 12:00 PM | Every Sunday |
 
-The orchestra segment uses All available people. Other segments start with a target of one person. Schedule generation, dated service editing and applying unavailable dates to assignments are future integrations. The existing read-only sample calendar continues to demonstrate scheduling.
+The orchestra segment uses All available people. Other segments start with a target of one person. Edit a recurring segment’s **Duration (minutes)** in Services to set its scheduling interval. Existing segments start with a five-minute duration.
+
+### Assign people and publish rosters
+
+1. As an admin, open [Schedule](http://localhost:3000/#schedule). Open a service and choose **Edit assignments** for a segment, or select **Auto-assign** and choose an inclusive range of up to 12 months.
+2. For automatic assignment, choose **Fill vacancies** to keep current assignments, **Regenerate** to rebuild automatic assignments, or **Start over** to rebuild all assignments in working drafts. Review proposed draft changes and staffing shortages before saving.
+3. Open a service to review its full roster. **Publish roster** publishes that service. **Publish schedule** reviews and publishes the drafts in a date range. Members continue to see the current published roster while changes are in draft. **Discard draft** restores the published roster or returns the service to unassigned.
+4. Use **Edit service**, **Add segment**, or **Cancel service** in the service details to customize a date. The rest of the recurrence follows its template.
+
+Auto-assignment uses current memberships, segment preferences and unavailable dates. The calendar can show recurring dates before any roster exists. [Scheduling rules](docs/integration/scheduling.md)
 
 ### Database migrations
 
-The [database schema](apps/api/src/database/schema.ts) includes users, teams, team memberships, service and segment templates, segment preferences, unavailable dates, sessions, invitations, verification tokens, workspace settings, email deliveries, notifications and audit records. Migration `0001_identity` stops if it finds legacy rows. Reconcile their identities explicitly before proceeding. Never import browser preview data.
+The [database schema](apps/api/src/database/schema.ts) includes users, teams, team memberships, service and segment templates, segment preferences, unavailable dates, dated occurrences, rosters and assignments, sessions, invitations, verification tokens, workspace settings, email deliveries, notifications and audit records. Migration `0001_identity` stops if it finds legacy rows. Reconcile their identities explicitly before proceeding. Never import browser preview data.
 
 After editing the schema, run these commands with the API container running.
 

@@ -43,6 +43,20 @@
       "when": 1798161630573,
       "tag": "0005_unavailable_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798251454210,
+      "tag": "0006_dated_scheduling",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798268270348,
+      "tag": "0007_occurrence_rosters",
+      "breakpoints": true
     }
   ]
 }

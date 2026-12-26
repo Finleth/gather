@@ -11,6 +11,7 @@ function teamError(error: unknown) {
   if (error instanceof ApiError && error.code === 'TEAM_NAME_TAKEN') return 'A team already has this name.';
   if (error instanceof ApiError && error.code === 'TEAM_HAS_MEMBERS') return 'Remove all members before deleting this team.';
   if (error instanceof ApiError && error.code === 'TEAM_HAS_SEGMENTS') return 'Remove or reassign the recurring segments before deleting this team.';
+  if (error instanceof ApiError && error.code === 'TEAM_HAS_OCCURRENCES') return 'This team has upcoming scheduled segments.';
   if (error instanceof ApiError && error.code === 'STALE_REVISION') return 'This team changed. Reload the latest details and try again.';
   return message(error);
 }

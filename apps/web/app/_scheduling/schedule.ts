@@ -1,6 +1,9 @@
+import { ordinalWeekday, serviceOccursOn } from '@gather/shared';
 import type { Person } from '../_people/types';
 import type { Staffing, RecurringService, Slot } from '../_services/types';
 import type { EventSegment, ScheduledEvent } from './types';
+
+export { serviceOccursOn };
 
 export const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -23,7 +26,7 @@ export function slotOccursOn(slot: Slot, date: Date, service?: RecurringService)
   if (slot.repeatMode === 'monthly-date') return date.getUTCDate() === (slot.dayOfMonth ?? 1);
   if ((service?.day ?? slot.day) !== date.getUTCDay()) return false;
   const weeks = slot.weeksOfMonth ?? (slot.firstOnly ? [1] : [1, 2, 3, 4, 5]);
-  return weeks.includes(Math.ceil(date.getUTCDate() / 7));
+  return weeks.includes(ordinalWeekday(date));
 }
 
 export function slotRecurrenceLabel(slot: Slot, service?: RecurringService) {
@@ -37,12 +40,6 @@ export function slotRecurrenceLabel(slot: Slot, service?: RecurringService) {
   if (weeks.length === 5) return `Every ${weekday}`;
   const ordinals = ['1st', '2nd', '3rd', '4th', '5th'];
   return `${weeks.map(week => ordinals[week - 1]).join(' & ')} ${weekday}`;
-}
-
-export function serviceOccursOn(service: RecurringService, date: Date) {
-  if (service.repeatMode === 'monthly-date') return date.getUTCDate() === service.dayOfMonth;
-  if (date.getUTCDay() !== service.day) return false;
-  return service.weeksOfMonth.includes(Math.ceil(date.getUTCDate() / 7));
 }
 
 export function serviceRecurrenceLabel(service: RecurringService) {

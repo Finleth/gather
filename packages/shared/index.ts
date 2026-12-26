@@ -5,3 +5,4 @@ export * from './users';
 export * from './teams';
 export * from './services';
 export * from './participation';
+export * from './schedules';

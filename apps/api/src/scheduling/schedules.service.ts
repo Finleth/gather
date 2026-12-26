@@ -1,0 +1,153 @@
+import { randomUUID } from 'node:crypto';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { and, between, eq, isNull, or } from 'drizzle-orm';
+import { type datedSegmentCreate, type datedServiceChange, type publishRange, type rosterEdit, type ScheduleGeneration, type ScheduleQuery } from '@gather/shared';
+import type { z } from 'zod';
+import { DatabaseService, type Transaction } from '../database/database.service';
+import { occurrences, scheduleGenerationRequests } from '../database/schema';
+import { lockAdminWorkspace } from '../database/workspace-lock';
+import { ServicesService } from '../services/services.service';
+import { projectedViews, resolveOccurrence, toScheduleTemplates } from './calendar-occurrences';
+import { addDatedSegment, changeDatedService } from './dated-services';
+import { projectOccurrences } from './generate-drafts';
+import { fingerprint, planGeneration } from './generation-state';
+import { discardRoster, editableSegment, editRoster, publishRosters, requireRevision, teamCandidates, verifyPublishRange } from './roster-actions';
+import { churchTimezone, occurrenceViews, readScheduleRecords } from './schedule-records';
+import { materialize, recordRosterChange, saveDrafts } from './save-drafts';
+
+const snapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
+
+@Injectable()
+export class SchedulesService {
+  constructor(private readonly database: DatabaseService, private readonly templates: ServicesService) {}
+
+  async list(isAdmin: boolean, { from, to, teamId, includeDrafts }: ScheduleQuery) {
+    if (includeDrafts === 'true' && !isAdmin) throw new ForbiddenException();
+    return this.database.db.transaction(async tx => {
+      const records = await readScheduleRecords(tx, or(between(occurrences.date, from, to), between(occurrences.originalDate, from, to)));
+      const projected = projectOccurrences(from, to, await churchTimezone(tx), toScheduleTemplates(await this.templates.read(tx)), records.services);
+      const items = [...occurrenceViews(records, includeDrafts === 'true'), ...await projectedViews(tx, projected)]
+        .filter(item => item.date >= from && item.date <= to)
+        .map(item => teamId ? { ...item, segments: item.segments.filter(segment => segment.teamId === teamId) } : item)
+        .filter(item => !teamId || item.segments.length > 0)
+        .sort((left, right) => (left.date + left.time + left.id).localeCompare(right.date + right.time + right.id));
+      return { items };
+    }, snapshot);
+  }
+
+  private resolve(tx: Transaction, id: string) {
+    return resolveOccurrence(tx, id, template => this.templates.read(tx, template));
+  }
+
+  async details(isAdmin: boolean, id: string) {
+    return this.database.db.transaction(async tx => {
+      const { records, projection } = await this.resolve(tx, id);
+      if (projection) return (await projectedViews(tx, [projection]))[0];
+      return occurrenceViews(records, isAdmin)[0];
+    }, snapshot);
+  }
+
+  async candidates(id: string, segmentId: string) {
+    return this.database.db.transaction(async tx => {
+      const { records, projection } = await this.resolve(tx, id);
+      const segment = projection ? projection.segments.find(item => item.templateSegmentId === segmentId)
+        : editableSegment(records, segmentId);
+      if (!segment) throw new NotFoundException();
+      return { items: await teamCandidates(tx, segment.teamId) };
+    }, snapshot);
+  }
+
+  async edit(actorId: string, id: string, segmentId: string, input: z.infer<typeof rosterEdit>) {
+    return this.database.db.transaction(async tx => {
+      await lockAdminWorkspace(tx, actorId);
+      const { records, projection, sourceRevision } = await this.resolve(tx, id);
+      requireRevision(records.services[0]?.revision ?? 0, input.expectedRevision);
+      if (projection && !input.userIds.length) return (await projectedViews(tx, [projection]))[0];
+      const scoped = projection
+        ? await readScheduleRecords(tx, eq(occurrences.id, await materialize(tx, projection, sourceRevision!)))
+        : records;
+      await editRoster(tx, actorId, scoped, segmentId, input);
+      return occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, scoped.services[0].id)), true)[0];
+    });
+  }
+
+  async changeService(actorId: string, id: string, input: z.infer<typeof datedServiceChange>) {
+    return this.database.db.transaction(async tx => {
+      await lockAdminWorkspace(tx, actorId);
+      const { records, projection, sourceRevision } = await this.resolve(tx, id);
+      requireRevision(records.services[0]?.revision ?? 0, input.expectedRevision);
+      if (projection) {
+        if (input.kind === 'restore') return (await projectedViews(tx, [projection]))[0];
+        const snapshot = input.kind === 'details' ? { ...projection, name: input.name, date: input.date, time: input.time } : projection;
+        const occurrenceId = await materialize(tx, snapshot, sourceRevision!, input.kind === 'cancel');
+        await recordRosterChange(tx, actorId, occurrenceId, input.kind === 'cancel' ? 'cancel' : 'edit-service');
+        return occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, occurrenceId)), true)[0];
+      }
+      await changeDatedService(tx, actorId, records, input);
+      return occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, records.services[0].id)), true)[0];
+    });
+  }
+
+  async addSegment(actorId: string, id: string, input: z.infer<typeof datedSegmentCreate>) {
+    return this.database.db.transaction(async tx => {
+      await lockAdminWorkspace(tx, actorId);
+      const { records, projection, sourceRevision } = await this.resolve(tx, id);
+      requireRevision(records.services[0]?.revision ?? 0, input.expectedRevision);
+      const scoped = projection
+        ? await readScheduleRecords(tx, eq(occurrences.id, await materialize(tx, projection, sourceRevision!)))
+        : records;
+      await addDatedSegment(tx, actorId, scoped, input);
+      return occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, scoped.services[0].id)), true)[0];
+    });
+  }
+
+  async transition(actorId: string, id: string, revision: number, action: 'publish' | 'discard') {
+    return this.database.db.transaction(async tx => {
+      await lockAdminWorkspace(tx, actorId);
+      const { records, projection } = await this.resolve(tx, id);
+      if (projection) throw new ConflictException({ code: 'STALE_ROSTER' });
+      const [item] = records.services;
+      requireRevision(item.revision, revision);
+      if (item.canceledAt && action === 'publish') throw new ConflictException({ code: 'SERVICE_CANCELED' });
+      if (action === 'publish') await publishRosters(tx, actorId, records);
+      else await discardRoster(tx, actorId, records);
+      return occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, item.id)), true)[0];
+    });
+  }
+
+  async publishRange(actorId: string, input: z.infer<typeof publishRange>) {
+    return this.database.db.transaction(async tx => {
+      await lockAdminWorkspace(tx, actorId);
+      const all = await readScheduleRecords(tx, and(between(occurrences.date, input.from, input.to), isNull(occurrences.canceledAt)));
+      return publishRosters(tx, actorId, verifyPublishRange(all, input.occurrences));
+    });
+  }
+
+  async preview(actorId: string, input: ScheduleGeneration) {
+    return this.database.db.transaction(async tx => {
+      const { preview } = await planGeneration(tx, actorId, input, await this.templates.read(tx));
+      return { ...preview, idempotencyKey: randomUUID() };
+    }, snapshot);
+  }
+
+  async generate(actorId: string, input: Extract<ScheduleGeneration, { previewOnly: false }>, key: string) {
+    return this.database.db.transaction(async tx => {
+      await lockAdminWorkspace(tx, actorId);
+      const request = fingerprint(input);
+      const [replay] = await tx.select().from(scheduleGenerationRequests).where(and(
+        eq(scheduleGenerationRequests.actorId, actorId), eq(scheduleGenerationRequests.key, key),
+      ));
+      if (replay) {
+        if (replay.fingerprint === request) return replay.result;
+        throw new ConflictException({ code: 'IDEMPOTENCY_KEY_REUSED', message: 'Use a new key for a different assignment request.' });
+      }
+      const planned = await planGeneration(tx, actorId, input, await this.templates.read(tx));
+      if (planned.preview.previewToken !== input.previewToken) {
+        throw new ConflictException({ code: 'STALE_PREVIEW', message: 'The schedule changed. Preview it again before saving.' });
+      }
+      const result = await saveDrafts(tx, actorId, input.mode, planned);
+      await tx.insert(scheduleGenerationRequests).values({ actorId, key, fingerprint: request, result });
+      return result;
+    });
+  }
+}

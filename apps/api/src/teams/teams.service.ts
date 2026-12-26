@@ -2,7 +2,7 @@ import { ConflictException, ForbiddenException, Injectable, NotFoundException } 
 import { and, count, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { teamDetails, teamsList, teamView, type TeamCreate, type TeamUpdate } from '@gather/shared';
 import { DatabaseService, type Transaction } from '../database/database.service';
-import { auditLog, segmentTemplates, teamMembers, teams, users } from '../database/schema';
+import { auditLog, occurrences, occurrenceSegments, segmentTemplates, settings, teamMembers, teams, users } from '../database/schema';
 import { lockAdminWorkspace, lockWorkspace } from '../database/workspace-lock';
 
 type Viewer = { id: string; isAdmin: boolean };
@@ -101,6 +101,13 @@ export class TeamsService {
       const [{ total: segments }] = await tx.select({ total: count() }).from(segmentTemplates)
         .where(and(eq(segmentTemplates.teamId, id), isNull(segmentTemplates.deletedAt)));
       if (segments) throw new ConflictException({ code: 'TEAM_HAS_SEGMENTS', message: 'Remove or reassign the recurring segments before deleting this team.' });
+      const [upcoming] = await tx.select({ id: occurrenceSegments.id }).from(occurrenceSegments)
+        .innerJoin(occurrences, eq(occurrences.id, occurrenceSegments.occurrenceId))
+        .innerJoin(settings, eq(settings.singleton, true))
+        .where(and(eq(occurrenceSegments.teamId, id), isNull(occurrenceSegments.canceledAt), isNull(occurrences.canceledAt),
+          sql`coalesce(${occurrenceSegments.endAt} > now(), ${occurrences.date} >= (now() at time zone ${settings.timezone})::date)`))
+        .limit(1);
+      if (upcoming) throw new ConflictException({ code: 'TEAM_HAS_OCCURRENCES', message: 'This team has upcoming scheduled segments.' });
       await tx.update(teams).set({ deletedAt: new Date(), revision: current.revision + 1 }).where(eq(teams.id, id));
       await tx.insert(auditLog).values({ actorId, entityType: 'team', entityId: id, action: 'team.delete' });
     });

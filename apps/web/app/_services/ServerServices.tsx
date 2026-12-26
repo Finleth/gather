@@ -20,6 +20,7 @@ function displaySegment(service: ServiceView, segment: SegmentView, teams: Team[
   const start = timeInMinutes(service.time)! + segment.startOffsetMinutes;
   const time = `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`;
   return { id: segment.id, serviceId: service.id, name: segment.name, time: formatTimeInputValue(time)!, day: service.day ?? 0,
+    durationMinutes: segment.durationMinutes,
     firstOnly: false, weeksOfMonth: segment.weeksOfMonth, repeatMode: 'weekday', teamId: segment.teamId,
     staffing: { mode: segment.staffing.mode, count: segment.staffing.count ?? 1 },
     color: teams.find(team => team.id === segment.teamId)?.color ?? '#688573' };
@@ -135,7 +136,7 @@ function TemplateEditor({ editor, teams, onClose, onChanged, onReload }: {
   function saveSegment(slot: Slot) {
     if (!service) return;
     const parsed = segmentCreate.safeParse({ name: slot.name, teamId: slot.teamId,
-      startOffsetMinutes: timeInMinutes(slot.time)! - timeInMinutes(service.time)!, weeksOfMonth: slot.weeksOfMonth,
+      startOffsetMinutes: timeInMinutes(slot.time)! - timeInMinutes(service.time)!, durationMinutes: slot.durationMinutes, weeksOfMonth: slot.weeksOfMonth,
       staffing: { mode: slot.staffing.mode, count: slot.staffing.mode === 'all' ? null : slot.staffing.count } });
     if (!parsed.success) { setError('Enter valid segment details.'); return; }
     const body = { ...parsed.data, expectedRevision: service.revision };
@@ -169,7 +170,7 @@ function TemplateEditor({ editor, teams, onClose, onChanged, onReload }: {
     </> : <>
       <fieldset disabled={busy || stale} className="border-0 p-0 m-0 min-w-0">
         {editor.kind === 'service' ? <ServiceSetupForm headingId={headingId} draft={draft} onChange={setDraft} onSubmit={saveService} busy={busy || stale} />
-          : <SegmentForm headingId={headingId} serviceId={editor.service.id} services={[displayService(editor.service)]} teams={teams}
+          : <SegmentForm editDuration headingId={headingId} serviceId={editor.service.id} services={[displayService(editor.service)]} teams={teams}
             slot={segment && displaySegment(editor.service, segment, teams)} onSave={saveSegment} busy={busy || stale} />}
       </fieldset>
       <div className="flex justify-between gap-2 mt-4">

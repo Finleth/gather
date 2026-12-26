@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, eq, isNull } from 'drizzle-orm';
-import { serviceView, servicesList, type SegmentCreate, type ServiceCreate, type ServiceUpdate } from '@gather/shared';
+import { defaultSegmentDuration, serviceView, servicesList, type SegmentCreate, type ServiceCreate, type ServiceUpdate } from '@gather/shared';
 import { DatabaseService, type Transaction } from '../database/database.service';
 import { auditLog, segmentTemplates, serviceTemplates, teams } from '../database/schema';
 import { reconcileSegmentPreferences } from '../database/segment-preferences';
@@ -25,7 +25,7 @@ function serviceValues(input: ServiceCreate) {
 export class ServicesService {
   constructor(private readonly database: DatabaseService) {}
 
-  private async read(tx: Transaction, id?: string) {
+  async read(tx: Transaction, id?: string) {
     const services = await tx.select().from(serviceTemplates).where(and(isNull(serviceTemplates.deletedAt), id ? eq(serviceTemplates.id, id) : undefined))
       .orderBy(serviceTemplates.day, serviceTemplates.dayOfMonth, serviceTemplates.time, serviceTemplates.id);
     const segments = await tx.select().from(segmentTemplates).where(and(isNull(segmentTemplates.deletedAt), id ? eq(segmentTemplates.serviceId, id) : undefined))
@@ -35,7 +35,8 @@ export class ServicesService {
       day: service.day, weeksOfMonth: service.weeksOfMonth, dayOfMonth: service.dayOfMonth, revision: service.revision,
       segments: segments.filter(segment => service.id === segment.serviceId).map(segment => ({
         id: segment.id, name: segment.name, teamId: segment.teamId, weeksOfMonth: segment.weeksOfMonth,
-        startOffsetMinutes: segment.startOffsetMinutes, staffing: { mode: segment.staffingMode, count: segment.targetCount },
+        startOffsetMinutes: segment.startOffsetMinutes, durationMinutes: segment.durationMinutes,
+        staffing: { mode: segment.staffingMode, count: segment.targetCount },
       })),
     }));
   }
@@ -111,11 +112,12 @@ export class ServicesService {
       const [team] = await tx.select({ id: teams.id }).from(teams).where(and(eq(teams.id, input.teamId), isNull(teams.deletedAt)));
       if (!team) throw new ConflictException({ code: 'TEAM_NOT_AVAILABLE', message: 'The selected team is no longer available.' });
       const { name, teamId, startOffsetMinutes, staffing } = input;
+      const durationMinutes = input.durationMinutes ?? existing?.durationMinutes ?? defaultSegmentDuration;
       const weeksOfMonth = [...input.weeksOfMonth].sort();
       if (existing && existing.name === name && existing.teamId === teamId && existing.startOffsetMinutes === startOffsetMinutes
-        && JSON.stringify(existing.weeksOfMonth) === JSON.stringify(weeksOfMonth)
+        && existing.durationMinutes === durationMinutes && JSON.stringify(existing.weeksOfMonth) === JSON.stringify(weeksOfMonth)
         && existing.staffing.mode === staffing.mode && existing.staffing.count === staffing.count) return current;
-      const values = { name, teamId, startOffsetMinutes, weeksOfMonth, staffingMode: staffing.mode, targetCount: staffing.count };
+      const values = { name, teamId, startOffsetMinutes, durationMinutes, weeksOfMonth, staffingMode: staffing.mode, targetCount: staffing.count };
       if (existing) {
         if (existing.teamId !== teamId) await reconcileSegmentPreferences(tx, actorId, [existing.id], 'remove');
         else if (existing.staffing.mode !== staffing.mode && staffing.mode === 'all') {
