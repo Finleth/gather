@@ -43,7 +43,16 @@ An occurrence can have one working draft and one current published roster. Membe
 - **Regenerate** rebuilds automatic assignments while preserving manual and volunteer assignments. **Start over** rebuilds all assignments in the working draft. Both modes skip services with only a published roster.
 - **Publish roster** promotes a single draft. **Publish schedule** promotes the reviewed drafts in an inclusive date range atomically. A changed draft revision requires another review. Publishing retains the superseded version and records a notice for anyone whose segment assignments changed. **Discard draft** retains the draft in history and restores the current published or unassigned view.
 
-The [assignment engine](../../apps/api/src/scheduling/generate-drafts.ts) processes all-available segments first, then fixed targets. Within each group it sorts by start time and stable IDs. Fixed targets use relative frequency and team assignment history and penalize extra same-day work. The engine checks availability, overlaps and withdrawals and reports shortages. Repeated or nonexistent local times block automatic assignment until resolved. Saving rechecks the preview inside a workspace-locked transaction.
+The [assignment engine](../../apps/api/src/scheduling/generate-drafts.ts) processes all-available segments first, then fixed targets. Within each group it sorts by start time and stable IDs, delaying linked targets until their sources are processed. Fixed targets use relative frequency and team assignment history and penalize extra same-day work. The engine checks availability, overlaps and withdrawals and reports shortages. Repeated or nonexistent local times block automatic assignment until resolved. Saving rechecks the preview inside a workspace-locked transaction.
+
+### Linked assignments
+
+In **Services**, edit a single-person segment and choose **Prefer the same person** or **Require the same person** under **Linked assignment**. Add single-person source segments from the same service in priority order. For each unfilled target, Auto-assign tries people assigned to each source on that occurrence. The person must have opted into the target and pass the usual eligibility checks. If every source is absent or has no eligible assignee, a preferred link uses the normal rotation and a required link leaves a vacancy.
+
+- **Closing hymn** tries Communion first, then Hymns 1–3, then normal rotation. Orchestra is excluded as a source.
+- **Postlude** tries the Closing hymn assignee first and uses normal rotation if that person is ineligible.
+- Source segments use their normal rotation unless they have their own link. Downstream opt-ins do not affect who gets a source assignment. The scheduler groups the connected assignments it makes as one serving commitment for the same-day rotation penalty. Each segment still checks its own time for overlaps and appears separately on the roster.
+- Auto-assign uses the current recurring rules with the segments present on each dated occurrence. Fill keeps existing assignments. After changing a source manually, use Regenerate to recalculate automatic assignments in the working draft. Manual target assignments remain in place unless explicitly edited or rebuilt with Start over. Publish the reviewed draft to update the member schedule.
 
 ## Withdrawals, open spots and volunteering
 

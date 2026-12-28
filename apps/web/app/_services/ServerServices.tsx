@@ -20,7 +20,7 @@ function displaySegment(service: ServiceView, segment: SegmentView, teams: Team[
   const start = timeInMinutes(service.time)! + segment.startOffsetMinutes;
   const time = `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`;
   return { id: segment.id, serviceId: service.id, name: segment.name, time: formatTimeInputValue(time)!, day: service.day ?? 0,
-    durationMinutes: segment.durationMinutes,
+    durationMinutes: segment.durationMinutes, assignmentLink: segment.assignmentLink,
     firstOnly: false, weeksOfMonth: segment.weeksOfMonth, repeatMode: 'weekday', teamId: segment.teamId,
     staffing: { mode: segment.staffing.mode, count: segment.staffing.count ?? 1 },
     color: teams.find(team => team.id === segment.teamId)?.color ?? '#688573' };
@@ -31,6 +31,9 @@ function serviceError(error: unknown) {
     if (error.code === 'STALE_REVISION') return 'This service changed. Reload the latest version to continue.';
     if (error.code === 'TEAM_NOT_AVAILABLE') return 'The selected team is no longer available. Choose another team.';
     if (error.code === 'SEGMENT_TIME_OUT_OF_DAY') return 'This service time would move a segment to another day. Adjust its segments first.';
+    if (error.code === 'INVALID_LINK_SOURCE') return 'Choose single-person source segments from this service.';
+    if (error.code === 'ASSIGNMENT_LINK_CYCLE') return 'A selected source already depends on this segment. Choose a different source.';
+    if (error.code === 'LINK_REQUIRES_SINGLE_PERSON') return 'Remove this segment from any linked assignments before changing its staffing.';
     if (error.status === 404) return 'This service or segment has been removed.';
   }
   return message(error);
@@ -137,6 +140,7 @@ function TemplateEditor({ editor, teams, onClose, onChanged, onReload }: {
     if (!service) return;
     const parsed = segmentCreate.safeParse({ name: slot.name, teamId: slot.teamId,
       startOffsetMinutes: timeInMinutes(slot.time)! - timeInMinutes(service.time)!, durationMinutes: slot.durationMinutes, weeksOfMonth: slot.weeksOfMonth,
+      assignmentLink: slot.assignmentLink,
       staffing: { mode: slot.staffing.mode, count: slot.staffing.mode === 'all' ? null : slot.staffing.count } });
     if (!parsed.success) { setError('Enter valid segment details.'); return; }
     const body = { ...parsed.data, expectedRevision: service.revision };
@@ -163,6 +167,8 @@ function TemplateEditor({ editor, teams, onClose, onChanged, onReload }: {
     {confirmDelete ? <>
       <h2 id={headingId}>Delete {segment?.name ?? service?.name}?</h2>
       {editor.kind === 'service' && <p className="modal-intro">All recurring segments in this service will also be removed.</p>}
+      {segment && service?.segments.some(item => item.assignmentLink?.sourceSegmentIds.includes(segment.id)) &&
+        <p className="modal-intro">This removes the segment from linked assignments. Segments without another source will use normal rotation.</p>}
       <div className="flex justify-end gap-2 mt-5">
         <button className="button secondary" disabled={busy} onClick={() => setConfirmDelete(false)}>Back</button>
         <button className="button danger" disabled={busy || stale} onClick={remove}>Confirm deletion</button>
@@ -171,6 +177,7 @@ function TemplateEditor({ editor, teams, onClose, onChanged, onReload }: {
       <fieldset disabled={busy || stale} className="border-0 p-0 m-0 min-w-0">
         {editor.kind === 'service' ? <ServiceSetupForm headingId={headingId} draft={draft} onChange={setDraft} onSubmit={saveService} busy={busy || stale} />
           : <SegmentForm editDuration headingId={headingId} serviceId={editor.service.id} services={[displayService(editor.service)]} teams={teams}
+            linkSources={editor.service.segments.filter(item => item.id !== segment?.id && item.staffing.count === 1)}
             slot={segment && displaySegment(editor.service, segment, teams)} onSave={saveSegment} busy={busy || stale} />}
       </fieldset>
       <div className="flex justify-between gap-2 mt-4">

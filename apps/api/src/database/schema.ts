@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { defaultSegmentDuration, type ScheduleGenerationSaved } from '@gather/shared';
+import { defaultSegmentDuration, type AssignmentLink, type ScheduleGenerationSaved } from '@gather/shared';
 
 const id = () => uuid('id').defaultRandom().primaryKey();
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -65,6 +65,7 @@ export const segmentTemplates = pgTable('segment_templates', {
   teamId: uuid('team_id').notNull().references(() => teams.id), name: text('name').notNull(),
   startOffsetMinutes: integer('start_offset_min').notNull(), weeksOfMonth: integer('weeks_of_month').array().notNull(),
   durationMinutes: integer('duration_min').default(defaultSegmentDuration).notNull(),
+  assignmentLink: jsonb('assignment_link').$type<AssignmentLink>(),
   staffingMode: text('staffing_mode', { enum: ['count', 'all'] }).notNull(), targetCount: integer('target_count'),
   deletedAt: instant('deleted_at'), createdAt: createdAt(),
 }, t => [
@@ -141,6 +142,7 @@ export const assignments = pgTable('assignments', {
   id: id(), segmentId: uuid('occurrence_segment_id').notNull(),
   occurrenceId: uuid('occurrence_id').notNull(), rosterId: uuid('roster_id').notNull(),
   userId: userId(), source: text('source', { enum: ['automatic', 'manual', 'volunteer'] }).notNull(),
+  commitmentSegmentId: uuid('commitment_segment_id').references(() => segmentTemplates.id),
   assignedBy: uuid('assigned_by').references(() => users.id), createdAt: createdAt(),
   removedAt: instant('removed_at'), removalReason: text('removal_reason'),
 }, t => [

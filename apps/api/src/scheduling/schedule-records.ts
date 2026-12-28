@@ -27,7 +27,8 @@ export async function readScheduleRecords(tx: Transaction, scope: SQL | undefine
     .where(and(inArray(rosters.occurrenceId, serviceIds), inArray(rosters.status, ['draft', 'published']))) : [];
   const roster = versions.length ? await tx.select({
     id: assignments.id, segmentId: assignments.segmentId, userId: assignments.userId, source: assignments.source,
-    rosterId: assignments.rosterId, assignedBy: assignments.assignedBy, firstName: users.firstName, lastName: users.lastName,
+    rosterId: assignments.rosterId, assignedBy: assignments.assignedBy, commitmentSegmentId: assignments.commitmentSegmentId,
+    firstName: users.firstName, lastName: users.lastName,
   }).from(assignments).innerJoin(users, eq(users.id, assignments.userId))
     .where(and(inArray(assignments.rosterId, versions.map(item => item.id)), isNull(assignments.removedAt)))
     .orderBy(assignments.userId) : [];
@@ -111,7 +112,8 @@ export async function engineOccurrences(tx: Transaction, { services, segments, r
         startOffsetMinutes: segment.startOffsetMinutes, endOffsetMinutes: segment.endOffsetMinutes,
         staffing: staffing(segment), canceled: !!segment.canceledAt,
         interval: segment.startAt && segment.endAt ? { start: segment.startAt.getTime(), end: segment.endAt.getTime() } : undefined,
-        assignments: (assigned.get(version?.id + '/' + segment.id) ?? []).map(({ userId, source }) => ({ userId, source })),
+        assignments: (assigned.get(version?.id + '/' + segment.id) ?? []).map(({ userId, source, commitmentSegmentId }) =>
+          ({ userId, source, ...(commitmentSegmentId && { commitmentSegmentId }) })),
         withdrawnUserIds: (excluded.get(segment.id) ?? []).map(row => row.userId),
       })),
     };

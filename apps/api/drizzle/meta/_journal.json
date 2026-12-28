@@ -57,6 +57,13 @@
       "when": 1798268270348,
       "tag": "0007_occurrence_rosters",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798476765776,
+      "tag": "0008_linked_assignments",
+      "breakpoints": true
     }
   ]
 }

@@ -5,6 +5,7 @@ import { hash } from '@node-rs/argon2';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import * as request from 'supertest';
+import type { ServiceView } from '@gather/shared';
 import { AppModule } from '../src/app.module';
 import { bootstrapAdmin } from '../src/accounts/bootstrap';
 import { DatabaseService } from '../src/database/database.service';
@@ -36,7 +37,10 @@ describe('Recurring services and segments', () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication();
     await app.init();
-    await migrate(app.get(DatabaseService).db, { migrationsFolder: './drizzle' });
+    const { db } = app.get(DatabaseService);
+    await migrate(db, { migrationsFolder: './drizzle' });
+    await bootstrapAdmin(db, { firstName: 'Test', lastName: 'Member', email: 'services@example.test',
+      username: 'serviceadmin', password });
   });
 
   afterAll(async () => {
@@ -50,7 +54,6 @@ describe('Recurring services and segments', () => {
   it('seeds recurring definitions and protects revisioned template changes', async () => {
     const { db } = app.get(DatabaseService);
     const profile = { firstName: 'Test', lastName: 'Member', email: 'services@example.test' };
-    await bootstrapAdmin(db, { ...profile, username: 'serviceadmin', password });
     await db.insert(users).values({ ...profile, username: 'volunteer', passwordHash: await hash(password), status: 'active', emailVerifiedAt: new Date() });
     const staff = request.agent(app.getHttpServer());
     const member = request.agent(app.getHttpServer());
@@ -96,4 +99,35 @@ describe('Recurring services and segments', () => {
     await staff.get(path).expect(404);
     expect((await staff.get('/api/services').expect(200)).body.items).toEqual([seed]);
   }, 20000);
+
+  it('seeds priority links, validates same-service dependencies and removes an archived source', async () => {
+    const admin = request.agent(app.getHttpServer());
+    await admin.post('/api/auth/login').set(headers).send({ username: 'serviceadmin', password }).expect(200);
+    const { items: [service] } = (await admin.get('/api/services').expect(200)).body as { items: ServiceView[] };
+    const [hymns, orchestra, communion, closing, postlude] = [
+      'Hymns 1–3', 'Orchestra: Hymns 1–3', 'Communion', 'Closing hymn', 'Postlude',
+    ].map(name => service.segments.find(segment => segment.name === name)!);
+    expect(closing.assignmentLink).toEqual({ mode: 'preferred', sourceSegmentIds: [communion.id, hymns.id] });
+    expect(postlude.assignmentLink).toEqual({ mode: 'preferred', sourceSegmentIds: [closing.id] });
+    const path = `/api/services/${service.id}/segments`;
+    const { id: closingId, ...closingInput } = closing;
+    for (const id of [closingId, postlude.id, orchestra.id, randomUUID()]) {
+      await admin.patch(`${path}/${closingId}`).set(headers).send({
+        ...closingInput, expectedRevision: service.revision,
+        assignmentLink: { mode: 'required', sourceSegmentIds: [id] },
+      }).expect(400);
+    }
+    const changed = (await admin.patch(`${path}/${closingId}`).set(headers).send({
+      ...closingInput, expectedRevision: service.revision,
+      name: 'Final hymn', assignmentLink: { mode: 'required', sourceSegmentIds: [hymns.id, communion.id] },
+    }).expect(200)).body as ServiceView;
+    expect(changed.segments.find(segment => segment.id === closingId)).toMatchObject({
+      name: 'Final hymn', assignmentLink: { mode: 'required', sourceSegmentIds: [hymns.id, communion.id] },
+    });
+    expect(changed.segments.find(segment => segment.id === postlude.id)?.assignmentLink).toEqual(postlude.assignmentLink);
+    const removed = (await admin.delete(`${path}/${communion.id}?expectedRevision=${changed.revision}`)
+      .set(headers).expect(200)).body as ServiceView;
+    expect(removed.segments.find(segment => segment.id === closingId)?.assignmentLink)
+      .toEqual({ mode: 'required', sourceSegmentIds: [hymns.id] });
+  });
 });

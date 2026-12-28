@@ -22,11 +22,18 @@ export const serviceCreate = z.strictObject(serviceFields).refine(validRecurrenc
 export const serviceUpdate = z.strictObject({ ...serviceFields, expectedRevision: serviceRevision }).refine(validRecurrence, 'Choose a valid recurrence.');
 export const defaultSegmentDuration = 5;
 export const segmentDuration = z.int().min(1).max(1440);
+export const assignmentLink = z.strictObject({
+  mode: z.enum(['preferred', 'required']),
+  sourceSegmentIds: z.array(z.uuid()).min(1)
+    .refine(ids => new Set(ids).size === ids.length, 'Choose each linked source only once.'),
+});
+export type AssignmentLink = z.infer<typeof assignmentLink>;
 const segmentFields = {
   name,
   teamId: z.uuid(),
   startOffsetMinutes: z.int().min(-1439).max(1439),
   durationMinutes: segmentDuration.optional(),
+  assignmentLink: assignmentLink.nullish(),
   weeksOfMonth: weeks.refine(values => values.length > 0, 'Select at least one week.'),
   staffing: z.discriminatedUnion('mode', [
     z.strictObject({ mode: z.literal('count'), count: z.int().positive().max(2147483647) }),

@@ -52,6 +52,8 @@ For dated scheduling, validate end offset greater than start offset. Allow negat
 
 [Migration 0007](../../apps/api/drizzle/0007_occurrence_rosters.sql) moves existing draft and published assignments into rosters while retaining assignment IDs and removal history. It moves cancellation state to the occurrence. A canceled occurrence holds its recurrence key and can retain published and draft rosters in storage. Members see a cancellation with an empty roster. Saving a draft uses the working roster or copies the published roster. Publishing supersedes the previous published roster in the same transaction. Recurring service and segment snapshots preserve names, timing, staffing and team references after materialization.
 
+[Migration 0008](../../apps/api/drizzle/0008_linked_assignments.sql) adds nullable `segment_templates.assignment_link` with ordered source template IDs and nullable `assignments.commitment_segment_id` referencing the root template segment for automatically linked assignments. Roster copies keep this reference. The migration configures the links when it finds one matching Sunday morning service with the four single-person segments named Hymns 1–3, Closing hymn, Communion and Postlude. Once configured, links continue to work after a rename.
+
 ## Delivery and history
 
 | Table | Important columns and constraints |

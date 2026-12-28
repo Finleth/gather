@@ -6,7 +6,11 @@ export type ScheduleTemplate = Omit<ServiceView, 'revision' | 'segments'> & {
   segments: (Omit<SegmentView, 'durationMinutes'> & SegmentTiming)[];
 };
 
-export type ScheduleAssignment = { userId: string; source: 'automatic' | 'manual' | 'volunteer' };
+export type ScheduleAssignment = {
+  userId: string;
+  source: 'automatic' | 'manual' | 'volunteer';
+  commitmentSegmentId?: string;
+};
 export type ScheduleInterval = { start: number; end: number };
 
 export type ScheduleSegment = SegmentTiming & {

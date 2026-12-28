@@ -1,3 +1,5 @@
+import type { AssignmentLink } from '@gather/shared';
+
 export type Staffing = { mode: 'count' | 'all'; count: number };
 
 export type RecurringService = {
@@ -17,6 +19,7 @@ export type Slot = {
   day: number;
   time: string;
   durationMinutes?: number;
+  assignmentLink?: AssignmentLink | null;
   firstOnly: boolean;
   repeatMode?: 'weekday' | 'monthly-date';
   weeksOfMonth?: number[];

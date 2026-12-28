@@ -65,7 +65,7 @@ export async function planGeneration(tx: Transaction, actorId: string, { from, t
     previewToken: plan.conflicts.length ? null : fingerprint({
       actorId, from, to, mode, timezone, plan,
       occurrenceRevisions: plan.updated.map(item => revisions.get(item.id)),
-      templateRevisions: plan.created.map(item => byTemplate.get(item.templateId!)?.revision),
+      templateRevisions: [...plan.created, ...plan.updated].map(item => item.templateId && byTemplate.get(item.templateId)?.revision),
     }),
   };
   return { plan, preview, records, byTemplate, revisions };

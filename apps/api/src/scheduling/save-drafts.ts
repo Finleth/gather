@@ -53,13 +53,13 @@ export async function workingRoster(tx: Transaction, records: ScheduleRecords, o
   const published = records.versions.find(item => item.occurrenceId === occurrenceId && item.status === 'published');
   const originals = records.roster.filter(item => item.rosterId === published?.id);
   const entries = originals.map(item => ({ ...item, rosterId: id, id: randomUUID() }));
-  await batches(entries, items => tx.insert(assignments).values(items.map(({ id, rosterId, segmentId, userId, source, assignedBy }) =>
-    ({ id, rosterId, occurrenceId, segmentId, userId, source, assignedBy }))));
+  await batches(entries, items => tx.insert(assignments).values(items.map(({ id, rosterId, segmentId, userId, source, assignedBy, commitmentSegmentId }) =>
+    ({ id, rosterId, occurrenceId, segmentId, userId, source, assignedBy, commitmentSegmentId }))));
   return { id, created: true, entries };
 }
 
-function assignmentKey({ userId, source }: ScheduleAssignment) {
-  return userId + '/' + source;
+function assignmentKey({ userId, source, commitmentSegmentId }: Omit<ScheduleAssignment, 'commitmentSegmentId'> & { commitmentSegmentId?: string | null }) {
+  return userId + '/' + source + '/' + (commitmentSegmentId ?? '');
 }
 
 export async function saveDrafts(tx: Transaction, actorId: string, mode: GenerationInput['mode'],
@@ -83,8 +83,9 @@ export async function saveDrafts(tx: Transaction, actorId: string, mode: Generat
     newSegments.push(...segments);
     newVersions.push({ id: rosterId, occurrenceId: service.id, status: 'draft' });
     for (const [index, segment] of draft.segments.entries()) {
-      for (const { userId, source } of segment.assignments) {
-        insertedAssignments.push({ rosterId, occurrenceId: service.id, segmentId: segments[index].id, userId, source, assignedBy: actorId });
+      for (const { userId, source, commitmentSegmentId } of segment.assignments) {
+        insertedAssignments.push({ rosterId, occurrenceId: service.id, segmentId: segments[index].id, userId, source,
+          commitmentSegmentId, assignedBy: actorId });
       }
     }
     changes.push({ id: occurrenceReference(draft), revision: 1, date: draft.date, occurrenceId: service.id, created: true });
@@ -109,9 +110,9 @@ export async function saveDrafts(tx: Transaction, actorId: string, mode: Generat
       for (const assignment of segment.assignments) {
         const prior = retained.get(assignmentKey(assignment));
         if (existing && prior) continue;
-        const { userId, source } = assignment;
+        const { userId, source, commitmentSegmentId } = assignment;
         insertedAssignments.push({ rosterId, occurrenceId: draft.id, segmentId: segment.id, userId, source,
-          assignedBy: prior ? prior.assignedBy : actorId });
+          commitmentSegmentId, assignedBy: prior ? prior.assignedBy : actorId });
       }
     }
     changes.push({ id: occurrenceReference(draft), revision: revisions.get(draft.id)! + 1, date: draft.date,

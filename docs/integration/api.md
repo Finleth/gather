@@ -91,6 +91,8 @@ A segment has `id`, `name`, `teamId`, signed `startOffsetMinutes`, `durationMinu
 
 The dated schedule and roster routes use [shared schedule schemas](../../packages/shared/schedules.ts).
 
+Recurring segment reads and writes support a nullable `assignmentLink` with a `mode` of `preferred` or `required` and an ordered `sourceSegmentIds` array. Omit it on an update to preserve the link, or send null to clear it. The target and every source must have single-person staffing in the same live service. An invalid source, a cycle or changing linked staffing away from one person returns 400. Archiving a source removes it from dependent links and clears a link when its last source is removed.
+
 | Method and path | Access and behavior |
 |---|---|
 | GET /services, GET /services/{id} | Admin reads recurring definitions with conditional weeks and staffing. |

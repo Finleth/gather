@@ -213,6 +213,44 @@ describe('Persisted draft scheduling', () => {
     expect((await member.get(path).expect(200)).body.status).toBe('canceled');
     const restored = (await admin.patch(path).set(headers).send({ kind: 'restore', expectedRevision: canceled.revision }).expect(200)).body;
     expect(restored.status).toBe('published');
+
+    const later = new Date(date);
+    later.setUTCMonth(later.getUTCMonth() + 1, 1);
+    later.setUTCDate(1 + (7 - later.getUTCDay()) % 7);
+    const linkedDate = later.toISOString().slice(0, 10);
+    const linkedPath = `/api/occurrences/${seed.id}~${linkedDate}`;
+    const communion = seed.segments.find((item: { name: string }) => item.name === 'Communion');
+    const closing = seed.segments.find((item: { name: string }) => item.name === 'Closing hymn');
+    const postlude = seed.segments.find((item: { name: string }) => item.name === 'Postlude');
+    await db.insert(segmentPreferences).values([communion, closing, postlude].map(item => ({
+      segmentId: item.id, teamId: item.teamId, userId: volunteer.id, frequencyPercent: 100,
+    })));
+    await admin.patch(`${linkedPath}/segments/${communion.id}/assignments`).set(headers)
+      .send({ expectedRevision: 0, userIds: [volunteer.id] }).expect(200);
+    const linkedInput = { from: linkedDate, to: linkedDate, mode: 'fill' };
+    const linkedPreview = (await admin.post('/api/schedules/generate').set(headers)
+      .send({ ...linkedInput, previewOnly: true }).expect(200)).body;
+    await admin.post('/api/schedules/generate').set(headers).set('Idempotency-Key', linkedPreview.idempotencyKey)
+      .send({ ...linkedInput, previewOnly: false, previewToken: linkedPreview.previewToken }).expect(200);
+    const linked = (await admin.get(linkedPath).expect(200)).body;
+    for (const item of [communion, closing, postlude]) {
+      expect(linked.segments.find((segment: { name: string }) => segment.name === item.name).people)
+        .toEqual([expect.objectContaining({ id: volunteer.id })]);
+    }
+    const publishedLink = (await admin.post(linkedPath + '/publish').set(headers)
+      .send({ expectedRevision: linked.revision }).expect(200)).body;
+    const linkedPrelude = publishedLink.segments.find((item: { name: string }) => item.name === 'Prelude');
+    await admin.patch(`${linkedPath}/segments/${linkedPrelude.id}/assignments`).set(headers)
+      .send({ expectedRevision: publishedLink.revision, userIds: [] }).expect(200);
+    const { rows: linkedRows } = await db.$client.query(`
+      select r.status, s.name, a.commitment_segment_id
+      from assignments a join rosters r on r.id = a.roster_id
+      join occurrence_segments s on s.id = a.occurrence_segment_id
+      where a.commitment_segment_id = $1 and a.removed_at is null order by r.status, s.name
+    `, [communion.id]);
+    expect(linkedRows).toEqual(['draft', 'published'].flatMap(status => ['Closing hymn', 'Postlude'].map(name => ({
+      status, name, commitment_segment_id: communion.id,
+    }))));
     await admin.delete(`/api/services/${seed.id}?expectedRevision=${seed.revision}`).set(headers).expect(204);
     const { items: [hospitality] } = (await admin.get('/api/teams').expect(200)).body;
     const deletion = await admin.delete(`/api/teams/${hospitality.id}?expectedRevision=${hospitality.revision}`).set(headers).expect(409);

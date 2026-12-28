@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
-import { defaultSegmentDuration, segmentDuration } from '@gather/shared';
+import { defaultSegmentDuration, segmentDuration, type AssignmentLink } from '@gather/shared';
 import { Icon } from '../_components/Icon';
 import { formatTimeInputValue, toTimeInputValue } from '../_scheduling/schedule';
 import type { Team } from '../_teams/types';
@@ -15,6 +15,7 @@ type Props = {
   onSave: (slot: Slot) => void;
   headingId?: string;
   editDuration?: boolean;
+  linkSources?: Pick<Slot, 'id' | 'name'>[];
 };
 
 const allWeeks = [1, 2, 3, 4, 5];
@@ -23,7 +24,7 @@ function serviceWeeks(service?: RecurringService) {
   return service?.repeatMode === 'weekday' ? service.weeksOfMonth : allWeeks;
 }
 
-export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onSave, headingId, busy = false, editDuration = false }: Props) {
+export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onSave, headingId, busy = false, editDuration = false, linkSources }: Props) {
   const [parentId, setParentId] = useState(serviceId);
   const parent = services.find(service => service.id === parentId);
   const [name, setName] = useState(slot?.name ?? '');
@@ -33,8 +34,12 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
   const [weeks, setWeeks] = useState(slot?.weeksOfMonth ?? (slot?.firstOnly ? [1] : serviceWeeks(parent)));
   const [mode, setMode] = useState<Staffing['mode']>(slot?.staffing.mode ?? 'count');
   const [count, setCount] = useState(slot?.staffing.count ?? 1);
+  const [linkMode, setLinkMode] = useState<AssignmentLink['mode'] | 'none'>(slot?.assignmentLink?.mode ?? 'none');
+  const [sourceIds, setSourceIds] = useState(slot?.assignmentLink?.sourceSegmentIds ?? ['']);
+  const linkEnabled = linkSources !== undefined && mode === 'count' && count === 1 && linkMode !== 'none';
 
   const errorId = useId();
+  const linkHintId = useId();
   const [error, setError] = useState<{ field: string; message: string }>();
   function invalid(field: string) {
     return { 'aria-invalid': error?.field === field || undefined, 'aria-describedby': error?.field === field ? errorId : undefined };
@@ -63,6 +68,8 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
       color: slot?.color ?? teams.find(team => team.id === teamId)?.color ?? '#688573',
       teamId, staffing: { mode, count: Math.max(1, count || 1) },
       ...(editDuration && { durationMinutes: duration }),
+      ...(linkEnabled ? { assignmentLink: { mode: linkMode, sourceSegmentIds: sourceIds } }
+        : slot?.assignmentLink ? { assignmentLink: null } : {}),
     });
   }
 
@@ -103,6 +110,34 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
       {mode === 'count' ? <label>Number of people per event<input {...invalid('count')} min="1" max={peopleCount === undefined ? undefined : Math.max(peopleCount, 1)} type="number" required
         value={count} onChange={event => setCount(Number(event.target.value))} /></label>
         : <div className="form-note">Everyone who opts into this segment and has no blackout will be assigned. Percentages won’t be used.</div>}
+      {linkSources && (linkSources.length > 0 || slot?.assignmentLink) && mode === 'count' && count === 1 &&
+        <fieldset className="slot-fieldset">
+          <legend>Auto-assign</legend>
+          <label>Linked assignment<select value={linkMode} aria-describedby={linkEnabled ? linkHintId : undefined}
+            onChange={event => setLinkMode(event.target.value as typeof linkMode)}>
+            <option value="none">Use normal rotation</option>
+            <option value="preferred">Prefer the same person</option>
+            <option value="required">Require the same person</option>
+          </select></label>
+          {linkEnabled && <>
+            <small className="field-hint" id={linkHintId}>Gather tries sources in order and checks signup and availability for this segment. {linkMode === 'preferred'
+              ? 'If no one matches, Gather uses normal rotation.' : 'If no one matches, Gather leaves a vacancy.'}</small>
+            {sourceIds.map((id, index) => (
+              <div className="flex flex-wrap items-end gap-2" key={index}>
+                <label className="flex-1">Priority {index + 1} source<select required value={id}
+                  onChange={event => setSourceIds(sourceIds.map((value, position) => position === index ? event.target.value : value))}>
+                  <option value="">Choose a segment</option>
+                  {linkSources.filter(item => item.id === id || !sourceIds.includes(item.id))
+                    .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+                </select></label>
+                {sourceIds.length > 1 && <button type="button" className="button secondary small-button" aria-label={`Remove priority ${index + 1} source`}
+                  onClick={() => setSourceIds(sourceIds.filter((_, position) => position !== index))}>Remove</button>}
+              </div>
+            ))}
+            {sourceIds.length < linkSources.length && <button type="button" className="button secondary small-button"
+              onClick={() => setSourceIds([...sourceIds, ''])}>Add fallback source</button>}
+          </>}
+        </fieldset>}
       {error && <p role="alert" id={errorId}>{error.message}</p>}
       <button className="button primary modal-submit" type="submit" disabled={busy || !teams.length}>{slot ? 'Save segment' : 'Create segment'} <Icon name="arrow" /></button>
     </form>

@@ -44,6 +44,87 @@ function roster(occurrence: ScheduleOccurrence) {
 }
 
 describe('draft scheduling', () => {
+  describe('linked assignments', () => {
+    function music(mode: 'preferred' | 'required' = 'preferred') {
+      const service = template('music', [
+        segment('hymns', { endOffsetMinutes: 5 }),
+        segment('orchestra', { endOffsetMinutes: 5, staffing: { mode: 'all', count: null } }),
+        segment('closing', { startOffsetMinutes: 50, endOffsetMinutes: 55 }),
+        segment('communion', { startOffsetMinutes: 55, endOffsetMinutes: 60 }),
+        segment('postlude', { startOffsetMinutes: 60, endOffsetMinutes: 65 }),
+      ]);
+      service.segments[0].weeksOfMonth = [1, 3, 4, 5];
+      service.segments[1].weeksOfMonth = [2];
+      service.segments[3].weeksOfMonth = [1];
+      service.segments[2].assignmentLink = { mode, sourceSegmentIds: ['communion', 'hymns'] };
+      service.segments[4].assignmentLink = { mode: 'preferred', sourceSegmentIds: ['closing'] };
+      return service;
+    }
+
+    it.each([
+      ['2027-01-03', true, true, 'david'],
+      ['2027-01-03', false, true, 'sarah'],
+      ['2027-01-03', false, false, 'emily'],
+      ['2027-01-10', true, true, 'david'],
+      ['2027-01-17', true, true, 'sarah'],
+    ])('links Closing hymn and Postlude on %s with opt-ins for each segment', (date, davidClosing, sarahClosing, expected) => {
+      const result = generateDrafts(input({
+        from: date, to: date, templates: [music()], people: [
+          person('sarah', { hymns: 100, orchestra: 100, postlude: 100, ...(sarahClosing && { closing: 100 }) }),
+          person('david', { communion: 100, postlude: 100, ...(davidClosing && { closing: 100 }) }),
+          person('emily', { closing: 100, postlude: 100 }),
+        ],
+      }));
+      expect(roster(result.created[0])).toMatchObject({ closing: [expected], postlude: [expected] });
+    });
+
+    it('leaves a required link vacant when no source assignee is eligible', () => {
+      const result = generateDrafts(input({
+        templates: [music('required')], people: [
+          person('david', { communion: 100 }),
+          person('emily', { closing: 100, postlude: 100 }),
+        ],
+      }));
+      expect(roster(result.created[0])).toMatchObject({ closing: [], postlude: ['emily'] });
+      expect(result.shortages).toContainEqual(expect.objectContaining({ segmentId: 'music/2027-01-03/closing', remaining: 1 }));
+    });
+
+    it('keeps initial rotation and requires Postlude opt-in from the closing assignee', () => {
+      const result = generateDrafts(input({
+        templates: [music()], people: [
+          person('a', { communion: 150, closing: 100 }),
+          person('b', { communion: 100, closing: 100, postlude: 100 }),
+        ],
+      }));
+      expect(roster(result.created[0])).toMatchObject({ communion: ['a'], closing: ['a'], postlude: ['b'] });
+    });
+
+    it('tries the next source when the preferred assignee has an overlapping assignment', () => {
+      const service = music();
+      service.segments[3].startOffsetMinutes = 54;
+      const result = generateDrafts(input({
+        templates: [service], people: [
+          person('david', { communion: 100, closing: 100, postlude: 100 }),
+          person('sarah', { hymns: 100, closing: 100, postlude: 100 }),
+        ],
+      }));
+      expect(roster(result.created[0])).toMatchObject({ communion: ['david'], closing: ['sarah'], postlude: ['sarah'] });
+    });
+
+    it('counts the linked chain once in a subsequent same-day rotation', () => {
+      const service = music();
+      const later = { ...service.segments[0], id: 'later', name: 'later', teamId: 'other', startOffsetMinutes: 70, endOffsetMinutes: 75 };
+      service.segments.push(later);
+      const result = generateDrafts(input({
+        templates: [service], people: [
+          person('a', { communion: 100, closing: 100, postlude: 100, later: 150 }, { teamIds: ['music', 'other'] }),
+          person('b', { hymns: 100, later: 100 }, { teamIds: ['music', 'other'] }),
+        ],
+      }));
+      expect(roster(result.created[0])).toMatchObject({ communion: ['a'], closing: ['a'], postlude: ['a'], later: ['a'] });
+    });
+  });
+
   it('intersects ordinal weeks and skips missing fifth weekdays and month days', () => {
     const weekly = template('weekly', [segment('first'), segment('other')], { weeksOfMonth: [1, 5] });
     weekly.segments[0].weeksOfMonth = [1, 2];
