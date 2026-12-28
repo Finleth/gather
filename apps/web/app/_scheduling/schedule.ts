@@ -1,4 +1,4 @@
-import { ordinalWeekday, serviceOccursOn } from '@gather/shared';
+import { ordinalWeekday, serviceOccursOn, type OccurrenceView } from '@gather/shared';
 import type { Person } from '../_people/types';
 import type { Staffing, RecurringService, Slot } from '../_services/types';
 import type { EventSegment, ScheduledEvent } from './types';
@@ -8,6 +8,15 @@ export { serviceOccursOn };
 export const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
 export const fullDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'full', timeZone: 'UTC' });
+
+export type RosterStatus = OccurrenceView['status'];
+export const rosterStatusLabels = {
+  unassigned: 'Unassigned',
+  draft: 'Draft',
+  published: 'Published',
+  canceled: 'Canceled',
+} satisfies Record<RosterStatus, string>;
+export const rosterStatuses = Object.keys(rosterStatusLabels) as RosterStatus[];
 
 export function localDate() {
   const now = new Date();

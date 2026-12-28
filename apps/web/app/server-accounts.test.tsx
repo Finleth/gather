@@ -1440,25 +1440,28 @@ it('previews and saves generated drafts from the admin schedule and restores key
   };
   const previewToken = 'a'.repeat(64);
   const idempotencyKey = '972cef20-bdeb-4b0a-95c1-ba1c6b98ca04';
-  let saved = false;
+  let roster = { ...draft, status: 'unassigned', revision: 0,
+    segments: draft.segments.map(segment => ({ ...segment, people: [] as typeof segment.people })) };
   let stale = true;
   window.history.replaceState(null, '', '/#schedule');
   http.mockImplementation(async (path, init) => {
     if (path === '/api/me') return reply({ ...member, isAdmin: true });
     if (path === '/api/settings') return reply({ timezone });
     if (path === '/api/teams') return reply({ items: teamRows });
-    if (path.startsWith('/api/schedules?')) return reply({ items: saved ? [draft] : [] });
+    if (path.startsWith('/api/schedules?')) return reply({ items: [roster] });
     if (path.endsWith('/candidates')) return reply({ items: draft.segments[0].people });
     if (path.endsWith('/assignments') && init.method === 'PATCH') {
       expect(JSON.parse(init.body)).toMatchObject({ expectedRevision: 1, userIds: [member.id] });
-      return reply({ ...draft, revision: 2, segments: [
+      roster = { ...draft, revision: 2, segments: [
         { ...draft.segments[0], people: draft.segments[0].people.filter(person => person.id === member.id) },
         draft.segments[1],
-      ] });
+      ] };
+      return reply(roster);
     }
     if (path.endsWith('/publish')) {
       expect(JSON.parse(init.body)).toMatchObject({ expectedRevision: 2 });
-      return reply({ ...draft, status: 'published', revision: 3 });
+      roster = { ...roster, status: 'published', revision: 3 };
+      return reply(roster);
     }
     if (path === '/api/schedules/generate') {
       const body = JSON.parse(init.body);
@@ -1469,13 +1472,16 @@ it('previews and saves generated drafts from the admin schedule and restores key
         stale = false;
         return reply({ code: 'STALE_PREVIEW' }, 409);
       }
-      saved = true;
+      roster = draft;
       return reply({ created: 1, updated: 0, firstDate: date, occurrences: [{ id: draft.id, revision: 1 }] });
     }
     return reply({ items: [] });
   });
   const view = render(<Dashboard />);
   const generate = await screen.findByRole('button', { name: 'Auto-assign' });
+  expect(await screen.findByRole('button', { name: /Real Sunday service.*Unassigned/ }))
+    .toHaveTextContent('0 assigned');
+  expect(screen.getByRole('button', { name: /, Unassigned$/, pressed: true })).toBeVisible();
   expect(screen.queryByText('Sample data')).not.toBeInTheDocument();
   await user.click(generate);
   fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
@@ -1502,7 +1508,7 @@ it('previews and saves generated drafts from the admin schedule and restores key
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   const savedRow = await screen.findByRole('button', { name: /Real Sunday service.*Draft/ });
   expect(savedRow).toHaveTextContent('2 assigned');
-  expect(screen.getByRole('button', { name: /service scheduled/, pressed: true })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /, Draft$/, pressed: true })).toBeVisible();
   await user.selectOptions(screen.getByLabelText('Filter schedule by team'), defaultTeams[1].id);
   expect(savedRow).toHaveTextContent('1 segment');
   await user.click(savedRow);
@@ -1526,8 +1532,9 @@ it('previews and saves generated drafts from the admin schedule and restores key
   expect(details.getByText(/ · Published$/)).toBeVisible();
   expect(details.queryByRole('button', { name: 'Publish roster' })).toBeNull();
   await user.click(details.getByRole('button', { name: 'Close' }));
-  expect(savedRow).toHaveFocus();
+  expect(await screen.findByRole('button', { name: /Real Sunday service.*Published/ })).toHaveFocus();
+  expect(screen.getByRole('button', { name: /, Published$/, pressed: true })).toBeVisible();
   view.unmount();
   render(<Dashboard />);
-  expect(await screen.findByRole('button', { name: /Real Sunday service.*Draft/ })).toBeVisible();
+  expect(await screen.findByRole('button', { name: /Real Sunday service.*Published/ })).toBeVisible();
 });

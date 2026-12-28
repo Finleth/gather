@@ -84,7 +84,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
     <Icon name="plus" /> Invite someone
   </button>;
   const calendar = today
-    ? <MonthCalendar today={today} events={(alternateMonth ? otherMonth.data : upcoming.data) ?? []}
+    ? <MonthCalendar today={today} events={(alternateMonth ? otherMonth.data : upcoming.data) ?? []} showRosterStatus={user.isAdmin}
         onSelect={date => navigate('Schedule', date, team)} onMonthChange={setOverviewMonth} />
     : <div className="panel empty-state" role="status">
         {failed ? <>Calendar unavailable. <button className="text-button" onClick={() => retry()}>Retry calendar</button></>
@@ -132,7 +132,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
             <div><div className="panel-kicker">UP NEXT</div><h2>Upcoming schedule</h2></div>
             <button className="text-button" onClick={() => navigate('Schedule')}>View schedule <Icon name="arrow" /></button>
           </div>
-          {upcomingServices?.slice(0, 5).map(item => <OccurrenceRow key={item.id} item={item}
+          {upcomingServices?.slice(0, 5).map(item => <OccurrenceRow key={item.id} item={item} showRosterStatus={user.isAdmin}
             onOpen={() => navigate('Schedule', item.date)} />)}
           {today && (upcoming.isError ? <p className="empty-state" role="alert">Schedule unavailable. <button className="text-button" onClick={() => upcoming.refetch()}>Try again</button></p>
             : upcoming.isPending ? <p className="empty-state" role="status">Loading services…</p>

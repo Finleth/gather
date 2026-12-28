@@ -4,13 +4,14 @@ import type { Slot } from '../_services/types';
 import type { ScheduledEvent } from './types';
 import { Icon } from '../_components/Icon';
 import { Avatar } from '../_people/Avatar';
-import { monthDate, dateLabel, eventStaffing } from './schedule';
-import { CalendarDates } from './CalendarDates';
+import { monthDate, dateLabel, eventStaffing, rosterStatusLabels, rosterStatuses, type RosterStatus } from './schedule';
+import { CalendarDates, type CalendarMarker } from './CalendarDates';
 
-export function MonthCalendar({ today, selectedDate, events, onSelect, onMonthChange }: {
+export function MonthCalendar({ today, selectedDate, events, showRosterStatus, onSelect, onMonthChange }: {
   today: string;
   selectedDate?: string;
-  events: readonly Pick<ScheduledEvent, 'date'>[];
+  events: readonly { date: string; status?: RosterStatus }[];
+  showRosterStatus?: boolean;
   onSelect: (date: string) => void;
   onMonthChange?: (monthStart: string) => void;
 }) {
@@ -19,7 +20,22 @@ export function MonthCalendar({ today, selectedDate, events, onSelect, onMonthCh
   const [cursor, setCursor] = useState<{ base: string; date: string }>();
   const focusedDate = cursor?.base === baseDate ? cursor.date : baseDate;
   const month = focusedDate;
-  const scheduledDays = new Set(events.map(event => event.date));
+  const monthStart = monthDate(month, 0);
+  const monthEnd = monthDate(month, 1, 0);
+  const scheduledDays = new Map<string, Set<CalendarMarker>>();
+  const visibleMarkers = new Set<CalendarMarker>();
+  for (const event of events) {
+    if (event.date < monthStart || event.date > monthEnd) continue;
+    const marker = showRosterStatus && event.status ? event.status : 'scheduled';
+    const markers = scheduledDays.get(event.date) ?? new Set<CalendarMarker>();
+    markers.add(marker);
+    scheduledDays.set(event.date, markers);
+    visibleMarkers.add(marker);
+  }
+  const legend: CalendarMarker[] = showRosterStatus
+    ? rosterStatuses.filter(status => status !== 'canceled' || visibleMarkers.has(status))
+    : ['scheduled'];
+  if (showRosterStatus && visibleMarkers.has('scheduled')) legend.push('scheduled');
 
   function changeMonth(offset: number) {
     const next = monthDate(month, offset);
@@ -49,7 +65,12 @@ export function MonthCalendar({ today, selectedDate, events, onSelect, onMonthCh
           onMonthChange?.(monthDate(date, 0));
         }} onSelect={onSelect} />
       <div className="calendar-legend">
-        <span><i className="size-[5px] rounded-full bg-[#c28b69]" /> Service scheduled</span>
+        <div className="calendar-legend-markers">
+          {legend.map(marker => <span key={marker}>
+            <span className="schedule-status-marker" data-status={marker} aria-hidden="true" />
+            {marker === 'scheduled' ? 'Service scheduled' : rosterStatusLabels[marker]}
+          </span>)}
+        </div>
         <button onClick={() => onSelect(today)}>
           {selectedDate ? 'Today' : <>Open calendar <Icon name="arrow" /></>}
         </button>
@@ -60,12 +81,35 @@ export function MonthCalendar({ today, selectedDate, events, onSelect, onMonthCh
 
 export function EventRow({ event, people, slot, status, onClick }: {
   event: ScheduledEvent; people: Pick<Person, 'id' | 'name' | 'initials' | 'color'>[];
-  slot?: Slot; status?: 'Draft' | 'Canceled'; onClick: () => void;
+  slot?: Slot; status?: RosterStatus; onClick: () => void;
 }) {
   const staffing = eventStaffing(event, slot);
-  const assigned = people.length === 0 ? 'Unassigned' : people.length === 1 ? people[0].name : `${people.length} assigned`;
+  const assigned = !status && people.length === 0 ? 'Unassigned' : people.length === 1 ? people[0].name : `${people.length} assigned`;
   const details = event.segments
     ? `${event.time} · ${event.oneOff ? 'One-off service · ' : ''}${event.segments.length} ${event.segments.length === 1 ? 'segment' : 'segments'}`
     : `${event.time} · ${staffing.mode === 'all' ? 'All available' : `${staffing.count} needed`}`;
-  return <button className={`event-row ${event.segments ? 'service-event-row' : ''}`} onClick={onClick}><span className="event-date flex flex-col items-center gap-0.5"><strong>{dateLabel(event.date, { day: '2-digit' })}</strong><small>{dateLabel(event.date, { month: 'short' }).toUpperCase()}</small></span><span className="event-marker rounded-sm" style={{ background: slot?.color ?? '#b88361' }} /><span className="event-info flex min-w-0 flex-1 flex-col gap-1"><strong>{event.title}</strong><small>{details}{status && ` · ${status}`}</small></span><span className="assigned-person assigned-group"><span className="assigned-avatars" aria-hidden="true">{people.slice(0, 3).map(person => <Avatar key={person.id} person={person} size="small" />)}</span><span>{assigned}</span></span><span className="event-open"><Icon name="arrow" /></span></button>;
+  return <button className={`event-row ${event.segments ? 'service-event-row' : ''}`} onClick={onClick}>
+    <span className="event-date flex flex-col items-center gap-0.5">
+      <strong>{dateLabel(event.date, { day: '2-digit' })}</strong>
+      <small>{dateLabel(event.date, { month: 'short' }).toUpperCase()}</small>
+    </span>
+    <span className="event-marker rounded-sm" style={{ background: slot?.color ?? '#b88361' }} />
+    <span className="event-info flex min-w-0 flex-1 flex-col gap-1">
+      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <strong>{event.title}</strong>
+        {status && <span className="event-status" data-status={status}>
+          <span className="schedule-status-marker" data-status={status} aria-hidden="true" />
+          {rosterStatusLabels[status]}
+        </span>}
+      </span>
+      <small>{details}</small>
+    </span>
+    <span className="assigned-person assigned-group">
+      <span className="assigned-avatars" aria-hidden="true">
+        {people.slice(0, 3).map(person => <Avatar key={person.id} person={person} size="small" />)}
+      </span>
+      <span>{assigned}</span>
+    </span>
+    <span className="event-open"><Icon name="arrow" /></span>
+  </button>;
 }

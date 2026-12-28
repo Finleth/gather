@@ -1,5 +1,8 @@
 import { useId, useLayoutEffect, useRef, type KeyboardEvent } from 'react';
-import { fullDate, monthDate, weekdays } from './schedule';
+import { fullDate, monthDate, rosterStatusLabels, rosterStatuses, weekdays, type RosterStatus } from './schedule';
+
+export type CalendarMarker = RosterStatus | 'scheduled';
+const calendarMarkers: CalendarMarker[] = [...rosterStatuses, 'scheduled'];
 
 export type CalendarDateState = {
   pressed: boolean;
@@ -11,7 +14,7 @@ export function CalendarDates({ today, focusedDate, selectedDate, scheduledDays,
   today: string;
   focusedDate: string;
   selectedDate?: string;
-  scheduledDays?: Set<string>;
+  scheduledDays?: ReadonlyMap<string, ReadonlySet<CalendarMarker>>;
   onFocusDate: (date: string) => void;
   onSelect: (date: string) => void;
   focusOnOpen?: boolean;
@@ -58,11 +61,15 @@ export function CalendarDates({ today, focusedDate, selectedDate, scheduledDays,
       {Array.from({ length: days }, (_, index) => {
         const day = index + 1;
         const date = monthDate(focusedDate, 0, day);
-        const scheduled = scheduledDays?.has(date);
+        const statuses = scheduledDays?.get(date);
+        const markers = statuses ? calendarMarkers.filter(status => statuses.has(status)) : [];
         const focused = date === focusedDate;
         const state = dateState?.(date);
+        const label = [fullDate.format(new Date(date)),
+          ...markers.map(marker => marker === 'scheduled' ? 'service scheduled' : rosterStatusLabels[marker]),
+          state?.label].filter(Boolean).join(', ');
         return <button type="button" key={date}
-          aria-label={fullDate.format(new Date(date)) + (scheduled ? ', service scheduled' : '') + (state?.label ? `, ${state.label}` : '')}
+          aria-label={label}
           aria-current={date === today ? 'date' : undefined}
           aria-pressed={state?.pressed ?? (selectedDate ? date === selectedDate : undefined)}
           data-range={state?.range}
@@ -74,7 +81,9 @@ export function CalendarDates({ today, focusedDate, selectedDate, scheduledDays,
           onKeyDown={event => moveDate(event, date)}
           onClick={() => onSelect(date)}
         >
-          {day}{scheduled && <i />}
+          {day}{markers.length > 0 && <span className="calendar-day-markers" aria-hidden="true">
+            {markers.map(marker => <span key={marker} className="schedule-status-marker" data-status={marker} />)}
+          </span>}
         </button>;
       })}
     </div>

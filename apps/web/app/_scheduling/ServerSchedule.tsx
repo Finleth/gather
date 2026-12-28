@@ -9,7 +9,7 @@ import { EventRow, MonthCalendar } from './Calendar';
 import { DatedServiceForm, type DatedServiceMode } from './DatedServiceForm';
 import { GenerateScheduleDialog } from './GenerateScheduleDialog';
 import { PublishScheduleDialog, rosterError } from './PublishScheduleDialog';
-import { formatTimeInputValue, fullDate, monthDate, timeInMinutes } from './schedule';
+import { formatTimeInputValue, fullDate, monthDate, rosterStatusLabels, timeInMinutes } from './schedule';
 import type { EventSegment, ScheduledEvent } from './types';
 
 export function useSchedule(user: ActiveAccount, from: string, to: string, enabled: boolean) {
@@ -29,7 +29,9 @@ function displayTime(time: string, offset = 0) {
   return day === 0 ? label : label + (day < 0 ? ' previous day' : day === 1 ? ' next day' : ` +${day} days`);
 }
 
-export function OccurrenceRow({ item, onOpen }: { item: OccurrenceView; onOpen: () => void }) {
+export function OccurrenceRow({ item, showRosterStatus, onOpen }: {
+  item: OccurrenceView; showRosterStatus: boolean; onOpen: () => void;
+}) {
   const roster = new Map(item.segments.flatMap(segment => segment.people).map(person => [person.id, person]));
   const people = [...roster.values()].map(person => ({
     id: person.id, name: person.firstName + ' ' + person.lastName,
@@ -44,7 +46,8 @@ export function OccurrenceRow({ item, onOpen }: { item: OccurrenceView; onOpen: 
     id: item.id, date: item.date, time: displayTime(item.time), title: item.name, segments,
     oneOff: item.originalDate === null, personIds: people.map(person => person.id),
   };
-  return <EventRow event={event} people={people} status={item.status === 'draft' ? 'Draft' : item.status === 'canceled' ? 'Canceled' : undefined} onClick={onOpen} />;
+  const status = showRosterStatus || item.status === 'canceled' ? item.status : undefined;
+  return <EventRow event={event} people={people} status={status} onClick={onOpen} />;
 }
 
 function OccurrenceDetails({ item, admin, teams, close, refresh }: {
@@ -126,9 +129,7 @@ function OccurrenceDetails({ item, admin, teams, close, refresh }: {
   return <PreviewDialog headingId={heading} onClose={close} busy={busy}>
     <div className="modal-icon mint"><Icon name="calendar" /></div>
     <h2 id={heading} ref={dialogHeading} tabIndex={-1}>{item.name}</h2>
-    <p className="modal-intro">{fullDate.format(new Date(item.date))} · {displayTime(item.time)} · {{
-      unassigned: 'Unassigned', draft: 'Draft', published: 'Published', canceled: 'Canceled',
-    }[item.status]}</p>
+    <p className="modal-intro">{fullDate.format(new Date(item.date))} · {displayTime(item.time)} · {rosterStatusLabels[item.status]}</p>
     <ul className="m-0 list-none border-t border-line p-0" aria-label="Service segments">
       {item.segments.map(segment => <li className="service-role-row occurrence-segment-row" key={segment.id}>
         <span className="service-role-time">{displayTime(item.time, segment.startOffsetMinutes)}</span>
@@ -261,14 +262,14 @@ export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }
     {teams.isError && <p role="alert">Unable to load teams. <button className="text-button" onClick={() => teams.refetch()}>Retry teams</button></p>}
     {calendar.isError && monthStart !== selectedMonth && <p role="alert">Unable to load this month. <button className="text-button" onClick={() => calendar.refetch()}>Retry calendar</button></p>}
     <div className="schedule-layout">
-      <MonthCalendar today={today} selectedDate={date} events={filtered(calendar.data)} onSelect={onSelect}
+      <MonthCalendar today={today} selectedDate={date} events={filtered(calendar.data)} showRosterStatus={viewer.isAdmin} onSelect={onSelect}
         onMonthChange={start => setMonth(current => current?.date === date && current.start === start ? current : { date, start })} />
       <section className="panel schedule-full" aria-labelledby="schedule-day">
         <div aria-live="polite">
           {daily.data && <div className="panel-kicker">{visible.length} {visible.length === 1 ? 'SERVICE' : 'SERVICES'}</div>}
           <h2 id="schedule-day">{fullDate.format(new Date(date))}</h2>
         </div>
-        {visible.map(item => <OccurrenceRow key={item.id} item={item}
+        {visible.map(item => <OccurrenceRow key={item.id} item={item} showRosterStatus={viewer.isAdmin}
           onOpen={() => setDetails(daily.data?.find(service => service.id === item.id))} />)}
         {daily.isError ? <p role="alert" className="empty-state">Unable to load the schedule. <button className="text-button" onClick={() => daily.refetch()}>Try again</button></p>
           : daily.isPending ? <p role="status" className="empty-state">Loading services…</p>
