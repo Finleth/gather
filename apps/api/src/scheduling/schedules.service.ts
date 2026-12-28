@@ -8,6 +8,7 @@ import { occurrences, scheduleGenerationRequests } from '../database/schema';
 import { lockAdminWorkspace } from '../database/workspace-lock';
 import { ServicesService } from '../services/services.service';
 import { projectedViews, resolveOccurrence, toScheduleTemplates } from './calendar-occurrences';
+import { readServingCommitments } from './serving-commitments';
 import { addDatedSegment, changeDatedService } from './dated-services';
 import { projectOccurrences } from './generate-drafts';
 import { fingerprint, planGeneration } from './generation-state';
@@ -33,6 +34,10 @@ export class SchedulesService {
         .sort((left, right) => (left.date + left.time + left.id).localeCompare(right.date + right.time + right.id));
       return { items };
     }, snapshot);
+  }
+
+  async commitments(userId: string, date: string) {
+    return this.database.db.transaction(tx => readServingCommitments(tx, userId, date), snapshot);
   }
 
   private resolve(tx: Transaction, id: string) {

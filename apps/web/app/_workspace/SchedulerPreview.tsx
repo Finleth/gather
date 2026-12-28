@@ -12,6 +12,7 @@ import { Avatar } from '../_people/Avatar';
 import { PersonEventBadges, PeopleDirectory } from '../_people/PeopleDirectory';
 import { PreviewTeams, TeamForm } from '../_teams/PreviewTeams';
 import { PreviewSchedule } from '../_scheduling/PreviewSchedule';
+import { PreviewCommitments } from '../_scheduling/TodayCommitments';
 import { ServicesView } from '../_services/ServicesView';
 import { profilePath } from '../_people/PersonProfileLayout';
 import { ParticipationEditor } from '../_availability/ParticipationEditor';
@@ -271,6 +272,7 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
             : <p role="status" className="empty-state">Loading profile…</p>) : <>
           {section === 'Overview' && <>
             <div className="page-heading"><div><div className="eyebrow">{today && fullDate.format(new Date(today)).toUpperCase()}</div><h1>Good morning, {viewer.firstName} <span aria-hidden="true">✦</span></h1><p>Here’s what’s coming up.</p></div><button className="button primary" onClick={() => setModal('generate')}><Icon name="calendar" /> Generate schedule</button></div>
+            <PreviewCommitments userId={viewer.id} events={events} slots={slots} teams={workspaceTeams} />
             <div className="summary-grid">
               <div className="stat-card"><div className="stat-top"><span>Active people</span><span className="stat-icon green"><Icon name="people" /></span></div><div className="stat-value">{people.filter(person => person.active).length}<small> people</small></div><div className="stat-foot"><span className="tiny-avatars">{people.slice(0, 4).map(person => <Avatar key={person.id} person={person} size="small" />)}</span><span>Ready to be scheduled</span></div></div>
               <div className="stat-card"><div className="stat-top"><span>Upcoming events</span><span className="stat-icon peach"><Icon name="calendar" /></span></div><div className="stat-value">{nextEvents.length}<small> this month</small></div><div className="stat-foot"><span className="stat-note">Next up</span><strong>{nextEvents[0] ? dateLabel(nextEvents[0].date, { month: 'short', day: 'numeric' }) : '—'}</strong></div></div>

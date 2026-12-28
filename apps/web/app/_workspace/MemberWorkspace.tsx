@@ -8,6 +8,7 @@ import { DirectoryIdentity, ServerPeopleDirectory, usePeopleDirectory } from '..
 import { MonthCalendar } from '../_scheduling/Calendar';
 import { fullDate, monthDate } from '../_scheduling/schedule';
 import { OccurrenceRow, ServerSchedule, useSchedule } from '../_scheduling/ServerSchedule';
+import { ServerCommitments } from '../_scheduling/TodayCommitments';
 import { ServerServices } from '../_services/ServerServices';
 import { useChurchDate } from '../_settings/useChurchDate';
 import { ServerTeams } from '../_teams/ServerTeams';
@@ -41,7 +42,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
   const pending = useApprovals(user.id, 'pending', user.isAdmin);
   const count = pending.data?.length;
   const showCalendar = !settings && !profile && (section === 'Overview' || section === 'Schedule');
-  const { today, failed, retry } = useChurchDate(user.id, showCalendar);
+  const { today, timezone, now, failed, retry } = useChurchDate(user.id, showCalendar);
   const directory = usePeopleDirectory(user, !settings && !profile && (section === 'Overview' || section === 'People'));
   const activePeople = directory.isError ? undefined : directory.data?.items.filter(person => person.status === 'active');
   const upcomingFrom = today ? monthDate(today, 0) : '';
@@ -119,6 +120,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
         </div>
         {invite}
       </div>
+      <ServerCommitments userId={user.id} today={today} now={now} timezone={timezone} dateFailed={failed} retryDate={retry} />
       <div className="summary-grid">
         <Summary title="Active people" value={activePeople?.length} icon="people" color="green" action="View directory" onClick={() => navigate('People')} />
         <Summary title="Upcoming events" value={upcomingCount} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />

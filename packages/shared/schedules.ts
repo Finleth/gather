@@ -67,6 +67,10 @@ export const occurrenceView = z.strictObject({
   segments: z.array(datedSegment),
 });
 export const schedulesList = z.strictObject({ items: z.array(occurrenceView) });
+export const servingCommitments = z.strictObject({ items: z.array(z.strictObject({
+  id: z.uuid(), name: z.string(), serviceName: z.string(), teamName: z.string(),
+  startAt: z.iso.datetime(), endAt: z.iso.datetime(), serviceEndAt: z.iso.datetime(),
+})) });
 export const scheduleGenerationPreview = z.strictObject({
   wouldCreate: nonnegative, wouldUpdate: nonnegative, skippedPublished: nonnegative, skippedExceptions: nonnegative,
   shortages: z.array(z.strictObject({
@@ -89,3 +93,4 @@ export type ScheduleGeneration = z.infer<typeof scheduleGeneration>;
 export type ScheduleGenerationPreview = z.infer<typeof scheduleGenerationPreview>;
 export type ScheduleGenerationSaved = z.infer<typeof scheduleGenerationSaved>;
 export type OccurrenceView = z.infer<typeof occurrenceView>;
+export type ServingCommitment = z.infer<typeof servingCommitments>['items'][number];

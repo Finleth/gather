@@ -31,6 +31,40 @@ describe('Home page', () => {
     expect(screen.queryByText(/all teams|across (your )?teams/i)).not.toBeInTheDocument();
   });
 
+  it('shows the demo viewer’s remaining segments for today', () => {
+    const date = '2027-02-01';
+    jest.useFakeTimers({ now: new Date(`${date}T10:02:30`) });
+    const teamId = 'music';
+    localStorage.setItem('community-scheduler-v8-people', JSON.stringify([
+      { id: 'admin', name: 'Jordan Rivera', teams: [teamId], active: true, blackouts: [], slots: [] },
+      { id: 'example', name: 'Alex Morgan', teams: [teamId], active: true, blackouts: [], slots: [] },
+    ]));
+    const segment = (id: string, title: string, time: string, personId = 'admin') => ({
+      id, title, time, teamId, personIds: [personId], staffing: { mode: 'count', count: 1 },
+    });
+    localStorage.setItem('community-scheduler-v9-events', JSON.stringify([
+      { id: 'today-service', title: 'Today’s service', date, time: '9:00 AM', oneOff: true, personIds: [], segments: [
+        segment('one', 'Sound check', '10:00 AM'), segment('two', 'Opening music', '10:15 AM'),
+        segment('four', 'Someone else’s part', '10:30 AM', 'example'),
+      ] },
+      { id: 'early-service', title: 'Earlier service', date, time: '9:45 AM', oneOff: true, personIds: [],
+        segments: [segment('three', 'Early setup', '9:45 AM')] },
+      { id: 'later-service', title: 'Tomorrow’s service', date: '2027-02-02', time: '10:00 AM', oneOff: true, personIds: [],
+        segments: [segment('five', 'Tomorrow’s opening', '10:00 AM')] },
+    ]));
+    render(<Home />);
+    const agenda = within(screen.getByRole('region', { name: /today’s commitments/i }));
+    expect(agenda.getAllByRole('listitem')).toHaveLength(2);
+    expect(agenda.getAllByRole('listitem')[0]).toHaveTextContent('Sound check');
+    expect(agenda.getAllByRole('listitem')[1]).toHaveTextContent('Opening music');
+    act(() => { jest.advanceTimersByTime(150_000); });
+    expect(agenda.getByText('Sound check')).toBeVisible();
+    act(() => { jest.advanceTimersByTime(15 * 60_000); });
+    expect(agenda.getByText('Opening music')).toBeVisible();
+    act(() => { jest.advanceTimersByTime(15 * 60_000); });
+    expect(agenda.getByText('No more commitments today.')).toBeVisible();
+  });
+
   it('uses a distinct three-person Teams icon in navigation and team cards', async () => {
     const user = userEvent.setup();
     render(<Home />);

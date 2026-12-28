@@ -13,6 +13,7 @@ import { bootstrapAdmin } from '../src/accounts/bootstrap';
 import { DatabaseService } from '../src/database/database.service';
 import { databaseUrl } from '../src/database/database-url';
 import { segmentPreferences, teamMembers, unavailableDates, users } from '../src/database/schema';
+import { SchedulesService } from '../src/scheduling/schedules.service';
 
 const origin = 'http://localhost:3000';
 const headers = { Origin: origin, 'X-Gather-Request': '1' };
@@ -61,7 +62,7 @@ describe('Persisted draft scheduling', () => {
         values ('Legacy', 'Member', 'legacy@example.test', 'legacy-roster', 'active', now());
         insert into occurrences (local_date, local_start_time, timezone, name, status, published_at)
         values ('2020-01-05', '10:00', 'America/Los_Angeles', 'Legacy draft', 'draft', null),
-          ('2020-01-12', '10:00', 'America/Los_Angeles', 'Legacy published', 'published', now()),
+          ('2020-01-12', '23:59', 'America/Los_Angeles', 'Legacy published', 'published', now()),
           ('2020-01-19', '10:00', 'America/Los_Angeles', 'Legacy canceled', 'canceled', now());
         insert into occurrence_segments (occurrence_id, team_id, name, start_offset_min, end_offset_min, staffing_mode, target_count)
         select o.id, t.id, 'Welcome', 0, 5, 'count', 1 from occurrences o cross join teams t where t.short_name = 'Hospitality';
@@ -69,6 +70,12 @@ describe('Persisted draft scheduling', () => {
         select s.id, u.id, 'manual', case when o.name = 'Legacy canceled' then now() end,
           case when o.name = 'Legacy canceled' then 'manual' end
         from occurrence_segments s join occurrences o on s.occurrence_id = o.id cross join users u where u.google_sub = 'legacy-roster';
+        insert into occurrence_segments (occurrence_id, team_id, name, start_offset_min, end_offset_min, staffing_mode, target_count, canceled_at)
+        select o.id, t.id, segment.name, 5, segment.end_offset, 'count', 1, segment.canceled_at
+        from occurrences o cross join teams t cross join (values
+          ('Closing', 10, null::timestamptz), ('Canceled later segment', 20, now())
+        ) as segment(name, end_offset, canceled_at)
+        where o.name = 'Legacy published' and t.short_name = 'Hospitality';
       `);
       await migrate(db, { migrationsFolder: './drizzle' });
     } finally {
@@ -96,6 +103,17 @@ describe('Persisted draft scheduling', () => {
       { name: 'Legacy published', status: 'published', canceled: false, source: 'manual', removal_reason: null },
       { name: 'Legacy canceled', status: 'published', canceled: true, source: 'manual', removal_reason: 'manual' },
     ]);
+    const { rows: [legacy] } = await db.$client.query("select id from users where google_sub = 'legacy-roster'");
+    const schedules = app.get(SchedulesService);
+    const overnight = await schedules.commitments(legacy.id, '2020-01-12');
+    expect(overnight.items).toEqual([expect.objectContaining({
+      name: 'Welcome', startAt: '2020-01-13T07:59:00.000Z', endAt: '2020-01-13T08:04:00.000Z',
+      serviceEndAt: '2020-01-13T08:09:00.000Z',
+    })]);
+    await expect(schedules.commitments(legacy.id, '2020-01-13')).resolves.toEqual(overnight);
+    await expect(schedules.commitments(legacy.id, '2020-01-14')).resolves.toEqual({ items: [] });
+    await expect(schedules.commitments(legacy.id, '2020-01-05')).resolves.toEqual({ items: [] });
+    await expect(schedules.commitments(legacy.id, '2020-01-19')).resolves.toEqual({ items: [] });
   });
 
   it('previews, saves, and reloads isolated drafts with stable IDs and assignment history', async () => {
@@ -108,6 +126,9 @@ describe('Persisted draft scheduling', () => {
     await admin.post('/api/auth/login').set(headers).send({ username: 'scheduleadmin', password }).expect(200);
     await member.post('/api/auth/login').set(headers).send({ username: 'volunteer', password }).expect(200);
     await request(app.getHttpServer()).get('/api/schedules?' + range).expect(401);
+    const commitments = '/api/me/commitments?date=' + date;
+    await request(app.getHttpServer()).get(commitments).expect(401);
+    await member.get('/api/me/commitments?date=2027-02-30').expect(400);
     await member.get('/api/schedules?' + range + '&includeDrafts=true').expect(403);
     await member.post('/api/schedules/generate').set(headers).send({ ...generation, previewOnly: true }).expect(403);
     await admin.get('/api/schedules?from=2027-02-30&to=2027-03-01').expect(400);
@@ -161,15 +182,23 @@ describe('Persisted draft scheduling', () => {
     const memberDraft = (await member.get(path).expect(200)).body;
     expect(memberDraft.status).toBe('unassigned');
     expect(memberDraft.segments.every((item: { people: unknown[] }) => !item.people.length)).toBe(true);
+    await member.get(commitments).expect(200, { items: [] });
     await member.post(path + '/publish').set(headers).send({ expectedRevision: draft.revision }).expect(403);
     const { revision: publishedRevision } = (await admin.post(path + '/publish').set(headers)
       .send({ expectedRevision: draft.revision }).expect(200)).body;
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people)
       .toEqual([{ id: volunteer.id, firstName: 'Alex', lastName: 'Lee' }]);
+    const publishedCommitments = (await member.get(commitments).expect(200)).body;
+    expect(publishedCommitments.items).toEqual([expect.objectContaining({
+      name: 'Prelude', serviceName: calendarService.name, teamName: 'Music team',
+      startAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), endAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
+    })]);
+    await admin.get(commitments).expect(200, { items: [] });
     const { id: preludeId } = draft.segments.find((item: { name: string }) => item.name === 'Prelude');
     const edited = (await admin.patch(path + '/segments/' + preludeId + '/assignments').set(headers)
       .send({ expectedRevision: publishedRevision, userIds: [] }).expect(200)).body;
     expect(edited.status).toBe('draft');
+    await member.get(commitments).expect(200, publishedCommitments);
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people).toHaveLength(1);
     const discarded = (await admin.post(path + '/discard-draft').set(headers).send({ expectedRevision: edited.revision }).expect(200)).body;
     expect(discarded.status).toBe('published');
@@ -180,6 +209,7 @@ describe('Persisted draft scheduling', () => {
     await admin.post('/api/schedules/publish').set(headers)
       .send({ from: date, to: date, occurrences: [{ id: draft.id, revision: revised.revision }] }).expect(200);
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people).toEqual([]);
+    await member.get(commitments).expect(200, { items: [] });
     expect((await db.$client.query("select count(*) from rosters where status = 'superseded'")).rows[0].count).toBe('1');
     expect((await db.$client.query("select count(*) from rosters where status = 'discarded'")).rows[0].count).toBe('2');
     expect((await db.$client.query(

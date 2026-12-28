@@ -66,7 +66,10 @@ function OccurrenceDetails({ item, admin, teams, close, refresh }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const canEdit = admin && item.status !== 'canceled';
+  const canceled = item.status === 'canceled';
+  const canEdit = admin && !canceled;
+  const showActions = !edit && !serviceEdit;
+  const lifecycleAction = canceled ? 'restore' : 'cancel';
   const path = 'occurrences/' + item.id;
   const segment = item.segments.find(item => item.id === edit?.segmentId);
   const candidatePath = path + '/segments/' + edit?.segmentId;
@@ -103,6 +106,13 @@ function OccurrenceDetails({ item, admin, teams, close, refresh }: {
     }
   }
 
+  function openServiceForm(mode: DatedServiceMode, trigger: HTMLButtonElement) {
+    serviceTrigger.current = trigger;
+    setError('');
+    setNotice('');
+    setServiceEdit(mode);
+  }
+
   function closeServiceForm() {
     setServiceEdit(undefined);
     requestAnimationFrame(() => (serviceTrigger.current?.isConnected ? serviceTrigger.current : dialogHeading.current)?.focus());
@@ -127,9 +137,21 @@ function OccurrenceDetails({ item, admin, teams, close, refresh }: {
   }
 
   return <PreviewDialog headingId={heading} onClose={close} busy={busy}>
-    <div className="modal-icon mint"><Icon name="calendar" /></div>
-    <h2 id={heading} ref={dialogHeading} tabIndex={-1}>{item.name}</h2>
-    <p className="modal-intro">{fullDate.format(new Date(item.date))} · {displayTime(item.time)} · {rosterStatusLabels[item.status]}</p>
+    <header className="mb-4">
+      <div className="modal-icon mint"><Icon name="calendar" /></div>
+      <h2 id={heading} className="wrap-anywhere" ref={dialogHeading} tabIndex={-1}>{item.name}</h2>
+      <p className="modal-intro">{fullDate.format(new Date(item.date))} · {displayTime(item.time)} · {rosterStatusLabels[item.status]}</p>
+      {canEdit && <div role="group" aria-label="Service editing" hidden={!showActions || confirmDiscard}>
+        <div className="mt-3 flex flex-wrap gap-2">
+          <button type="button" className="button secondary small-button" disabled={busy} onClick={event => openServiceForm('details', event.currentTarget)}>
+            <Icon name="edit" /> Edit service
+          </button>
+          <button type="button" className="button secondary small-button" disabled={busy} onClick={event => openServiceForm('segment', event.currentTarget)}>
+            <Icon name="plus" /> Add segment
+          </button>
+        </div>
+      </div>}
+    </header>
     <ul className="m-0 list-none border-t border-line p-0" aria-label="Service segments">
       {item.segments.map(segment => <li className="service-role-row occurrence-segment-row" key={segment.id}>
         <span className="service-role-time">{displayTime(item.time, segment.startOffsetMinutes)}</span>
@@ -145,7 +167,7 @@ function OccurrenceDetails({ item, admin, teams, close, refresh }: {
               setNotice('');
               setEdit({ segmentId: segment.id, selected: segment.people.map(person => person.id) });
             }}>Edit assignments</button>}
-          <p>{segment.canceled || item.status === 'canceled' ? 'Canceled'
+          <p>{segment.canceled || canceled ? 'Canceled'
             : segment.staffing.mode === 'all' ? `${segment.people.length} assigned · All available`
               : `${segment.people.length} of ${segment.staffing.count} assigned`}</p>
         </div>
@@ -182,24 +204,23 @@ function OccurrenceDetails({ item, admin, teams, close, refresh }: {
       </div>
     </form>}
     {serviceEdit && <DatedServiceForm item={item} mode={serviceEdit} teams={teams} busy={busy} close={closeServiceForm} save={saveService} />}
-    {admin && !edit && !serviceEdit && !confirmDiscard && <div className="mt-4 flex flex-wrap gap-2">
-      {(item.status === 'canceled' ? ['restore'] as const : ['details', 'segment', 'cancel'] as const).map(mode =>
-        <button className="button secondary" key={mode} disabled={busy} onClick={event => {
-          serviceTrigger.current = event.currentTarget;
-          setError('');
-          setNotice('');
-          setServiceEdit(mode);
-        }}>{mode === 'details' ? 'Edit service' : mode === 'segment' ? 'Add segment' : mode === 'cancel' ? 'Cancel service' : 'Restore service'}</button>)}
-    </div>}
-    {canEdit && item.status === 'draft' && !edit && !serviceEdit && <div className="mt-4 flex flex-wrap justify-end gap-2">
+    {admin && <div role="group" aria-label="Service and roster actions" hidden={!showActions} className="occurrence-footer mt-4 border-t border-line pt-4">
       {confirmDiscard ? <>
-        <p className="w-full">Discard the unpublished assignments for this service?</p>
-        <button className="button secondary" disabled={busy} onClick={() => setConfirmDiscard(false)}>Keep draft</button>
-        <button className="button danger" disabled={busy} onClick={() => mutate('/discard-draft', 'Draft discarded.')}>Confirm discard</button>
-      </> : <>
-        <button className="button secondary" disabled={busy} onClick={() => setConfirmDiscard(true)}>Discard draft</button>
-        <button className="button primary" disabled={busy} onClick={() => mutate('/publish', 'Roster published.')}>Publish roster</button>
-      </>}
+        <p className="mt-0 mb-2">Discard the unpublished assignments for this service?</p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmDiscard(false)}>Keep draft</button>
+          <button type="button" className="button danger" disabled={busy} onClick={() => mutate('/discard-draft', 'Draft discarded.')}>Confirm discard</button>
+        </div>
+      </> : <div className="occurrence-footer-actions flex flex-wrap items-center gap-2">
+        <button type="button" key={lifecycleAction} className={`button ${canceled ? 'secondary' : 'danger-outline'}`} disabled={busy}
+          onClick={event => openServiceForm(lifecycleAction, event.currentTarget)}>
+          {canceled ? 'Restore service' : 'Cancel service'}
+        </button>
+        {item.status === 'draft' && <div className="occurrence-roster-actions">
+          <button type="button" className="button secondary" disabled={busy} onClick={() => setConfirmDiscard(true)}>Discard draft</button>
+          <button type="button" className="button primary" disabled={busy} onClick={() => mutate('/publish', 'Roster published.')}>Publish roster</button>
+        </div>}
+      </div>}
     </div>}
     {error && <p role="alert" className="mt-3">{error}</p>}
     <p role="status">{notice}</p>

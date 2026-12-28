@@ -296,6 +296,45 @@ it('preserves the password change confirmation when notifying other tabs', async
   }
 });
 
+it.each([false, true])('shows commitment start times and keeps them until their service ends (admin: %s)', async isAdmin => {
+  jest.useFakeTimers({ now: new Date('2027-02-02T02:10:35Z') });
+  try {
+    const date = '2027-02-01';
+    const commitments = [
+      { id: eventBadges[2].id, name: 'Closing music', startAt: '2027-02-02T02:20:00.000Z', endAt: '2027-02-02T02:30:00.000Z', serviceEndAt: '2027-02-02T02:30:00.000Z' },
+      { id: eventBadges[0].id, name: 'Welcome table', startAt: '2027-02-02T02:00:00.000Z', endAt: '2027-02-02T02:11:00.000Z', serviceEndAt: '2027-02-02T02:30:00.000Z' },
+      { id: eventBadges[1].id, name: 'Room setup', startAt: '2027-02-02T01:45:00.000Z', endAt: '2027-02-02T02:10:00.000Z', serviceEndAt: '2027-02-02T02:10:00.000Z', serviceName: 'Earlier service' },
+    ].map(item => ({ serviceName: 'Evening service', teamName: 'Hospitality', ...item }));
+    http.mockImplementation(async path => {
+      if (path === '/api/settings') return reply({ timezone: 'America/Los_Angeles' });
+      if (path === '/api/people') return reply(isAdmin ? { canManageAccess: true, items: [] } : memberDirectory);
+      if (path === '/api/me/commitments?date=' + date) return reply({ items: commitments });
+      if (path.startsWith('/api/schedules?') || path.startsWith('/api/admin/approvals')) return reply({ items: [] });
+      return reply({ ...member, isAdmin });
+    });
+    render(<Dashboard />);
+    const region = await screen.findByRole('region', { name: /today’s commitments/i });
+    const agenda = within(region);
+    await agenda.findByText('Welcome table');
+    expect(region.compareDocumentPosition(screen.getByText('Active people')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(agenda.getAllByRole('listitem')).toHaveLength(2);
+    expect(agenda.getAllByRole('listitem')[0]).toHaveTextContent('Welcome table');
+    expect(agenda.getAllByRole('listitem')[1]).toHaveTextContent('Closing music');
+    expect(agenda.getAllByRole('listitem')[0]).toHaveTextContent('6:00 PM');
+    expect(agenda.getAllByRole('listitem')[0]).not.toHaveTextContent('6:11 PM');
+    expect(agenda.getAllByRole('listitem')[0]).toHaveTextContent('Evening service');
+    expect(agenda.getAllByRole('listitem')[0]).toHaveTextContent('Hospitality');
+
+    await act(async () => { jest.advanceTimersByTime(25_000); });
+    expect(agenda.getByText('Welcome table')).toBeVisible();
+    expect(agenda.getByText('Closing music')).toBeVisible();
+    await act(async () => { jest.advanceTimersByTime(19 * 60_000); });
+    expect(agenda.getByText('No more commitments today.')).toBeVisible();
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
 it('shows real unstaffed services to members without assignment controls', async () => {
   const user = userEvent.setup();
   const previewKey = 'community-scheduler-v8-people';
@@ -1513,6 +1552,21 @@ it('previews and saves generated drafts from the admin schedule and restores key
   expect(savedRow).toHaveTextContent('1 segment');
   await user.click(savedRow);
   const details = within(screen.getByRole('dialog', { name: 'Real Sunday service' }));
+  const segments = details.getByRole('list', { name: 'Service segments' });
+  const serviceEditing = details.getByRole('group', { name: 'Service editing' });
+  const footerActions = details.getByRole('group', { name: 'Service and roster actions' });
+  expect(serviceEditing.compareDocumentPosition(segments) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(segments.compareDocumentPosition(footerActions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(within(serviceEditing).getByRole('button', { name: 'Edit service' })).toBeEnabled();
+  const addSegment = within(serviceEditing).getByRole('button', { name: 'Add segment' });
+  expect(within(footerActions).getByRole('button', { name: 'Cancel service' })).toBeEnabled();
+  expect(within(footerActions).getByRole('button', { name: 'Discard draft' })).toBeEnabled();
+  expect(within(footerActions).getByRole('button', { name: 'Publish roster' })).toBeEnabled();
+  await user.click(addSegment);
+  expect(details.getByRole('heading', { name: 'Add dated segment' })).toHaveFocus();
+  expect(details.queryByRole('group', { name: 'Service and roster actions' })).toBeNull();
+  await user.click(details.getByRole('button', { name: 'Back' }));
+  await waitFor(() => expect(within(serviceEditing).getByRole('button', { name: 'Add segment' })).toHaveFocus());
   const prelude = details.getByRole('heading', { name: 'Prelude' }).parentElement!;
   expect(prelude).toContainElement(details.getByText('2 of 2 assigned'));
   const assignees = details.getByRole('list', { name: 'Assigned people' });

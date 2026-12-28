@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { datedSegmentCreate, datedServiceChange, occurrenceReference, publishRange, rosterEdit, rosterRevision, scheduleGeneration, scheduleQuery } from '@gather/shared';
+import { datedSegmentCreate, datedServiceChange, occurrenceReference, publishRange, rosterEdit, rosterRevision, scheduleGeneration, scheduleQuery, unavailableDate } from '@gather/shared';
 import { RequestGuard } from '../auth/request.guard';
 import { SessionService } from '../auth/session.service';
 import { SchedulesService } from './schedules.service';
@@ -17,6 +17,14 @@ export class SchedulesController {
     const input = scheduleQuery.safeParse(query);
     if (!input.success) throw new BadRequestException('Choose a valid schedule range and team.');
     return this.schedules.list(viewer.isAdmin, input.data);
+  }
+
+  @Get('me/commitments')
+  async commitments(@Req() req: Request, @Query('date') date: unknown) {
+    const viewer = await this.sessions.current(req, 'member');
+    const input = unavailableDate.safeParse(date);
+    if (!input.success) throw new BadRequestException('Choose a valid commitment date.');
+    return this.schedules.commitments(viewer.id, input.data);
   }
 
   @Get('occurrences/:id')

@@ -342,6 +342,12 @@ dialog.preview-dialog:has(.service-segments-editor) { width: min(680px, calc(100
 .modal-icon .avatar { @apply w-full h-full; }
 .modal-card h2 { margin: 7px 0 8px; color: #314137; font: 700 1.375rem/1.35 var(--font-heading); letter-spacing: -.5px; }
 .modal-intro { @apply m-0 text-sm; color: var(--color-soft); line-height: 1.6; }
+.occurrence-footer { container: occurrence-footer / inline-size; }
+.occurrence-footer-actions .button { padding-inline: 0.625rem; }
+.occurrence-roster-actions { @apply ml-auto flex flex-wrap justify-end gap-2; }
+@container occurrence-footer (max-width: 23.5rem) {
+  .occurrence-roster-actions { flex-basis: 100%; justify-content: flex-start; }
+}
 .modal-card [role=alert], .person-profile-fields [role=alert] { color: #953e2c; font-size: .875rem; margin: 0; }
 .modal-form { @apply grid gap-3.5 mt-[21px]; }
 .modal-form > label, .form-row label { @apply grid min-w-0 gap-[7px] text-sm font-bold; color: var(--color-soft); }
