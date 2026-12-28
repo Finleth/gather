@@ -206,4 +206,10 @@ export const notifications = pgTable('notifications', {
   relatedEntityId: uuid('related_entity_id').notNull(),
   dedupeKey: text('dedupe_key').unique().notNull(),
   visibleAt: instant('visible_at').defaultNow().notNull(), readAt: instant('read_at'),
-});
+  content: jsonb('content').$type<{ title: string; body: string }>(),
+  expiresAt: instant('expires_at'), dismissedAt: instant('dismissed_at'), batchId: uuid('batch_id'),
+}, t => [
+  check('notifications_window', sql`${t.expiresAt} is null or ${t.expiresAt} > ${t.visibleAt}`),
+  check('notifications_message', sql`${t.kind} <> 'message' or (${t.content} is not null and ${t.expiresAt} is not null)`),
+  index('notifications_recipient_entity').on(t.userId, t.relatedEntityId, t.visibleAt),
+]);

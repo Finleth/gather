@@ -152,8 +152,16 @@ button, a { touch-action: manipulation; }
 .account-serving-grid { @apply grid grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)] items-start gap-4 narrow:grid-cols-1; }
 .account-team-row { @apply flex items-center justify-between gap-2 py-3 border-b border-line; }
 .workspace .mobile-approvals { display: none; }
-.notification-button { @apply grid size-11 p-0 place-items-center cursor-pointer text-soft bg-transparent; border: 0; }
-.notification-panel { @apply fixed m-0 text-xs text-soft shadow-md; inset: 60px 44px auto auto; width: min(280px, calc(100% - 34px)); }
+.notification-button { @apply relative grid size-11 p-0 place-items-center cursor-pointer text-soft bg-transparent; border: 0; }
+.notification-count { @apply absolute top-0 right-0 grid min-w-5 h-5 px-1 place-items-center rounded-full text-xs font-bold text-white bg-primary; }
+.notification-panel { @apply fixed m-0 text-sm text-soft shadow-md; inset: 60px 44px auto auto; width: min(390px, calc(100% - 34px)); max-height: calc(100dvh - 84px); overflow-y: auto; }
+.notification-row { @apply flex items-center border-t border-line; }
+.notification-row[data-unread="true"] { @apply bg-mint; }
+.notification-open { @apply relative grid gap-1 grow min-w-0 py-3 pl-5 text-left bg-transparent cursor-pointer; border: 0; overflow-wrap: anywhere; }
+.notification-open strong { @apply text-ink; }
+.notification-row[data-unread="true"] strong::before { content: ""; @apply absolute top-5 left-1 size-2 rounded-full bg-primary; }
+.notification-row .icon-button { flex-shrink: 0; }
+.notification-row button:hover { color: var(--color-primary-hover); text-decoration: underline; }
 .approval-row .member-copy { overflow-wrap: anywhere; }
 .approvals-panel > p[role] { @apply text-xs px-5 text-soft; }
 .account-access-panel > p[role] { @apply text-xs px-5 text-soft; }

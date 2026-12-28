@@ -12,6 +12,7 @@ import { DatabaseService } from '../src/database/database.service';
 import { hash } from '@node-rs/argon2';
 import { eq } from 'drizzle-orm';
 import { users, accountTokens } from '../src/database/schema';
+import { stageInbox } from '../src/notifications/delivery-plan';
 import { databaseUrl } from '../src/database/database-url';
 
 const origin = 'http://localhost:3000';
@@ -127,8 +128,17 @@ describe('Account onboarding with independent cookie jars', () => {
     await applicant.get('/api/settings').expect(403);
     const { items } = (await staff.get('/api/admin/approvals').expect(200)).body;
     expect(items).toEqual([{ id: expect.any(String), firstName: 'Jo', lastName: 'Smith', email: member.email }]);
+    const inbox = '/api/notifications';
+    await request(app.getHttpServer()).get(inbox).expect(401);
+    await applicant.get(inbox).expect(403);
+    const review = (await staff.get(inbox).expect(200)).body.items;
+    expect(review).toEqual([expect.objectContaining({
+      title: 'New member request', body: expect.stringContaining('Jo Smith'), read: false, target: 'approvals',
+    })]);
+    expect(JSON.stringify(review)).not.toContain(member.email);
     const decide = (action: string) => staff.post(`/api/admin/approvals/${items[0].id}/${action}`).set(headers);
     await decide('decline').expect(200);
+    expect((await staff.get(inbox).expect(200)).body.items).toEqual([]);
     expect(send.mock.calls.at(-1)![1]).toEqual({ kind: 'declined' });
     await applicant.get('/api/me').expect(200, { status: 'declined' });
     await applicant.get('/api/settings').expect(403);
@@ -137,6 +147,17 @@ describe('Account onboarding with independent cookie jars', () => {
     await decide('approve').expect(409);
     await applicant.get('/api/settings').expect(200, { timezone: 'America/Los_Angeles' });
     await applicant.get('/api/admin/approvals').expect(403);
+    const notices = (await applicant.get(inbox).expect(200)).body.items;
+    expect(notices).toEqual([expect.objectContaining({ title: 'Account approved', read: false })]);
+    const [welcome] = notices;
+    expect(Date.parse(welcome.expiresAt) - Date.parse(welcome.visibleAt)).toBe(7 * 86400000);
+    const path = inbox + '/' + welcome.id;
+    await staff.post(path + '/dismiss').set(headers).expect(404);
+    await applicant.post(path + '/read').expect(403);
+    await applicant.post(path + '/read').set(headers).expect(204);
+    expect((await applicant.get(inbox)).body.items[0].read).toBe(true);
+    await applicant.post(path + '/dismiss').set(headers).expect(204);
+    expect((await applicant.get(inbox)).body.items).toEqual([]);
     const refreshed = await applicant.post('/api/auth/refresh').set(headers).expect(200);
     const cookieHeader = (response: request.Response) =>
       (response.headers['set-cookie'] as unknown as string[]).map(c => c.split(';')[0]).join('; ');
@@ -157,6 +178,38 @@ describe('Account onboarding with independent cookie jars', () => {
     await client.post('/api/auth/logout').set(headers).set('Cookie', cookies).expect(204);
     await client.get('/api/me').set('Cookie', cookies).expect(401);
   }, 20000);
+
+  it('limits timed messages and read-all to the recipient’s current visibility window', async () => {
+    const { db } = app.get(DatabaseService);
+    await migrate(db, { migrationsFolder: './drizzle' });
+    const [user] = await db.insert(users).values({
+      username: 'inbox', passwordHash: await hash(admin.password), firstName: 'Inbox', lastName: 'Test',
+      email: 'inbox@example.test', status: 'active', emailVerifiedAt: new Date(),
+    }).returning();
+    const viewer = request.agent(app.getHttpServer());
+    await viewer.post('/api/auth/login').set(headers).send({ username: 'inbox', password: admin.password }).expect(200);
+    const now = Date.now();
+    const timed = (key: string, start: number, end: number) => ({
+      userId: user.id, relatedEntityId: randomUUID(), dedupeKey: key, kind: 'message' as const,
+      content: { title: key, body: 'System message' },
+      visibleAt: new Date(now + start), expiresAt: new Date(now + end),
+    });
+    const current = timed('current', -60000, 60000);
+    await db.transaction(tx => stageInbox(tx, [
+      current, current, timed('expired', -120000, -60000), timed('future', 60000, 120000),
+    ]));
+    const inbox = '/api/notifications';
+    expect((await viewer.get(inbox).expect(200)).body.items).toEqual([
+      expect.objectContaining({ title: 'current', expiresAt: current.expiresAt.toISOString() }),
+    ]);
+    await viewer.post(inbox + '/read-all').set(headers).expect(204);
+    const rows = await db.query.notifications.findMany({ where: (row, { eq }) => eq(row.userId, user.id) });
+    expect(rows).toHaveLength(3);
+    expect(rows.filter(row => row.readAt).map(row => row.dedupeKey)).toEqual(['current']);
+    for (const row of rows.filter(row => !row.readAt)) {
+      await viewer.post(inbox + '/' + row.id + '/dismiss').set(headers).expect(404);
+    }
+  });
 
   it('saves profile edits and revokes only other sessions on password change, then all on reset', async () => {
     const { db } = app.get(DatabaseService);

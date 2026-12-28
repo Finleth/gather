@@ -4,7 +4,7 @@
 
 [Migration 0001](../../apps/api/drizzle/0001_identity.sql) implements password identity, sessions, registration links, tokens and singleton settings. It locks the legacy table and halts on populated databases before changing data. Shared email addresses are allowed. Login names are unique under PostgreSQL lower(). The initial admin command locks the settings row and checks for existing users in the same transaction.
 
-Audit entries currently store actor, entity, action and timestamp. Email deliveries store recipient user ID, entity ID, kind, deduplication key, status, attempts and timestamps. Account notifications store recipient, related entity, kind, deduplication key and visibility/read times. Password reset and verification use separate token purposes and store only digests. Both password changes and recovery invalidate outstanding recovery tokens. Password and profile changes increment the user revision. The additional fields and tables below describe the target model. Use UUID entity keys, timestamptz for instants, date for local calendar days, time without timezone for service wall times, and integer minutes for offsets. Include creation and update timestamps where applicable. Mutable aggregates have an incrementing revision. Child mutations bump the parent revision in the same transaction.
+Audit entries currently store actor, entity, action and timestamp. Email deliveries store recipient user ID, entity ID, kind, deduplication key, status, attempts and timestamps. Notifications store recipient, source, kind, deduplication key, optional timed content and inbox state. Password reset and verification use separate token purposes and store only digests. Both password changes and recovery invalidate outstanding recovery tokens. Password and profile changes increment the user revision. The additional fields and tables below describe the target model. Use UUID entity keys, timestamptz for instants, date for local calendar days, time without timezone for service wall times, and integer minutes for offsets. Include creation and update timestamps where applicable. Mutable aggregates have an incrementing revision. Child mutations bump the parent revision in the same transaction.
 
 ## Identity and membership
 
@@ -56,10 +56,14 @@ For dated scheduling, validate end offset greater than start offset. Allow negat
 
 ## Delivery and history
 
+[Migration 0009](../../apps/api/drizzle/0009_notification_inbox.sql) adds optional plain-text message content in JSON, an expiry instant, a dismissal instant and a publication batch ID. A timed message requires content and an expiry after visibility. Legacy welcome notices default to 168 hours from visibility. Requests use the applicant’s pending status and the viewer’s current admin role. Schedule notices derive expiry from the dated service and its segments at query time. A newer due schedule change supersedes older rows for the same recipient and occurrence even after dismissal. Batch actions always scope by recipient. The user, related entity and visibility index supports these lookups. Expiration requires no background job.
+
+[Migration 0010](../../apps/api/drizzle/0010_group_legacy_publications.sql) groups older publication notices by recipient, exact transaction timestamp and exact roster publication timestamp. It matches each notice to the published roster version through its deduplication key. It preserves read and dismissal state and labels a notice for someone whose assignment was removed as an assignment change.
+
 | Table | Important columns and constraints |
 |---|---|
 | reminder_preferences | user_id, minutes_before. Composite primary key with allowed positive presets. |
-| notifications | id, user_id, kind, related_entity_id, summary, dedupe_key, visible_at, read_at, canceled_at. Unique (user_id, dedupe_key). Index (user_id, visible_at, id) for uncanceled rows and unread lookups. |
+| notifications | id, user_id, kind, related_entity_id, content, dedupe_key unique, visible_at, expires_at, read_at, dismissed_at, batch_id. |
 | email_deliveries | id, recipient_user_id, kind, entity_id, dedupe_key unique, status, attempts, last_error_code, sent_at. Regenerate expiring links on explicit resend. Keep plaintext secrets out of the ledger. |
 | audit_log | id, occurred_at, actor_id nullable for system actions, action, entity_type, entity_id, operation_id, minimal change details. Append in the same transaction. No passwords, tokens, raw contact data or full request bodies. Index entity history and actor by time. |
 | mutation_receipts | actor_id, operation_key, request_digest, result_reference, expires_at. Unique by actor and operation key to deduplicate retryable commands. |

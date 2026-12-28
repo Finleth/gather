@@ -38,7 +38,10 @@ const teamRows = defaultTeams.map(team => ({ ...team, description: null, revisio
 const token = 'g'.repeat(43);
 
 beforeEach(() => {
-  global.fetch = http.mockReset();
+  http.mockReset();
+  global.fetch = (url, options) => url === '/api/notifications'
+    ? Promise.resolve(reply({ now: new Date().toISOString(), items: [] }) as Response)
+    : http(url, options);
   mockReplace.mockReset();
   mockRouter.push.mockReset();
   localStorage.clear();
@@ -369,7 +372,7 @@ it('shows real unstaffed services to members without assignment controls', async
   expect(screen.getByRole('button', { name: 'Account menu' })).toHaveTextContent('CL');
   expect(screen.getByText('Need a hand?')).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Notifications' })).toHaveAttribute('popovertarget', 'notifications');
-  expect(screen.getByText('Sample notification').closest('[popover]')).toHaveAttribute('popover', 'auto');
+  expect((await screen.findByText('No notifications.')).closest('[popover]')).toHaveAttribute('popover', 'auto');
   expect(screen.queryByRole('navigation', { name: 'Admin navigation' })).toBeNull();
   expect(nav.queryByText('Services')).toBeNull();
   expect(screen.getByRole('heading', { name: 'Upcoming schedule' })).toBeInTheDocument();

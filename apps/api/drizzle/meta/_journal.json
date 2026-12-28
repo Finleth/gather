@@ -64,6 +64,20 @@
       "when": 1798476765776,
       "tag": "0008_linked_assignments",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798484137419,
+      "tag": "0009_notification_inbox",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798484678658,
+      "tag": "0010_group_legacy_publications",
+      "breakpoints": true
     }
   ]
 }

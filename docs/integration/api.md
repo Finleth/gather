@@ -2,7 +2,7 @@
 
 [Integration plan](README.md) · [Scheduling rules](scheduling.md) · [Database](database.md)
 
-Paths below are relative to `/api`. Eight controllers implement the account, team, recurring service and draft schedule flows. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
+Paths below are relative to `/api`. Nine controllers implement the account, team, recurring service, schedule and inbox flows. Other routes and the full error format are planned. The [health checks](../../apps/api/src/app.controller.ts) remain at their original paths.
 
 | Controller | Implemented operations |
 |---|---|
@@ -10,12 +10,13 @@ Paths below are relative to `/api`. Eight controllers implement the account, tea
 | [Auth](../../apps/api/src/auth/auth.controller.ts) | Login, refresh, logout, forgot password and reset password |
 | [Google](../../apps/api/src/accounts/google.controller.ts) | Google sign-in, invited signup, missing profile details, explicit linking and password setup |
 | [Users](../../apps/api/src/users/users.controller.ts) | GET and PATCH `/me`, POST `/me/password`, GET `/people`, GET `/admin/users`, GET and PATCH `/admin/users/{id}/profile`, PATCH `/admin/users/{id}/access` |
+| [Notifications](../../apps/api/src/notifications/notifications.controller.ts) | List active notifications, mark one or all read and dismiss an item |
 | [Settings](../../apps/api/src/settings/settings.controller.ts) | GET `/settings` |
 | [Teams](../../apps/api/src/teams/teams.controller.ts) | GET and POST `/teams`, GET, PATCH and DELETE `/teams/{id}`, member join and leave, admin member removal |
 | [Services](../../apps/api/src/services/services.controller.ts) | GET and POST `/services`, GET, PATCH and DELETE `/services/{id}`, POST, PATCH and DELETE recurring segments |
 | [Schedules](../../apps/api/src/scheduling/schedules.controller.ts) | Read the calendar, edit dated services, assign people, publish and discard roster drafts |
 
-All eight controllers apply the [request guard](../../apps/api/src/auth/request.guard.ts). The [session service](../../apps/api/src/auth/session.service.ts) checks the current database session and enforces self, member or admin access on protected operations.
+All nine controllers apply the [request guard](../../apps/api/src/auth/request.guard.ts). The [session service](../../apps/api/src/auth/session.service.ts) checks the current database session and enforces self, member or admin access on protected operations.
 
 Send the configured Origin and X-Gather-Request header with value 1 for every POST, PATCH or DELETE. The API limits each mutation route to 20 requests per minute per source IP in one process. A development proxy can share a single IP across callers. Review proxy trust and shared throttling before deployment. Cookies use the /api path, HttpOnly and SameSite=Lax, with Secure on HTTPS. Refresh rotates the credential without extending the original 30-day lifetime.
 
@@ -111,8 +112,11 @@ Recurring segment reads and writes support a nullable `assignmentLink` with a `m
 | POST /assignments/{id}/withdraw | Member owning the assignment. Remove immediately, exclude from autofill and alert admins. |
 | GET /vacancies, GET /segments/{id}/suggestions | Member sees eligible openings. Admin sees suggested replacements for a dated segment. |
 | POST /segments/{id}/claim | Member. Intent is fill or volunteer. Check eligibility under lock. Return current roster or a conflict when an opening has already closed. |
-| GET /notifications?cursor=…, GET /notifications/unread-count | Member. Own uncanceled notices with visibleAt due. |
-| POST /notifications/{id}/read, /notifications/read-all | Member. Mark only own visible notices read. |
+| GET /notifications | Active member. Returns server time and the recipient’s active items, newest first. |
+| POST /notifications/{id}/read, /notifications/read-all | Mark the recipient’s visible item or all current items read. Returns 204. |
+| POST /notifications/{id}/dismiss | Hide the recipient’s visible item. Returns 204. |
+
+The [inbox contract](../../packages/shared/notifications.ts) returns `now` and `items`. Each item has an inbox ID, title, body, read flag, target, visibility time, optional expiry and nullable service date and time. A publication spanning several services returns one row per affected service with the same inbox ID. Group by ID to count unread items and apply read or dismiss actions to all remaining rows in that group. Only due, unexpired, unresolved and undismissed notices are eligible. Individual writes return 404 for an absent, inactive or other recipient’s item. No recipient or arbitrary destination is accepted from the client.
 
 A dated occurrence includes its ID, revision, actual and original dates, local start time, timezone, title, status and segments. Recurring references combine the template UUID and original date with `~`. Projected occurrences have revision zero and maintain their reference after materialization. Segment rosters include names and user IDs. Availability, frequencies and contact details stay out of these responses. Read and generation ranges can cover up to twelve calendar months.
 

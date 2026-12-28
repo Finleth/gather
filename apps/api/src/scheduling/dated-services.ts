@@ -3,7 +3,8 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { datedSegmentCreate, datedServiceChange } from '@gather/shared';
 import type { z } from 'zod';
 import type { Transaction } from '../database/database.service';
-import { notifications, occurrences, occurrenceSegments, teams } from '../database/schema';
+import { stageScheduleChanges } from '../notifications/delivery-plan';
+import { occurrences, occurrenceSegments, teams } from '../database/schema';
 import { validatePublishedAssignments } from './roster-actions';
 import { batches, recordRosterChange, resolveInstant } from './save-drafts';
 import type { ScheduleRecords } from './schedule-records';
@@ -68,12 +69,11 @@ export async function addDatedSegment(tx: Transaction, actorId: string, records:
   await recordRosterChange(tx, actorId, item.id, 'add-segment');
 }
 
-async function notifyPublishedRoster(tx: Transaction, records: ScheduleRecords, occurrenceId: string, revision: number, kind: string) {
+async function notifyPublishedRoster(tx: Transaction, records: ScheduleRecords, occurrenceId: string, revision: number, kind: 'moved' | 'restored' | 'canceled') {
   const published = records.versions.find(item => item.status === 'published');
   if (!published) return;
   const people = [...new Set(records.roster.filter(item => item.rosterId === published.id).map(item => item.userId))];
-  await batches(people, ids => tx.insert(notifications).values(ids.map(userId => ({
-    userId, kind: 'schedule.' + kind, relatedEntityId: occurrenceId,
-    dedupeKey: ['schedule', kind, occurrenceId, revision, userId].join('/'),
+  await batches(people, ids => stageScheduleChanges(tx, ids.map(userId => ({
+    userId, occurrenceId, revision, event: kind,
   }))));
 }

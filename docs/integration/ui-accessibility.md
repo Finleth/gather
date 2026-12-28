@@ -23,6 +23,7 @@ Use primary green for completion and secondary white with a subtle outline for a
 ## Keyboard and screen readers
 
 - Workspace navigation and the main content use separate landmarks. The first keyboard link skips to the main content. Each workspace section and account or authentication screen provides a descriptive page title.
+- The notification bell’s accessible name includes the unread count. Opening it preserves unread status. Each unread item has a text label and a visible marker. The main action opens the related view and a separate named dismiss button hides the notice. The native popover supports Escape and outside clicks.
 - Overview puts the named **Today’s commitments** region before the summary cards. Its list keeps the segment name, service, team and start time together. Start times appear below the segment details on narrow screens.
 - The calendar date group uses a roving Tab stop. Arrow keys move by day or week, Home and End move within a week, and Page Up and Page Down move by month. Enter or Space selects the focused date. Date names include scheduled-service information. The admin calendar announces each roster status present for the date. Its legend pairs distinct shapes and colors with text, and the service rows use labeled status badges.
 - Use native modal dialogs with a named heading and restore focus to their opening control on dismissal. Click or tap the backdrop, press Escape, or use the labeled close or cancel control to dismiss the dialog when dismissal is available.

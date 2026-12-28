@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import { and, between, eq, inArray, isNull, lt, gt, ne, sql } from 'drizzle-orm';
 import type { rosterEdit } from '@gather/shared';
 import type { z } from 'zod';
 import type { Transaction } from '../database/database.service';
-import { assignments, notifications, occurrences, occurrenceSegments, rosters, segmentPreferences, teamMembers, unavailableDates, users, withdrawals } from '../database/schema';
+import { assignments, occurrences, occurrenceSegments, rosters, segmentPreferences, teamMembers, unavailableDates, users, withdrawals } from '../database/schema';
+import { stageScheduleChanges } from '../notifications/delivery-plan';
 import { churchTimezone, occurrenceReference, type ScheduleRecords } from './schedule-records';
 import { batches, recordRosterChange, workingRoster } from './save-drafts';
 import { ScheduleClock } from './schedule-time';
@@ -98,9 +100,11 @@ export async function publishRosters(tx: Transaction, actorId: string, records: 
   if (replacedIds.length) await tx.update(rosters).set({ status: 'superseded' }).where(inArray(rosters.id, replacedIds));
   await tx.update(rosters).set({ status: 'published', publishedAt: new Date() }).where(inArray(rosters.id, draftIds));
   const publishedByOccurrence = new Map(drafts.map(item => [item.occurrenceId, item.id]));
-  await batches([...changes.values()], items => tx.insert(notifications).values(items.map(({ userId, occurrenceId }) => ({
-    userId, kind: 'schedule.published', relatedEntityId: occurrenceId,
-    dedupeKey: 'schedule.published/' + publishedByOccurrence.get(occurrenceId) + '/' + userId,
+  const batchId = drafts.length > 1 ? randomUUID() : undefined;
+  const previouslyPublished = new Set(published.map(item => item.occurrenceId));
+  await batches([...changes.values()], items => stageScheduleChanges(tx, items.map(({ userId, occurrenceId }) => ({
+    userId, batchId, occurrenceId, rosterId: publishedByOccurrence.get(occurrenceId)!,
+    event: previouslyPublished.has(occurrenceId) ? 'changed' : 'published',
   }))));
   for (const draft of drafts) await recordRosterChange(tx, actorId, draft.occurrenceId, 'publish');
   return { published: drafts.length };

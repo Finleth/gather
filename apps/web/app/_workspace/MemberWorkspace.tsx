@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import type { ActiveAccount } from '@gather/shared';
+import { unavailableDate, type ActiveAccount } from '@gather/shared';
 import { AdminTools, Invitation, useApprovals } from '../_accounts/AdminTools';
 import { Icon } from '../_components/Icon';
 import { NotificationButton } from '../_notifications/NotificationButton';
@@ -32,11 +32,16 @@ type Props = {
   profile?: ReactNode;
 };
 
+function scheduleDay() {
+  const date = new URLSearchParams(window.location.search).get('date');
+  return window.location.hash === '#schedule' ? unavailableDate.safeParse(date).data ?? '' : '';
+}
+
 export function MemberWorkspace({ user, settings, profile, logout, error }: Props) {
   const router = useRouter();
   const [section, setSection] = useState(() => sectionFromHash(window.location.hash, user.isAdmin));
   const [team, setTeam] = useState('all');
-  const [day, setDay] = useState('');
+  const [day, setDay] = useState(scheduleDay);
   const [inviting, setInviting] = useState(false);
   const [overviewMonth, setOverviewMonth] = useState('');
   const pending = useApprovals(user.id, 'pending', user.isAdmin);
@@ -57,7 +62,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
   useEffect(() => {
     function followHash() {
       setSection(sectionFromHash(window.location.hash, user.isAdmin));
-      setDay('');
+      setDay(scheduleDay());
       setTeam('all');
       setInviting(false);
       setOverviewMonth('');
@@ -72,7 +77,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
 
   function navigate(next: Section, date = '', teamId = 'all') {
     const url = next === 'Overview' ? '/' : '/#' + next.toLowerCase();
-    if (settings || profile) return router.push(url);
+    if (settings || profile) return router.push(date ? '/?date=' + date + '#schedule' : url);
     if (section !== next) window.history.pushState(null, '', url);
     if (section !== next) setOverviewMonth('');
     setTeam(teamId);
@@ -182,7 +187,8 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       {user.isAdmin && <button className="text-button mobile-approvals" aria-current={!settings && !profile && section === 'Approvals' ? 'page' : undefined} onClick={() => navigate('Approvals')}>
         Approvals {!!count && <span className="approval-count">{count}</span>}
       </button>}
-      <NotificationButton />
+      <NotificationButton userId={user.id} admin={user.isAdmin} onOpen={(target, date) =>
+        navigate(target === 'schedule' ? 'Schedule' : target === 'approvals' ? 'Approvals' : 'Overview', date)} />
     </>}>
     {error && <p role="alert">{error}</p>}
     {content()}

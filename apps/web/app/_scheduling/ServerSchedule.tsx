@@ -301,11 +301,13 @@ export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }
     {publishing && <PublishScheduleDialog date={date} close={() => setPublishing(false)} published={count => {
       setNotice(`${count} ${count === 1 ? 'roster' : 'rosters'} published.`);
       setPublishing(false);
+      void client.invalidateQueries({ queryKey: ['notifications', viewer.id] });
       void client.invalidateQueries({ queryKey: ['schedules', viewer.id] });
     }} />}
     {details && <OccurrenceDetails item={details} admin={viewer.isAdmin} teams={teams.data?.items ?? []} close={() => setDetails(undefined)} refresh={item => {
       if (item.date !== details.date) onSelect(item.date);
       setDetails(item);
+      void client.invalidateQueries({ queryKey: ['notifications', viewer.id] });
       void client.invalidateQueries({ queryKey: ['schedules', viewer.id] });
     }} />}
   </>;

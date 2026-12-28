@@ -48,6 +48,7 @@ function ProtectedPage({ settings, personId }: { settings: boolean; personId?: s
       router.replace('/login');
     };
     const unsubscribe = listenForIdentityChanges(() => {
+      client.removeQueries({ queryKey: ['notifications'] });
       client.removeQueries({ queryKey: ['approvals'] });
       client.removeQueries({ queryKey: ['people'] });
       client.removeQueries({ queryKey: ['admin-profile'] });

@@ -13,6 +13,7 @@ import { bootstrapAdmin } from '../src/accounts/bootstrap';
 import { DatabaseService } from '../src/database/database.service';
 import { databaseUrl } from '../src/database/database-url';
 import { segmentPreferences, teamMembers, unavailableDates, users } from '../src/database/schema';
+import { listInbox } from '../src/notifications/inbox';
 import { SchedulesService } from '../src/scheduling/schedules.service';
 
 const origin = 'http://localhost:3000';
@@ -52,7 +53,8 @@ describe('Persisted draft scheduling', () => {
       await cp('./drizzle', previous, { recursive: true });
       const journalPath = join(previous, 'meta', '_journal.json');
       const journal = JSON.parse(await readFile(journalPath, 'utf8'));
-      journal.entries = journal.entries.filter((entry: { idx: number }) => entry.idx <= 6);
+      const entries = journal.entries;
+      journal.entries = entries.filter((entry: { idx: number }) => entry.idx <= 6);
       await writeFile(journalPath, JSON.stringify(journal));
       await migrate(db, { migrationsFolder: previous });
       await bootstrapAdmin(db, { firstName: 'Schedule', lastName: 'Admin', email: 'admin@example.test',
@@ -70,12 +72,39 @@ describe('Persisted draft scheduling', () => {
         select s.id, u.id, 'manual', case when o.name = 'Legacy canceled' then now() end,
           case when o.name = 'Legacy canceled' then 'manual' end
         from occurrence_segments s join occurrences o on s.occurrence_id = o.id cross join users u where u.google_sub = 'legacy-roster';
+        insert into notifications (user_id, related_entity_id, kind, dedupe_key, visible_at)
+        select u.id, o.id, 'schedule.published', 'legacy-published', '2020-01-01'::timestamptz
+        from occurrences o cross join users u where o.name = 'Legacy published' and u.google_sub = 'legacy-roster';
         insert into occurrence_segments (occurrence_id, team_id, name, start_offset_min, end_offset_min, staffing_mode, target_count, canceled_at)
         select o.id, t.id, segment.name, 5, segment.end_offset, 'count', 1, segment.canceled_at
         from occurrences o cross join teams t cross join (values
           ('Closing', 10, null::timestamptz), ('Canceled later segment', 20, now())
         ) as segment(name, end_offset, canceled_at)
         where o.name = 'Legacy published' and t.short_name = 'Hospitality';
+      `);
+      journal.entries = entries.filter((entry: { idx: number }) => entry.idx <= 9);
+      await writeFile(journalPath, JSON.stringify(journal));
+      await migrate(db, { migrationsFolder: previous });
+      await db.$client.query(`
+        insert into occurrences (local_date, local_start_time, timezone, name)
+        select day, '10:00', 'America/Los_Angeles', 'Bulk fixture'
+        from generate_series(date '2020-02-01', date '2020-02-04', interval '1 day') day;
+        insert into rosters (occurrence_id, status, published_at)
+        select id, 'published', '2020-01-30 12:00:00Z' from occurrences where name = 'Bulk fixture';
+        insert into occurrence_segments (occurrence_id, team_id, name, start_offset_min, end_offset_min, staffing_mode, target_count)
+        select o.id, t.id, 'Welcome', 0, 5, 'count', 1 from occurrences o cross join teams t
+        where o.name = 'Bulk fixture' and t.short_name = 'Hospitality';
+        insert into assignments (occurrence_segment_id, occurrence_id, roster_id, user_id, source)
+        select s.id, o.id, r.id, u.id, 'manual'
+        from occurrences o join rosters r on r.occurrence_id = o.id
+        join occurrence_segments s on s.occurrence_id = o.id cross join users u
+        where o.name = 'Bulk fixture' and u.google_sub = 'legacy-roster';
+        insert into notifications (user_id, related_entity_id, kind, dedupe_key, visible_at, read_at)
+        select u.id, o.id, 'schedule.published', 'schedule.published/' || r.id || '/' || u.id,
+          '2020-01-30 11:59:59Z'::timestamptz + greatest(0, o.local_date - date '2020-02-02') * interval '1 microsecond',
+          case when o.local_date = '2020-02-01' then '2020-01-31'::timestamptz end
+        from occurrences o join rosters r on r.occurrence_id = o.id cross join users u
+        where o.name = 'Bulk fixture' and (u.google_sub = 'legacy-roster' or o.local_date = '2020-02-01');
       `);
       await migrate(db, { migrationsFolder: './drizzle' });
     } finally {
@@ -96,7 +125,7 @@ describe('Persisted draft scheduling', () => {
     const { rows } = await db.$client.query(`
       select o.name, r.status, o.canceled_at is not null as canceled, a.source, a.removal_reason
       from occurrences o join rosters r on r.occurrence_id = o.id
-      join assignments a on a.roster_id = r.id and a.occurrence_id = o.id order by o.local_date
+      join assignments a on a.roster_id = r.id and a.occurrence_id = o.id where o.name like 'Legacy %' order by o.local_date
     `);
     expect(rows).toEqual([
       { name: 'Legacy draft', status: 'draft', canceled: false, source: 'manual', removal_reason: null },
@@ -110,10 +139,34 @@ describe('Persisted draft scheduling', () => {
       name: 'Welcome', startAt: '2020-01-13T07:59:00.000Z', endAt: '2020-01-13T08:04:00.000Z',
       serviceEndAt: '2020-01-13T08:09:00.000Z',
     })]);
+    const at = (instant: string) => db.transaction(tx => listInbox(tx, { id: legacy.id, isAdmin: false }, new Date(instant)));
+    expect((await at('2020-01-13T08:08:59.999Z')).items).toEqual([
+      expect.objectContaining({ expiresAt: '2020-01-13T08:09:00.000Z' }),
+    ]);
+    expect((await at('2020-01-13T08:09:00.000Z')).items).toEqual([]);
     await expect(schedules.commitments(legacy.id, '2020-01-13')).resolves.toEqual(overnight);
     await expect(schedules.commitments(legacy.id, '2020-01-14')).resolves.toEqual({ items: [] });
     await expect(schedules.commitments(legacy.id, '2020-01-05')).resolves.toEqual({ items: [] });
     await expect(schedules.commitments(legacy.id, '2020-01-19')).resolves.toEqual({ items: [] });
+  });
+
+  it('groups legacy notices by exact publish operation and recipient, preserving reads and separate single publishes', async () => {
+    const { db } = app.get(DatabaseService);
+    const { rows } = await db.$client.query(`
+      select u.id, u.is_admin from users u order by u.is_admin
+    `);
+    const inbox = (user: { id: string; is_admin: boolean }) => db.transaction(tx =>
+      listInbox(tx, { id: user.id, isAdmin: user.is_admin }, new Date('2020-01-31T12:00Z')));
+    const { items } = await inbox(rows[0]);
+    expect(items).toHaveLength(4);
+    expect(items.every(item => item.title === 'Schedule published')).toBe(true);
+    expect(items[2].id).toBe(items[3].id);
+    expect(new Set(items.map(item => item.id)).size).toBe(3);
+    expect(items.filter(item => item.read).map(item => item.date)).toEqual(['2020-02-01']);
+    const admin = await inbox(rows[1]);
+    expect(admin.items).toHaveLength(1);
+    expect(admin.items[0].id).not.toBe(items[2].id);
+    expect(admin.items[0].title).toBe('Assignments changed');
   });
 
   it('previews, saves, and reloads isolated drafts with stable IDs and assignment history', async () => {
@@ -184,6 +237,8 @@ describe('Persisted draft scheduling', () => {
     expect(memberDraft.segments.every((item: { people: unknown[] }) => !item.people.length)).toBe(true);
     await member.get(commitments).expect(200, { items: [] });
     await member.post(path + '/publish').set(headers).send({ expectedRevision: draft.revision }).expect(403);
+    const inbox = '/api/notifications';
+    expect((await member.get(inbox).expect(200)).body.items).toEqual([]);
     const { revision: publishedRevision } = (await admin.post(path + '/publish').set(headers)
       .send({ expectedRevision: draft.revision }).expect(200)).body;
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people)
@@ -193,6 +248,14 @@ describe('Persisted draft scheduling', () => {
       name: 'Prelude', serviceName: calendarService.name, teamName: 'Music team',
       startAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/), endAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT/),
     })]);
+    const published = (await member.get(inbox).expect(200)).body.items;
+    expect(published).toEqual([expect.objectContaining({
+      title: 'Schedule published', body: calendarService.name, date, target: 'schedule',
+      expiresAt: publishedCommitments.items[0].serviceEndAt, read: false,
+    })]);
+    expect((await admin.get(inbox)).body.items).toEqual([]);
+    await member.post(inbox + '/read-all').set(headers).expect(204);
+    expect((await member.get(inbox)).body.items[0].read).toBe(true);
     await admin.get(commitments).expect(200, { items: [] });
     const { id: preludeId } = draft.segments.find((item: { name: string }) => item.name === 'Prelude');
     const edited = (await admin.patch(path + '/segments/' + preludeId + '/assignments').set(headers)
@@ -213,8 +276,11 @@ describe('Persisted draft scheduling', () => {
     expect((await db.$client.query("select count(*) from rosters where status = 'superseded'")).rows[0].count).toBe('1');
     expect((await db.$client.query("select count(*) from rosters where status = 'discarded'")).rows[0].count).toBe('2');
     expect((await db.$client.query(
-      "select count(*) from notifications where kind = 'schedule.published' and user_id = $1", [volunteer.id],
+      "select count(*) from notifications where kind in ('schedule.published', 'schedule.changed') and user_id = $1", [volunteer.id],
     )).rows[0].count).toBe('2');
+    expect((await member.get(inbox)).body.items).toEqual([
+      expect.objectContaining({ title: 'Assignments changed', read: false }),
+    ]);
     const { items: [filtered] } = (await admin.get(list + '&teamId=' + prelude.teamId).expect(200)).body;
     expect(filtered.segments.length).toBeLessThan(draft.segments.length);
     expect(filtered.segments.every((item: { teamId: string }) => item.teamId === prelude.teamId)).toBe(true);
@@ -281,6 +347,44 @@ describe('Persisted draft scheduling', () => {
     expect(linkedRows).toEqual(['draft', 'published'].flatMap(status => ['Closing hymn', 'Postlude'].map(name => ({
       status, name, commitment_segment_id: communion.id,
     }))));
+    const shifted = (await admin.patch(linkedPath).set(headers).send({
+      kind: 'details', expectedRevision: (await admin.get(linkedPath)).body.revision,
+      name: 'Later service', date: linkedDate, time: '15:00',
+    }).expect(200)).body;
+    const lastEnd = (await member.get('/api/me/commitments?date=' + linkedDate)).body.items[0].serviceEndAt;
+    const latestNotice = async () => (await member.get(inbox).expect(200)).body.items
+      .filter((row: { date: string }) => row.date === linkedDate);
+    expect(await latestNotice()).toEqual([expect.objectContaining({ title: 'Service rescheduled', expiresAt: lastEnd })]);
+    const off = (await admin.patch(linkedPath).set(headers).send({ kind: 'cancel', expectedRevision: shifted.revision }).expect(200)).body;
+    expect(await latestNotice()).toEqual([expect.objectContaining({ title: 'Service canceled', expiresAt: lastEnd })]);
+    await admin.patch(linkedPath).set(headers).send({ kind: 'restore', expectedRevision: off.revision }).expect(200);
+    expect(await latestNotice()).toEqual([expect.objectContaining({ title: 'Service restored', expiresAt: lastEnd })]);
+    const [restoration] = await latestNotice();
+    await member.post(inbox + '/' + restoration.id + '/dismiss').set(headers).expect(204);
+    expect(await latestNotice()).toEqual([]);
+
+    const drafts: { id: string; revision: number; day: string }[] = [];
+    for (const weeks of [2, 3]) {
+      const target = new Date(date);
+      target.setUTCDate(target.getUTCDate() + weeks * 7);
+      const day = target.toISOString().slice(0, 10);
+      const service = seed.id + '~' + day;
+      const result = await admin.patch('/api/occurrences/' + service + '/segments/' + prelude.id + '/assignments')
+        .set(headers).send({ expectedRevision: 0, userIds: [volunteer.id] }).expect(200);
+      drafts.push({ id: service, revision: result.body.revision, day });
+    }
+    await admin.post('/api/schedules/publish').set(headers).send({
+      from: drafts[0].day, to: drafts[1].day, occurrences: drafts.map(({ id, revision }) => ({ id, revision })),
+    }).expect(200);
+    const [first, second, unrelated] = (await member.get(inbox)).body.items;
+    const batch = [first, second];
+    expect(unrelated).toMatchObject({ title: 'Assignments changed', read: false });
+    expect(batch[0].id).toEqual(batch[1].id);
+    expect(batch[0].expiresAt).not.toEqual(batch[1].expiresAt);
+    await member.post(inbox + '/' + batch[0].id + '/read').set(headers).expect(204);
+    expect((await member.get(inbox)).body.items).toEqual([...batch.map(item => ({ ...item, read: true })), unrelated]);
+    expect(await db.query.emailDeliveries.findMany()).toEqual([]);
+
     await admin.delete(`/api/services/${seed.id}?expectedRevision=${seed.revision}`).set(headers).expect(204);
     const { items: [hospitality] } = (await admin.get('/api/teams').expect(200)).body;
     const deletion = await admin.delete(`/api/teams/${hospitality.id}?expectedRevision=${hospitality.revision}`).set(headers).expect(409);

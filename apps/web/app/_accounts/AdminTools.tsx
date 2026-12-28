@@ -80,6 +80,7 @@ export function AdminTools({ userId, onInvite, pending }: {
       setFeedback(error instanceof ApiError && error.status === 409
         ? 'This request was already reviewed.' : message(error));
     } finally {
+      void client.invalidateQueries({ queryKey: ['notifications', userId] });
       await client.invalidateQueries({ queryKey: ['approvals', userId] });
       setBusy(false);
     }
