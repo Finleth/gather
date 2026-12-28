@@ -30,13 +30,12 @@ type ShellProps = {
   onSignOut: () => void;
   admin: boolean;
   pending?: number;
-  upcoming?: number;
   toolbar: ReactNode;
   help?: ReactNode;
   children: ReactNode;
 };
 
-export function WorkspaceShell({ viewer, section, title, navigate, onSignOut, admin, pending, upcoming, toolbar, help, children }: ShellProps) {
+export function WorkspaceShell({ viewer, section, title, navigate, onSignOut, admin, pending, toolbar, help, children }: ShellProps) {
   const atAccount = section === 'Account';
   const items = workspaceNavigation.filter(item => admin || item.section !== 'Services');
   function select(next: Section) {
@@ -59,7 +58,6 @@ export function WorkspaceShell({ viewer, section, title, navigate, onSignOut, ad
             aria-current={section === item ? 'page' : undefined} onClick={() => select(item)}>
             <Icon name={icon} />
             <span className="nav-text">{item}</span>
-            {item === 'Schedule' && upcoming !== undefined && <span className="nav-count">{upcoming}</span>}
           </button>
         ))}
       </nav>

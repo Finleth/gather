@@ -68,7 +68,6 @@ button, a { touch-action: manipulation; }
 .nav-item:hover { background: #f7f8f5; color: var(--color-deep); }
 .nav-item[aria-current=page] { color: #4d6a57; background: #edf4ee; }
 .nav-item svg { flex: none; }
-.nav-count { @apply ml-auto text-xs; color: var(--color-soft); }
 .approval-count { @apply ml-auto rounded-full px-[7px] py-[3px] text-xs; color: #814d36; background: #f6e9e1; }
 .help-card { @apply relative; padding: 16px 14px 14px; margin: 0 1px 16px; border-radius: 11px; background: #f5f6f1; }
 .help-icon { @apply text-[18px] block mb-[11px]; color: #a47759; }
@@ -121,30 +120,18 @@ button, a { touch-action: manipulation; }
 .button.danger { color: white; background: #ad4242; }
 .button.danger:hover:not(:disabled) { background: #923737; }
 .button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
-.stat-card, .panel { border: 1px solid #e9ede8; border-radius: 10px; background: #fff; box-shadow: 0 2px 6px #20372b04; }
-.stat-card { padding: 17px 19px 14px; min-height: 128px; }
-.stat-top { @apply flex items-center justify-between gap-2 text-sm font-semibold; color: var(--color-soft); }
-.stat-icon { @apply grid place-items-center w-[29px] h-[29px]; border-radius: 9px; }
-.stat-icon.green, .modal-icon.mint { background: #edf4ee; color: var(--color-soft); }
-.stat-icon.peach, .modal-icon.peach { background: #f7eee8; color: #875438; }
-.stat-icon.lavender, .modal-icon.lavender { background: #f0eef6; color: #665783; }
-.stat-icon svg { width: 16px; }
-.stat-value { margin-top: 8px; color: #34453a; font: 700 25px var(--font-heading); letter-spacing: -.8px; }
-.stat-value small { color: var(--color-soft); font: 500 .75rem var(--font-sans); letter-spacing: 0; }
-.stat-foot { @apply flex flex-wrap items-center gap-2 mt-2.5 text-xs; color: var(--color-soft); }
-.stat-foot > strong { color: var(--color-soft); font-size: .8125rem; }
-.tiny-avatars { @apply flex pl-0.5; }
-.tiny-avatars .avatar + .avatar, .slot-roster .avatar + .avatar { margin-left: -5px; border: 2px solid #fff; }
-.stat-note { color: var(--color-soft); }
-.inline-link, .text-button, .calendar-legend button { @apply min-h-8 px-1 py-1 bg-transparent inline-flex gap-[5px] items-center cursor-pointer text-sm font-bold; border: 0; color: var(--color-soft); }
-.inline-link svg, .text-button svg, .calendar-legend button svg { @apply w-3 h-3; }
-.panel { padding: 19px; }
+.panel { border: 1px solid #e9ede8; border-radius: 10px; background: #fff; box-shadow: 0 2px 6px #20372b04; padding: 19px; }
+.modal-icon.mint { background: #edf4ee; color: var(--color-soft); }
+.modal-icon.peach { background: #f7eee8; color: #875438; }
+.modal-icon.lavender { background: #f0eef6; color: #665783; }
+.slot-roster .avatar + .avatar { margin-left: -5px; border: 2px solid #fff; }
+.text-button, .calendar-legend button { @apply min-h-8 px-1 py-1 bg-transparent inline-flex gap-[5px] items-center cursor-pointer text-sm font-bold; border: 0; color: var(--color-soft); }
+.text-button svg, .calendar-legend button svg { @apply w-3 h-3; }
 .panel h2, .tip-card h2 { margin: 5px 0 0; color: #35443a; font: 700 1.125rem/1.4 var(--font-heading); letter-spacing: -.25px; }
 .overview-schedule { @apply mt-[15px] grid grid-cols-[minmax(0,1.5fr)_minmax(270px,.85fr)] gap-[15px] reduced:grid-cols-1 compact:mt-2.5 compact:gap-2.5; }
 .overview-people { @apply mt-[15px] grid grid-cols-[minmax(0,1.4fr)_minmax(270px,.9fr)] gap-[15px] reduced:grid-cols-1 compact:mt-2.5 compact:gap-2.5; }
 .workspace-empty { @apply flex flex-col items-center justify-center text-center gap-2 py-10 px-2 text-xs text-soft; }
 .workspace-empty strong { @apply text-sm text-deep; }
-.workspace-empty .stat-icon { @apply size-10 rounded-xl mb-1; }
 .workspace-settings { max-width: 900px; margin: 34px auto 0; }
 .member-home .account-sections { @apply grid grid-cols-3 gap-2 border-b border-line mt-5; }
 .account-sections button { @apply border-0 border-b-2 border-transparent bg-transparent cursor-pointer text-soft min-h-11 py-3 px-1 font-semibold text-sm wrap-anywhere; }
@@ -553,7 +540,7 @@ dialog.preview-dialog:has(.service-segments-editor) { width: min(680px, calc(100
 @media (max-width: 790px) {
   .sidebar { width: 66px; padding: 21px 9px 0; }
   .brand { @apply justify-center p-0; }
-  .brand > span:last-child, .nav-label, .nav-text, .nav-count, .approval-count, .help-card, .account-button > span:not(.user-avatar) { display: none; }
+  .brand > span:last-child, .nav-label, .nav-text, .approval-count, .help-card, .account-button > span:not(.user-avatar) { display: none; }
   .nav-item { @apply justify-center p-0; }
   .nav-item svg { @apply w-[19px] h-[19px]; }
   .admin-label { display: none; }
@@ -618,9 +605,6 @@ dialog.preview-dialog:has(.service-segments-editor) { width: min(680px, calc(100
   }
   .service-role-time { align-self: start; }
   .service-role-staffing { @apply flex flex-wrap gap-x-2.5; }
-  .stat-card { min-height: 97px; padding: 13px 15px 10px; }
-  .stat-value { margin-top: 4px; font-size: 22px; }
-  .stat-foot { margin-top: 5px; }
   .panel { padding: 15px; }
   .schedule-panel { padding-bottom: 0; }
   .event-row { gap: 8px; }
@@ -637,7 +621,7 @@ dialog.preview-dialog:has(.service-segments-editor) { width: min(680px, calc(100
   .check-label, .service-template-option { min-height: 44px; }
   .blackout-list button { min-height: 44px; }
   .preference-frequency input { min-height: 44px; }
-  .text-button, .inline-link, .calendar-legend button, .tip-card button { min-height: 44px; }
+  .text-button, .calendar-legend button, .tip-card button { min-height: 44px; }
   .form-row { grid-template-columns: minmax(0, 1fr); }
   .modal-card { max-height: calc(100dvh - 20px); padding: 23px 20px; border-radius: 14px 14px 9px 9px; }
 }
@@ -652,10 +636,9 @@ dialog.preview-dialog:has(.service-segments-editor) { width: min(680px, calc(100
     }
     .assigned-group { justify-content: start; max-width: none; }
   }
-  .summary-grid, .teams-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 15px; }
-  .slot-card, .stat-card { min-width: 0; overflow-wrap: anywhere; }
+  .teams-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 15px; }
+  .slot-card { min-width: 0; overflow-wrap: anywhere; }
   .slot-card > div { flex-wrap: wrap; gap: 8px; }
-  .stat-icon { flex-shrink: 0; }
   .preview-banner { overflow-wrap: anywhere; }
   .preview-banner > span { min-width: 0; }
   .person-profile-heading > div:first-child { min-width: 0; }
@@ -668,7 +651,7 @@ dialog.preview-dialog:has(.service-segments-editor) { width: min(680px, calc(100
     .service-role-staffing { display: flex; flex-wrap: wrap; gap: 8px; }
   }
   @media (max-width: 590px) {
-    .summary-grid, .teams-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .teams-grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
     .segment-preference-row { grid-template-columns: minmax(0, 1fr); gap: 4px; }
     .segment-preference-all { text-align: left; }
     .profile-segments .preference-frequency { max-width: 100%; }

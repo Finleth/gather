@@ -251,7 +251,7 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
 
   return (
     <>
-      <WorkspaceShell viewer={viewer} section={personId ? 'People' : section} title={personId ? 'Person profile' : undefined} admin pending={approvals.length} upcoming={nextAssignments.length}
+      <WorkspaceShell viewer={viewer} section={personId ? 'People' : section} title={personId ? 'Person profile' : undefined} admin pending={approvals.length}
         onSignOut={signOut}
         navigate={navigate}
         help={<div className="help-card"><span className="help-icon" aria-hidden="true">✳</span><strong>Need a hand?</strong>
@@ -275,11 +275,6 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
           {section === 'Overview' && <>
             <div className="page-heading"><div><div className="eyebrow">{today && fullDate.format(new Date(today)).toUpperCase()}</div><h1>Good morning, {viewer.firstName} <span aria-hidden="true">✦</span></h1><p>Here’s what’s coming up.</p></div><button className="button primary" onClick={() => setModal('generate')}><Icon name="calendar" /> Generate schedule</button></div>
             <PreviewCommitments userId={viewer.id} events={events} slots={slots} teams={workspaceTeams} />
-            <div className="summary-grid">
-              <div className="stat-card"><div className="stat-top"><span>Active people</span><span className="stat-icon green"><Icon name="people" /></span></div><div className="stat-value">{people.filter(person => person.active).length}<small> people</small></div><div className="stat-foot"><span className="tiny-avatars">{people.slice(0, 4).map(person => <Avatar key={person.id} person={person} size="small" />)}</span><span>Ready to be scheduled</span></div></div>
-              <div className="stat-card"><div className="stat-top"><span>My upcoming services</span><span className="stat-icon peach"><Icon name="calendar" /></span></div><div className="stat-value">{nextAssignments.length}</div><div className="stat-foot"><span className="stat-note">Next up</span><strong>{nextAssignments[0] ? dateLabel(nextAssignments[0].event.date, { month: 'short', day: 'numeric' }) : '—'}</strong></div></div>
-              <div className="stat-card"><div className="stat-top"><span>Pending approvals</span><span className="stat-icon lavender"><Icon name="check" /></span></div><div className="stat-value">{approvals.length}<small> {approvals.length === 1 ? 'request' : 'requests'}</small></div><div className="stat-foot"><button className="inline-link" onClick={() => setSection('Approvals')}>Review requests <Icon name="arrow" /></button></div></div>
-            </div>
             <div className="overview-schedule">
               <section className="panel schedule-panel"><div className="flex items-center justify-between gap-4"><div><div className="panel-kicker">UP NEXT</div><h2>My upcoming assignments</h2></div><button className="text-button" onClick={() => openSchedule()}>View schedule <Icon name="arrow" /></button></div>
                 {nextAssignments.slice(0, 5).map(({ event, names }) => <EventRow key={event.id} event={event} myAssignments={names}

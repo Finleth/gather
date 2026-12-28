@@ -28,6 +28,9 @@ describe('Home page', () => {
     render(<Home />);
     expect(screen.getByRole('heading', { name: /Good morning, Jordan/ })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'People' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'My upcoming assignments' })).toBeInTheDocument();
+    expect(screen.queryAllByText(/^(Active people|My upcoming services|Pending approvals)$/)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Schedule' })).toHaveTextContent(/^Schedule$/);
     expect(screen.queryByText(/all teams|across (your )?teams/i)).not.toBeInTheDocument();
   });
 

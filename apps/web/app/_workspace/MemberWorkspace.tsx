@@ -14,16 +14,6 @@ import { useChurchDate } from '../_settings/useChurchDate';
 import { ServerTeams } from '../_teams/ServerTeams';
 import { sectionFromHash, WorkspaceShell, type Section } from './WorkspaceShell';
 
-function Summary({ title, icon, color, value, action, onClick }: {
-  title: string; icon: string; color: string; value?: number; action: string; onClick: () => void;
-}) {
-  return <div className="stat-card">
-    <div className="stat-top"><span>{title}</span><span className={'stat-icon ' + color}><Icon name={icon} /></span></div>
-    <div className="stat-value">{value ?? '—'}</div>
-    <div className="stat-foot"><button className="inline-link" onClick={onClick}>{action} <Icon name="arrow" /></button></div>
-  </div>;
-}
-
 type Props = {
   user: ActiveAccount;
   logout: () => void;
@@ -57,7 +47,6 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
   const otherMonth = useSchedule(user, overviewMonth, overviewMonth ? monthDate(overviewMonth, 1, 0) : '',
     showCalendar && section === 'Overview' && alternateMonth, false);
   const upcomingAssignments = upcoming.data?.filter(item => today && item.date >= today && hasMyAssignment(item));
-  const upcomingCount = upcomingAssignments?.length;
 
   useEffect(() => {
     function followHash() {
@@ -133,13 +122,6 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
         {invite}
       </div>
       <ServerCommitments userId={user.id} today={today} now={now} timezone={timezone} dateFailed={failed} retryDate={retry} />
-      <div className="summary-grid">
-        <Summary title="Active people" value={activePeople?.length} icon="people" color="green" action="View directory" onClick={() => navigate('People')} />
-        <Summary title="My upcoming services" value={upcomingCount} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
-        {user.isAdmin
-          ? <Summary title="Pending approvals" icon="check" color="lavender" value={count} action="Review requests" onClick={() => navigate('Approvals')} />
-          : <Summary title="Teams" value={directory.isError ? undefined : directory.data?.teams.length} icon="teams" color="lavender" action="View teams" onClick={() => navigate('Teams')} />}
-      </div>
       <div className="overview-schedule">
         <section className="panel schedule-panel">
           <div className="flex items-center justify-between gap-4">
@@ -185,7 +167,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
   }
 
   return <WorkspaceShell viewer={user} admin={user.isAdmin} section={settings ? 'Account' : profile ? 'People' : section} title={profile ? 'Person profile' : undefined}
-    navigate={navigate} onSignOut={logout} pending={count} upcoming={upcomingCount}
+    navigate={navigate} onSignOut={logout} pending={count}
     help={<div className="help-card">
       <span className="help-icon" aria-hidden="true">✳</span><strong>Need a hand?</strong>
       <p>{user.isAdmin ? 'New requests appear after volunteers verify their email.' : 'Open My account to update your profile or password.'}</p>

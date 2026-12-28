@@ -182,6 +182,7 @@ it('allows admins to issue an invitation and approve a verified request', async 
   render(<Dashboard />);
   const approvals = await screen.findByRole('button', { name: 'Account approvals' });
   await waitFor(() => expect(approvals).toHaveTextContent('1'));
+  expect(screen.queryByText('Pending approvals')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button', { name: 'Services' }));
   expect(await screen.findByRole('heading', { name: 'Services' })).toBeInTheDocument();
   expect(await screen.findByRole('heading', { name: 'Sunday morning service' })).toBeInTheDocument();
@@ -319,7 +320,9 @@ it.each([false, true])('shows commitment start times and keeps them until their 
     const region = await screen.findByRole('region', { name: /today’s commitments/i });
     const agenda = within(region);
     await agenda.findByText('Welcome table');
-    expect(region.compareDocumentPosition(screen.getByText('Active people')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const upcoming = screen.getByRole('heading', { name: 'My upcoming assignments' });
+    expect(region.compareDocumentPosition(upcoming) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryAllByText(/^(Active people|My upcoming services|Pending approvals)$/)).toHaveLength(0);
     expect(agenda.getAllByRole('listitem')).toHaveLength(2);
     expect(agenda.getAllByRole('listitem')[0]).toHaveTextContent('Welcome table');
     expect(agenda.getAllByRole('listitem')[1]).toHaveTextContent('Closing music');
@@ -363,8 +366,9 @@ it('shows real unstaffed services to members without assignment controls', async
   expect(teamsIcon).toBeInTheDocument();
   expect(peopleIcon).toBeInTheDocument();
   expect(teamsIcon?.innerHTML).not.toBe(peopleIcon?.innerHTML);
-  expect(screen.getByText('Teams', { selector: '.stat-top > span' }).parentElement?.querySelector('svg')?.innerHTML).toBe(teamsIcon?.innerHTML);
-  expect(screen.getByText('Active people').parentElement?.querySelector('svg')?.innerHTML).toBe(peopleIcon?.innerHTML);
+  const overview = within(screen.getByRole('main'));
+  expect(overview.queryByText('Teams')).not.toBeInTheDocument();
+  expect(overview.queryByRole('button', { name: 'View teams' })).not.toBeInTheDocument();
   const accountLink = screen.getByRole('link', { name: 'Cleo Lee My account' });
   expect(accountLink).toHaveAttribute('href', '/account');
   expect(accountLink).not.toHaveTextContent('•••');
@@ -380,6 +384,7 @@ it('shows real unstaffed services to members without assignment controls', async
   expect(screen.queryByText(/workspace preview|reset demo|saved just now|demo volunteer|generate schedule/i)).toBeNull();
   expect(screen.queryByText('Sample data')).toBeNull();
   expect(await screen.findByText('No upcoming assignments.')).toBeVisible();
+  expect(nav.getByRole('button', { name: 'Schedule' })).toHaveTextContent(/^Schedule$/);
   expect(screen.queryByText(/Emily Chen|Noah Williams|Demo Volunteer/)).toBeNull();
   await user.click(nav.getByRole('button', { name: /Schedule/ }));
   expect(nav.getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page');
