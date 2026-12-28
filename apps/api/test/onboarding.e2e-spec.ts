@@ -136,6 +136,13 @@ describe('Account onboarding with independent cookie jars', () => {
       title: 'New member request', body: expect.stringContaining('Jo Smith'), read: false, target: 'approvals',
     })]);
     expect(JSON.stringify(review)).not.toContain(member.email);
+    await db.$client.query(`
+      update notification_templates set title = 'Review {firstName}', body = 'Please welcome {firstName} {lastName}.'
+      where kind = 'pending'
+    `);
+    expect((await staff.get(inbox).expect(200)).body.items).toEqual([{
+      ...review[0], title: 'Review Jo', body: 'Please welcome Jo Smith.',
+    }]);
     const decide = (action: string) => staff.post(`/api/admin/approvals/${items[0].id}/${action}`).set(headers);
     await decide('decline').expect(200);
     expect((await staff.get(inbox).expect(200)).body.items).toEqual([]);

@@ -10,11 +10,12 @@ export type CalendarDateState = {
   range?: 'start' | 'inside' | 'end';
 };
 
-export function CalendarDates({ today, focusedDate, selectedDate, scheduledDays, onFocusDate, onSelect, focusOnOpen, dateState, onHoverDate }: {
+export function CalendarDates({ today, focusedDate, selectedDate, scheduledDays, servingDays, onFocusDate, onSelect, focusOnOpen, dateState, onHoverDate }: {
   today: string;
   focusedDate: string;
   selectedDate?: string;
   scheduledDays?: ReadonlyMap<string, ReadonlySet<CalendarMarker>>;
+  servingDays?: ReadonlySet<string>;
   onFocusDate: (date: string) => void;
   onSelect: (date: string) => void;
   focusOnOpen?: boolean;
@@ -65,14 +66,16 @@ export function CalendarDates({ today, focusedDate, selectedDate, scheduledDays,
         const markers = statuses ? calendarMarkers.filter(status => statuses.has(status)) : [];
         const focused = date === focusedDate;
         const state = dateState?.(date);
+        const serving = servingDays?.has(date);
         const label = [fullDate.format(new Date(date)),
           ...markers.map(marker => marker === 'scheduled' ? 'service scheduled' : rosterStatusLabels[marker]),
-          state?.label].filter(Boolean).join(', ');
+          serving && 'You’re serving', state?.label].filter(Boolean).join(', ');
         return <button type="button" key={date}
           aria-label={label}
           aria-current={date === today ? 'date' : undefined}
           aria-pressed={state?.pressed ?? (selectedDate ? date === selectedDate : undefined)}
           data-range={state?.range}
+          data-serving={serving ? '' : undefined}
           tabIndex={focused ? 0 : -1}
           data-initial-focus={focusOnOpen && focused ? '' : undefined}
           onFocus={() => onFocusDate(date)}

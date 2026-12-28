@@ -57,6 +57,7 @@ export class ServicesService {
       day: service.day, weeksOfMonth: service.weeksOfMonth, dayOfMonth: service.dayOfMonth, revision: service.revision,
       segments: segments.filter(segment => service.id === segment.serviceId).map(segment => ({
         id: segment.id, name: segment.name, teamId: segment.teamId, weeksOfMonth: segment.weeksOfMonth,
+        ...(segment.printName && { printName: segment.printName }),
         startOffsetMinutes: segment.startOffsetMinutes, durationMinutes: segment.durationMinutes,
         assignmentLink: segment.assignmentLink,
         staffing: { mode: segment.staffingMode, count: segment.targetCount },
@@ -135,16 +136,18 @@ export class ServicesService {
       const [team] = await tx.select({ id: teams.id }).from(teams).where(and(eq(teams.id, input.teamId), isNull(teams.deletedAt)));
       if (!team) throw new ConflictException({ code: 'TEAM_NOT_AVAILABLE', message: 'The selected team is no longer available.' });
       const { name, teamId, startOffsetMinutes, staffing } = input;
+      const printName = input.printName === undefined ? existing?.printName ?? null : input.printName;
       const durationMinutes = input.durationMinutes ?? existing?.durationMinutes ?? defaultSegmentDuration;
       const assignmentLink = input.assignmentLink === undefined ? existing?.assignmentLink ?? null : input.assignmentLink;
       validateAssignmentLink(current.segments, segmentId, staffing, assignmentLink);
       const weeksOfMonth = [...input.weeksOfMonth].sort();
-      if (existing && existing.name === name && existing.teamId === teamId && existing.startOffsetMinutes === startOffsetMinutes
+      if (existing && existing.name === name && (existing.printName ?? null) === printName
+        && existing.teamId === teamId && existing.startOffsetMinutes === startOffsetMinutes
         && existing.durationMinutes === durationMinutes && JSON.stringify(existing.weeksOfMonth) === JSON.stringify(weeksOfMonth)
         && existing.staffing.mode === staffing.mode && existing.staffing.count === staffing.count
         && existing.assignmentLink?.mode === assignmentLink?.mode
         && JSON.stringify(existing.assignmentLink?.sourceSegmentIds) === JSON.stringify(assignmentLink?.sourceSegmentIds)) return current;
-      const values = { name, teamId, startOffsetMinutes, durationMinutes, weeksOfMonth, assignmentLink,
+      const values = { name, printName, teamId, startOffsetMinutes, durationMinutes, weeksOfMonth, assignmentLink,
         staffingMode: staffing.mode, targetCount: staffing.count };
       if (existing) {
         if (existing.teamId !== teamId) await reconcileSegmentPreferences(tx, actorId, [existing.id], 'remove');

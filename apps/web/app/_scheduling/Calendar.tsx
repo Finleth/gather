@@ -7,10 +7,11 @@ import { Avatar } from '../_people/Avatar';
 import { monthDate, dateLabel, eventStaffing, rosterStatusLabels, rosterStatuses, type RosterStatus } from './schedule';
 import { CalendarDates, type CalendarMarker } from './CalendarDates';
 
-export function MonthCalendar({ today, selectedDate, events, showRosterStatus, onSelect, onMonthChange }: {
+export function MonthCalendar({ today, selectedDate, events, personal, showRosterStatus, onSelect, onMonthChange }: {
   today: string;
   selectedDate?: string;
-  events: readonly { date: string; status?: RosterStatus }[];
+  events: readonly { date: string; status?: RosterStatus; serving?: boolean }[];
+  personal?: boolean;
   showRosterStatus?: boolean;
   onSelect: (date: string) => void;
   onMonthChange?: (monthStart: string) => void;
@@ -23,18 +24,20 @@ export function MonthCalendar({ today, selectedDate, events, showRosterStatus, o
   const monthStart = monthDate(month, 0);
   const monthEnd = monthDate(month, 1, 0);
   const scheduledDays = new Map<string, Set<CalendarMarker>>();
+  const servingDays = new Set<string>();
   const visibleMarkers = new Set<CalendarMarker>();
   for (const event of events) {
     if (event.date < monthStart || event.date > monthEnd) continue;
+    if (event.serving) servingDays.add(event.date);
+    if (personal) continue;
     const marker = showRosterStatus && event.status ? event.status : 'scheduled';
     const markers = scheduledDays.get(event.date) ?? new Set<CalendarMarker>();
     markers.add(marker);
     scheduledDays.set(event.date, markers);
     visibleMarkers.add(marker);
   }
-  const legend: CalendarMarker[] = showRosterStatus
-    ? rosterStatuses.filter(status => status !== 'canceled' || visibleMarkers.has(status))
-    : ['scheduled'];
+  const legend: CalendarMarker[] = personal ? [] : showRosterStatus
+    ? rosterStatuses.filter(status => status !== 'canceled' || visibleMarkers.has(status)) : ['scheduled'];
   if (showRosterStatus && visibleMarkers.has('scheduled')) legend.push('scheduled');
 
   function changeMonth(offset: number) {
@@ -51,7 +54,7 @@ export function MonthCalendar({ today, selectedDate, events, showRosterStatus, o
     <section className="panel mini-calendar">
       <div className="flex items-center justify-between gap-4">
         <div>
-          <div className="panel-kicker">YOUR MONTH</div>
+          <div className="panel-kicker">{personal ? 'MY ASSIGNMENTS' : 'YOUR MONTH'}</div>
           <h2 aria-live="polite">{dateLabel(month, { month: 'long', year: 'numeric' })}</h2>
         </div>
         <div className="month-controls flex gap-1">
@@ -59,13 +62,17 @@ export function MonthCalendar({ today, selectedDate, events, showRosterStatus, o
           <button onClick={() => changeMonth(1)} aria-label="Next month">›</button>
         </div>
       </div>
-      <CalendarDates today={today} focusedDate={focusedDate} selectedDate={selectedDate} scheduledDays={scheduledDays}
+      <CalendarDates today={today} focusedDate={focusedDate} selectedDate={selectedDate} scheduledDays={scheduledDays} servingDays={servingDays}
         onFocusDate={date => {
           setCursor({ base: baseDate, date });
           onMonthChange?.(monthDate(date, 0));
         }} onSelect={onSelect} />
       <div className="calendar-legend">
         <div className="calendar-legend-markers">
+          {(personal || servingDays.size > 0) && <span>
+            <span className="serving-day-sample" aria-hidden="true">21</span>
+            You’re serving
+          </span>}
           {legend.map(marker => <span key={marker}>
             <span className="schedule-status-marker" data-status={marker} aria-hidden="true" />
             {marker === 'scheduled' ? 'Service scheduled' : rosterStatusLabels[marker]}
@@ -79,9 +86,9 @@ export function MonthCalendar({ today, selectedDate, events, showRosterStatus, o
   );
 }
 
-export function EventRow({ event, people, slot, status, onClick }: {
+export function EventRow({ event, people, slot, status, myAssignments, onClick }: {
   event: ScheduledEvent; people: Pick<Person, 'id' | 'name' | 'initials' | 'color'>[];
-  slot?: Slot; status?: RosterStatus; onClick: () => void;
+  slot?: Slot; status?: RosterStatus; myAssignments?: string[]; onClick: () => void;
 }) {
   const staffing = eventStaffing(event, slot);
   const assigned = !status && people.length === 0 ? 'Unassigned' : people.length === 1 ? people[0].name : `${people.length} assigned`;
@@ -103,6 +110,9 @@ export function EventRow({ event, people, slot, status, onClick }: {
         </span>}
       </span>
       <small>{details}</small>
+      {!!myAssignments?.length && <span className="event-my-assignment">
+        <strong>You’re serving</strong> · {myAssignments.join(', ')}
+      </span>}
     </span>
     <span className="assigned-person assigned-group">
       <span className="assigned-avatars" aria-hidden="true">

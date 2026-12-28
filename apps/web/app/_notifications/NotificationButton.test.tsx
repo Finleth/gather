@@ -44,12 +44,17 @@ it('keeps a read notice until dismissed and navigates to the service day', async
 
 it('counts one publication and drops its services at server deadlines despite device clock skew', async () => {
   jest.useFakeTimers({ now: new Date('2030-01-01T12:00Z') });
-  request.mockResolvedValue({ now, items: [item, { ...item, body: 'Evening worship', time: '18:00',
+  const groupTemplate = { title: 'New rosters', body: '{serviceCount} upcoming rosters for {dateRange}' };
+  const first = { ...item, groupTemplate };
+  request.mockResolvedValue({ now, items: [first, { ...first, body: 'Evening worship', time: '18:00',
     expiresAt: '2027-01-10T18:00:10.000Z' }] });
   mount();
   expect(await screen.findByRole('button', { name: 'Notifications, 1 unread' })).toBeInTheDocument();
-  expect(screen.getByText(/2 services/)).toBeInTheDocument();
+  expect(screen.getByText('New rosters')).toBeInTheDocument();
+  expect(screen.getByText(/2 upcoming rosters for Jan 10/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: /Dismiss New rosters, 2 upcoming rosters/ })).toBeInTheDocument();
   await act(async () => { jest.advanceTimersByTime(5000); });
+  expect(screen.getByText('Schedule published')).toBeInTheDocument();
   expect(screen.getByText(/Evening worship/)).toBeInTheDocument();
   await act(async () => { jest.advanceTimersByTime(5000); });
   expect(screen.getByText('No notifications.')).toBeInTheDocument();

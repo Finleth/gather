@@ -15,6 +15,7 @@ export type RecurringService = {
 export type Slot = {
   id: string;
   name: string;
+  printName?: string | null;
   serviceId: string;
   day: number;
   time: string;

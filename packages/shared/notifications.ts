@@ -1,10 +1,11 @@
 import { z } from 'zod';
 
-const notification = z.object({
+const notificationCopy = z.object({ title: z.string(), body: z.string() });
+
+const notification = notificationCopy.extend({
   // A range publication has one inbox ID and a separate deadline for each service.
   id: z.uuid(),
-  title: z.string(),
-  body: z.string(),
+  groupTemplate: notificationCopy.optional(),
   visibleAt: z.iso.datetime(),
   expiresAt: z.iso.datetime().nullable(),
   read: z.boolean(),
@@ -15,3 +16,9 @@ const notification = z.object({
 
 export const notificationList = z.object({ now: z.iso.datetime(), items: z.array(notification) });
 export type InboxItem = z.infer<typeof notification>;
+
+export function renderNotificationCopy(template: z.infer<typeof notificationCopy>, values: Record<string, string>) {
+  const render = (text: string) => text.replace(/\{(\w+)\}/g, (placeholder, key: string) =>
+    Object.prototype.hasOwnProperty.call(values, key) ? values[key] : placeholder);
+  return { title: render(template.title), body: render(template.body) };
+}

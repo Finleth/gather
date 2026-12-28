@@ -20,7 +20,7 @@ import { ApprovalQueue } from '../_accounts/ApprovalQueue';
 import { InviteLink } from '../_accounts/InviteLink';
 import { signOut, type PreviewAccount } from '../_accounts/preview';
 import { sectionFromHash, WorkspaceShell, type Section } from './WorkspaceShell';
-import { fullDate, monthDate, dateLabel, compareTimes, compareServices, toTimeInputValue, formatTimeInputValue, eventStaffing, eventPersonIds, withSegments, enforceTeamAssignments } from '../_scheduling/schedule';
+import { fullDate, monthDate, dateLabel, compareTimes, compareServices, toTimeInputValue, formatTimeInputValue, eventStaffing, eventPersonIds, withSegments, enforceTeamAssignments, previewAssignmentNames } from '../_scheduling/schedule';
 import { defaultServiceDraft } from '../_services/fixtures';
 import { SegmentForm } from '../_services/SegmentForm';
 import { usePreviewData } from './usePreviewData';
@@ -70,6 +70,8 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
   }, [toast]);
 
   const nextEvents = useMemo(() => [...events].filter(event => event.date >= today).sort((a, b) => a.date.localeCompare(b.date) || compareTimes(a.time, b.time)), [events, today]);
+  const nextAssignments = nextEvents.map(event => ({ event, names: previewAssignmentNames(event, viewer.id) }))
+    .filter(item => item.names.length > 0);
   const directoryPeople = useMemo(() => people.filter(person => peopleTeamFilter === 'all' || person.teams.includes(peopleTeamFilter)), [people, peopleTeamFilter]);
   const orderedServices = useMemo(() => [...services].sort(compareServices), [services]);
   const currentEvent = events.find(event => event.id === selectedEvent);
@@ -249,7 +251,7 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
 
   return (
     <>
-      <WorkspaceShell viewer={viewer} section={personId ? 'People' : section} title={personId ? 'Person profile' : undefined} admin pending={approvals.length} upcoming={nextEvents.length}
+      <WorkspaceShell viewer={viewer} section={personId ? 'People' : section} title={personId ? 'Person profile' : undefined} admin pending={approvals.length} upcoming={nextAssignments.length}
         onSignOut={signOut}
         navigate={navigate}
         help={<div className="help-card"><span className="help-icon" aria-hidden="true">✳</span><strong>Need a hand?</strong>
@@ -275,16 +277,20 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
             <PreviewCommitments userId={viewer.id} events={events} slots={slots} teams={workspaceTeams} />
             <div className="summary-grid">
               <div className="stat-card"><div className="stat-top"><span>Active people</span><span className="stat-icon green"><Icon name="people" /></span></div><div className="stat-value">{people.filter(person => person.active).length}<small> people</small></div><div className="stat-foot"><span className="tiny-avatars">{people.slice(0, 4).map(person => <Avatar key={person.id} person={person} size="small" />)}</span><span>Ready to be scheduled</span></div></div>
-              <div className="stat-card"><div className="stat-top"><span>Upcoming events</span><span className="stat-icon peach"><Icon name="calendar" /></span></div><div className="stat-value">{nextEvents.length}<small> this month</small></div><div className="stat-foot"><span className="stat-note">Next up</span><strong>{nextEvents[0] ? dateLabel(nextEvents[0].date, { month: 'short', day: 'numeric' }) : '—'}</strong></div></div>
+              <div className="stat-card"><div className="stat-top"><span>My upcoming services</span><span className="stat-icon peach"><Icon name="calendar" /></span></div><div className="stat-value">{nextAssignments.length}</div><div className="stat-foot"><span className="stat-note">Next up</span><strong>{nextAssignments[0] ? dateLabel(nextAssignments[0].event.date, { month: 'short', day: 'numeric' }) : '—'}</strong></div></div>
               <div className="stat-card"><div className="stat-top"><span>Pending approvals</span><span className="stat-icon lavender"><Icon name="check" /></span></div><div className="stat-value">{approvals.length}<small> {approvals.length === 1 ? 'request' : 'requests'}</small></div><div className="stat-foot"><button className="inline-link" onClick={() => setSection('Approvals')}>Review requests <Icon name="arrow" /></button></div></div>
             </div>
             <div className="overview-schedule">
-              <section className="panel schedule-panel"><div className="flex items-center justify-between gap-4"><div><div className="panel-kicker">UP NEXT</div><h2>Upcoming schedule</h2></div><button className="text-button" onClick={() => openSchedule()}>View schedule <Icon name="arrow" /></button></div>
-                {nextEvents.slice(0, 5).map(event => <EventRow key={event.id} event={event} people={people.filter(person => eventPersonIds(event).includes(person.id))} slot={slots.find(item => item.id === event.slotId)} onClick={() => openEvent(event)} />)}
-                {nextEvents.length === 0 && <div className="empty-state">No events scheduled yet. Generate your first schedule to get started.</div>}
+              <section className="panel schedule-panel"><div className="flex items-center justify-between gap-4"><div><div className="panel-kicker">UP NEXT</div><h2>My upcoming assignments</h2></div><button className="text-button" onClick={() => openSchedule()}>View schedule <Icon name="arrow" /></button></div>
+                {nextAssignments.slice(0, 5).map(({ event, names }) => <EventRow key={event.id} event={event} myAssignments={names}
+                  people={people.filter(person => eventPersonIds(event).includes(person.id))}
+                  slot={slots.find(item => item.id === event.slotId)} onClick={() => openEvent(event)} />)}
+                {nextAssignments.length === 0 && <div className="empty-state">No upcoming assignments.</div>}
                 <button className="panel-footer-button" onClick={() => setModal('generate')}>Generate a new schedule <Icon name="arrow" /></button>
               </section>
-              {today && <MonthCalendar today={today} events={events} onSelect={openSchedule} />}
+              {today && <MonthCalendar today={today} personal
+                events={events.map(event => ({ date: event.date, serving: previewAssignmentNames(event, viewer.id).length > 0 }))}
+                onSelect={openSchedule} />}
             </div>
             <div className="overview-people">
               <section className="panel team-panel">
@@ -308,7 +314,7 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
           </>}
 
           {section === 'Schedule' && <PreviewSchedule
-            today={today} date={scheduleDate} filter={scheduleTeamFilter} teams={workspaceTeams}
+            viewerId={viewer.id} today={today} date={scheduleDate} filter={scheduleTeamFilter} teams={workspaceTeams}
             slots={slots} people={people} events={events} onFilter={setScheduleTeamFilter}
             onSelect={setSelectedDate} onOpen={openEvent} onAdd={() => setModal('oneoff')}
             onGenerate={() => setModal('generate')}

@@ -112,6 +112,10 @@ export function eventPersonIds(event: ScheduledEvent) {
   return [...new Set([...event.personIds, ...(event.segments?.flatMap(segment => segment.personIds) ?? [])])];
 }
 
+export function previewAssignmentNames(event: ScheduledEvent, viewerId: string) {
+  return (event.segments ?? [event]).filter(segment => segment.personIds.includes(viewerId)).map(segment => segment.title);
+}
+
 export function segmentTeamId(segment: EventSegment, slots: Slot[]) {
   return segment.teamId ?? slots.find(slot => slot.id === segment.slotId)?.teamId;
 }

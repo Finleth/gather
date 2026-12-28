@@ -28,6 +28,7 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
   const [parentId, setParentId] = useState(serviceId);
   const parent = services.find(service => service.id === parentId);
   const [name, setName] = useState(slot?.name ?? '');
+  const [printName, setPrintName] = useState(slot?.printName ?? '');
   const [teamId, setTeamId] = useState(slot?.teamId ?? teams[0]?.id ?? '');
   const [time, setTime] = useState(slot ? toTimeInputValue(slot.time) : toTimeInputValue(parent?.time ?? '09:00'));
   const [duration, setDuration] = useState(slot?.durationMinutes ?? defaultSegmentDuration);
@@ -39,6 +40,7 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
   const linkEnabled = linkSources !== undefined && mode === 'count' && count === 1 && linkMode !== 'none';
 
   const errorId = useId();
+  const printNameHintId = useId();
   const linkHintId = useId();
   const [error, setError] = useState<{ field: string; message: string }>();
   function invalid(field: string) {
@@ -63,6 +65,7 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
     onSave({
       id: slot?.id ?? 'slot-' + Date.now(),
       name: name.trim(), serviceId: parent.id, day: parent.day, time: formatted,
+      printName: printName.trim() || null,
       firstOnly: weeks.length === 1 && weeks[0] === 1,
       repeatMode: 'weekday', weeksOfMonth: included, dayOfMonth: 1,
       color: slot?.color ?? teams.find(team => team.id === teamId)?.color ?? '#688573',
@@ -87,6 +90,9 @@ export function SegmentForm({ services, teams, peopleCount, slot, serviceId, onS
       </select></label>
       <label>Segment name<input {...invalid('name')} required pattern=".*\S.*" maxLength={100} autoFocus data-initial-focus placeholder="e.g. Congregational singing" value={name}
         onChange={event => setName(event.target.value)} /></label>
+      <label>Print name (optional)<input maxLength={100} value={printName} aria-describedby={printNameHintId}
+        onChange={event => setPrintName(event.target.value)} /></label>
+      <small className="field-hint" id={printNameHintId}>Use a shorter column heading on printed schedules.</small>
       <label>Team tag<select {...invalid('team')} required value={teamId} onChange={event => setTeamId(event.target.value)}>
         {teams.map(team => <option key={team.id} value={team.id}>{team.name}</option>)}
       </select></label>

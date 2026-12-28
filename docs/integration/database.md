@@ -54,16 +54,30 @@ For dated scheduling, validate end offset greater than start offset. Allow negat
 
 [Migration 0008](../../apps/api/drizzle/0008_linked_assignments.sql) adds nullable `segment_templates.assignment_link` with ordered source template IDs and nullable `assignments.commitment_segment_id` referencing the root template segment for automatically linked assignments. Roster copies keep this reference. The migration configures the links when it finds one matching Sunday morning service with the four single-person segments named Hymns 1–3, Closing hymn, Communion and Postlude. Once configured, links continue to work after a rename.
 
+[Migration 0012](../../apps/api/drizzle/0012_segment_print_names.sql) adds nullable `segment_templates.print_name`. Published occurrences use the current print name from their source segment as the printed column heading. With no print name, the heading uses the saved occurrence segment name.
+
 ## Delivery and history
 
 [Migration 0009](../../apps/api/drizzle/0009_notification_inbox.sql) adds optional plain-text message content in JSON, an expiry instant, a dismissal instant and a publication batch ID. A timed message requires content and an expiry after visibility. Legacy welcome notices default to 168 hours from visibility. Requests use the applicant’s pending status and the viewer’s current admin role. Schedule notices derive expiry from the dated service and its segments at query time. A newer due schedule change supersedes older rows for the same recipient and occurrence even after dismissal. Batch actions always scope by recipient. The user, related entity and visibility index supports these lookups. Expiration requires no background job.
 
 [Migration 0010](../../apps/api/drizzle/0010_group_legacy_publications.sql) groups older publication notices by recipient, exact transaction timestamp and exact roster publication timestamp. It matches each notice to the published roster version through its deduplication key. It preserves read and dismissal state and labels a notice for someone whose assignment was removed as an assignment change.
 
+[Migration 0011](../../apps/api/drizzle/0011_notification_templates.sql) seeds the default in-app notification titles and bodies. System notices use the current template for their kind when the inbox loads, so editing a template also changes existing visible notices. Timed `message` notices use the title and body saved in `notifications.content`. The `schedule.batch` template supplies the copy for a group with multiple visible services.
+
+Templates are plain text. Supported placeholders can appear in either field.
+
+| Template kind | Placeholders |
+|---|---|
+| `pending` | `{firstName}`, `{lastName}` |
+| `active` | None |
+| Individual schedule notices | `{serviceName}` |
+| `schedule.batch` | `{serviceCount}`, `{dateRange}` |
+
 | Table | Important columns and constraints |
 |---|---|
 | reminder_preferences | user_id, minutes_before. Composite primary key with allowed positive presets. |
 | notifications | id, user_id, kind, related_entity_id, content, dedupe_key unique, visible_at, expires_at, read_at, dismissed_at, batch_id. |
+| notification_templates | kind primary key, title, body. |
 | email_deliveries | id, recipient_user_id, kind, entity_id, dedupe_key unique, status, attempts, last_error_code, sent_at. Regenerate expiring links on explicit resend. Keep plaintext secrets out of the ledger. |
 | audit_log | id, occurred_at, actor_id nullable for system actions, action, entity_type, entity_id, operation_id, minimal change details. Append in the same transaction. No passwords, tokens, raw contact data or full request bodies. Index entity history and actor by time. |
 | mutation_receipts | actor_id, operation_key, request_digest, result_reference, expires_at. Unique by actor and operation key to deduplicate retryable commands. |

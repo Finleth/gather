@@ -8,14 +8,15 @@ import { TeamFilter } from '../_teams/TeamFilter';
 import { EventRow, MonthCalendar } from './Calendar';
 import { DatedServiceForm, type DatedServiceMode } from './DatedServiceForm';
 import { GenerateScheduleDialog } from './GenerateScheduleDialog';
+import { PrintScheduleDialog } from './PrintScheduleDialog';
 import { PublishScheduleDialog, rosterError } from './PublishScheduleDialog';
 import { formatTimeInputValue, fullDate, monthDate, rosterStatusLabels, timeInMinutes } from './schedule';
 import type { EventSegment, ScheduledEvent } from './types';
 
-export function useSchedule(user: ActiveAccount, from: string, to: string, enabled: boolean) {
+export function useSchedule(user: ActiveAccount, from: string, to: string, enabled: boolean, includeDrafts = user.isAdmin) {
   return useQuery({
-    queryKey: ['schedules', user.id, user.isAdmin, from, to], enabled: enabled && !!from && !!to,
-    queryFn: async () => schedulesList.parse(await api(`schedules?from=${from}&to=${to}&includeDrafts=${user.isAdmin}`)).items,
+    queryKey: ['schedules', user.id, includeDrafts, from, to], enabled: enabled && !!from && !!to,
+    queryFn: async () => schedulesList.parse(await api(`schedules?from=${from}&to=${to}&includeDrafts=${includeDrafts}`)).items,
   });
 }
 
@@ -47,7 +48,12 @@ export function OccurrenceRow({ item, showRosterStatus, onOpen }: {
     oneOff: item.originalDate === null, personIds: people.map(person => person.id),
   };
   const status = showRosterStatus || item.status === 'canceled' ? item.status : undefined;
-  return <EventRow event={event} people={people} status={status} onClick={onOpen} />;
+  const myAssignments = item.segments.filter(segment => segment.isMyAssignment).map(segment => segment.name);
+  return <EventRow event={event} people={people} status={status} myAssignments={myAssignments} onClick={onOpen} />;
+}
+
+export function hasMyAssignment(item: OccurrenceView) {
+  return item.segments.some(segment => segment.isMyAssignment);
 }
 
 function OccurrenceDetails({ item, admin, teams, close, refresh }: {
@@ -248,6 +254,7 @@ export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }
     queryFn: async () => teamsList.parse(await api('teams')) });
   const [generating, setGenerating] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [details, setDetails] = useState<OccurrenceView>();
   const [notice, setNotice] = useState('');
   useEffect(() => {
@@ -260,6 +267,9 @@ export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }
     .map(item => ({ ...item, segments: item.segments.filter(segment => segment.teamId === filter) }))
     .filter(item => item.segments.length > 0);
   const visible = filtered(daily.data).filter(item => item.date === date);
+  const calendarEvents = filtered(calendar.data).map(item => ({
+    date: item.date, status: item.status, serving: hasMyAssignment(item),
+  }));
 
   function saved(result: ScheduleGenerationSaved) {
     setNotice(savedMessage(result));
@@ -273,6 +283,7 @@ export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }
       <div><h1>Schedule</h1><p>Select a day to see its services and assignments.</p></div>
       <div className="heading-actions flex flex-wrap gap-2 compact:w-full">
         <TeamFilter value={filter} teams={teams.data?.items ?? []} label="Filter schedule by team" onChange={teams.isSuccess ? onFilter : undefined} />
+        <button className="button secondary" onClick={() => setPrinting(true)}>Print schedule</button>
         {viewer.isAdmin && <>
           <button className="button secondary" onClick={() => { setNotice(''); setPublishing(true); }}>Publish schedule</button>
           <button className="button primary" onClick={() => { setNotice(''); setGenerating(true); }}><Icon name="calendar" /> Auto-assign</button>
@@ -283,7 +294,7 @@ export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }
     {teams.isError && <p role="alert">Unable to load teams. <button className="text-button" onClick={() => teams.refetch()}>Retry teams</button></p>}
     {calendar.isError && monthStart !== selectedMonth && <p role="alert">Unable to load this month. <button className="text-button" onClick={() => calendar.refetch()}>Retry calendar</button></p>}
     <div className="schedule-layout">
-      <MonthCalendar today={today} selectedDate={date} events={filtered(calendar.data)} showRosterStatus={viewer.isAdmin} onSelect={onSelect}
+      <MonthCalendar today={today} selectedDate={date} events={calendarEvents} showRosterStatus={viewer.isAdmin} onSelect={onSelect}
         onMonthChange={start => setMonth(current => current?.date === date && current.start === start ? current : { date, start })} />
       <section className="panel schedule-full" aria-labelledby="schedule-day">
         <div aria-live="polite">
@@ -298,6 +309,7 @@ export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }
       </section>
     </div>
     {generating && <GenerateScheduleDialog today={today} onClose={() => setGenerating(false)} onSaved={saved} />}
+    {printing && <PrintScheduleDialog viewerId={viewer.id} month={monthStart} today={today} onClose={() => setPrinting(false)} />}
     {publishing && <PublishScheduleDialog date={date} close={() => setPublishing(false)} published={count => {
       setNotice(`${count} ${count === 1 ? 'roster' : 'rosters'} published.`);
       setPublishing(false);

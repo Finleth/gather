@@ -95,12 +95,14 @@ The dated schedule and roster routes use [shared schedule schemas](../../package
 
 Recurring segment reads and writes support a nullable `assignmentLink` with a `mode` of `preferred` or `required` and an ordered `sourceSegmentIds` array. Omit it on an update to preserve the link, or send null to clear it. The target and every source must have single-person staffing in the same live service. An invalid source, a cycle or changing linked staffing away from one person returns 400. Archiving a source removes it from dependent links and clears a link when its last source is removed.
 
+Recurring segment writes accept an optional `printName` of 1–100 characters after trimming. Omit it to preserve the saved value on update, or send null to clear it. Recurring segment and materialized occurrence reads include the configured print name when present. The print preview requests `includeDrafts=false` and uses occurrences with a published roster.
+
 | Method and path | Access and behavior |
 |---|---|
 | GET /services, GET /services/{id} | Admin reads recurring definitions with conditional weeks and staffing. |
 | POST /services, PATCH /services/{id}, DELETE /services/{id} | Admin creates, edits or archives a recurring definition. Delete requires expectedRevision, archives its segments and returns 204. |
 | POST /services/{id}/segments, PATCH or DELETE /services/{id}/segments/{segmentId} | Admin manages recurring segments using the parent revision. |
-| GET /schedules?from=…&to=…&teamId=… | Members see the calendar and published rosters. Admins can send `includeDrafts=true` to include working rosters. Team filtering projects the response. |
+| GET /schedules?from=…&to=…&teamId=… | Members see the calendar and published rosters. Admins can send `includeDrafts=true` to include working rosters. Team filtering projects the response. A segment includes `isMyAssignment: true` when the caller has an active assignment in its current published roster. The field is omitted for other segments, including canceled segments and segments of canceled services. Draft rosters do not affect this field. |
 | GET /occurrences/{id} | Returns the full dated service. Members see published assignments and admins see the working draft when present. |
 | POST /schedules/generate | Admin previews or saves assignments in an inclusive range with mode `fill`, `regenerate` or `reset`. Fill can draft additions to a published roster. |
 | GET /occurrences/{id}/segments/{segmentId}/candidates | Admin reads active team members for manual assignment. |
@@ -117,6 +119,8 @@ Recurring segment reads and writes support a nullable `assignmentLink` with a `m
 | POST /notifications/{id}/dismiss | Hide the recipient’s visible item. Returns 204. |
 
 The [inbox contract](../../packages/shared/notifications.ts) returns `now` and `items`. Each item has an inbox ID, title, body, read flag, target, visibility time, optional expiry and nullable service date and time. A publication spanning several services returns one row per affected service with the same inbox ID. Group by ID to count unread items and apply read or dismiss actions to all remaining rows in that group. Only due, unexpired, unresolved and undismissed notices are eligible. Individual writes return 404 for an absent, inactive or other recipient’s item. No recipient or arbitrary destination is accepted from the client.
+
+Batched items also carry a `groupTemplate` with a title and body. When a group has multiple visible services, the bell renders that template using the count and date range of the remaining items. A group with one visible service displays that service’s title and body.
 
 A dated occurrence includes its ID, revision, actual and original dates, local start time, timezone, title, status and segments. Recurring references combine the template UUID and original date with `~`. Projected occurrences have revision zero and maintain their reference after materialization. Segment rosters include names and user IDs. Availability, frequencies and contact details stay out of these responses. Read and generation ranges can cover up to twelve calendar months.
 

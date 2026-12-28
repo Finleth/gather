@@ -16,7 +16,7 @@ export class SchedulesController {
     const viewer = await this.sessions.current(req, 'member');
     const input = scheduleQuery.safeParse(query);
     if (!input.success) throw new BadRequestException('Choose a valid schedule range and team.');
-    return this.schedules.list(viewer.isAdmin, input.data);
+    return this.schedules.list(viewer, input.data);
   }
 
   @Get('me/commitments')

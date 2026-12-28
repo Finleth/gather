@@ -7,7 +7,7 @@ import { NotificationButton } from '../_notifications/NotificationButton';
 import { DirectoryIdentity, ServerPeopleDirectory, usePeopleDirectory } from '../_people/ServerPeopleDirectory';
 import { MonthCalendar } from '../_scheduling/Calendar';
 import { fullDate, monthDate } from '../_scheduling/schedule';
-import { OccurrenceRow, ServerSchedule, useSchedule } from '../_scheduling/ServerSchedule';
+import { hasMyAssignment, OccurrenceRow, ServerSchedule, useSchedule } from '../_scheduling/ServerSchedule';
 import { ServerCommitments } from '../_scheduling/TodayCommitments';
 import { ServerServices } from '../_services/ServerServices';
 import { useChurchDate } from '../_settings/useChurchDate';
@@ -52,12 +52,12 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
   const activePeople = directory.isError ? undefined : directory.data?.items.filter(person => person.status === 'active');
   const upcomingFrom = today ? monthDate(today, 0) : '';
   const upcomingTo = today ? monthDate(today, 2, 0) : '';
-  const upcoming = useSchedule(user, upcomingFrom, upcomingTo, showCalendar);
+  const upcoming = useSchedule(user, upcomingFrom, upcomingTo, showCalendar, false);
   const alternateMonth = !!overviewMonth && (overviewMonth < upcomingFrom || overviewMonth > upcomingTo);
   const otherMonth = useSchedule(user, overviewMonth, overviewMonth ? monthDate(overviewMonth, 1, 0) : '',
-    showCalendar && section === 'Overview' && alternateMonth);
-  const upcomingServices = upcoming.data?.filter(item => today && item.date >= today && item.status !== 'canceled');
-  const upcomingCount = upcomingServices?.length;
+    showCalendar && section === 'Overview' && alternateMonth, false);
+  const upcomingAssignments = upcoming.data?.filter(item => today && item.date >= today && hasMyAssignment(item));
+  const upcomingCount = upcomingAssignments?.length;
 
   useEffect(() => {
     function followHash() {
@@ -89,9 +89,16 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
   const invite = user.isAdmin && <button className="button primary" onClick={() => setInviting(true)}>
     <Icon name="plus" /> Invite someone
   </button>;
+  const calendarQuery = alternateMonth ? otherMonth : upcoming;
+  const servingDates = calendarQuery.data?.filter(hasMyAssignment).map(item => ({ date: item.date, serving: true }));
   const calendar = today
-    ? <MonthCalendar today={today} events={(alternateMonth ? otherMonth.data : upcoming.data) ?? []} showRosterStatus={user.isAdmin}
-        onSelect={date => navigate('Schedule', date, team)} onMonthChange={setOverviewMonth} />
+    ? <div className="min-w-0">
+        <MonthCalendar today={today} events={servingDates ?? []} personal
+          onSelect={date => navigate('Schedule', date, team)} onMonthChange={setOverviewMonth} />
+        {alternateMonth && calendarQuery.isError && <p role="alert">Unable to load assignments for this month.{' '}
+          <button className="text-button" onClick={() => calendarQuery.refetch()}>Retry calendar</button>
+        </p>}
+      </div>
     : <div className="panel empty-state" role="status">
         {failed ? <>Calendar unavailable. <button className="text-button" onClick={() => retry()}>Retry calendar</button></>
           : 'Loading calendar…'}
@@ -128,7 +135,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       <ServerCommitments userId={user.id} today={today} now={now} timezone={timezone} dateFailed={failed} retryDate={retry} />
       <div className="summary-grid">
         <Summary title="Active people" value={activePeople?.length} icon="people" color="green" action="View directory" onClick={() => navigate('People')} />
-        <Summary title="Upcoming events" value={upcomingCount} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
+        <Summary title="My upcoming services" value={upcomingCount} icon="calendar" color="peach" action="Open schedule" onClick={() => navigate('Schedule')} />
         {user.isAdmin
           ? <Summary title="Pending approvals" icon="check" color="lavender" value={count} action="Review requests" onClick={() => navigate('Approvals')} />
           : <Summary title="Teams" value={directory.isError ? undefined : directory.data?.teams.length} icon="teams" color="lavender" action="View teams" onClick={() => navigate('Teams')} />}
@@ -136,15 +143,15 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       <div className="overview-schedule">
         <section className="panel schedule-panel">
           <div className="flex items-center justify-between gap-4">
-            <div><div className="panel-kicker">UP NEXT</div><h2>Upcoming schedule</h2></div>
+            <div><div className="panel-kicker">UP NEXT</div><h2>My upcoming assignments</h2></div>
             <button className="text-button" onClick={() => navigate('Schedule')}>View schedule <Icon name="arrow" /></button>
           </div>
-          {upcomingServices?.slice(0, 5).map(item => <OccurrenceRow key={item.id} item={item} showRosterStatus={user.isAdmin}
+          {upcomingAssignments?.slice(0, 5).map(item => <OccurrenceRow key={item.id} item={item} showRosterStatus={false}
             onOpen={() => navigate('Schedule', item.date)} />)}
           {today && (upcoming.isError ? <p className="empty-state" role="alert">Schedule unavailable. <button className="text-button" onClick={() => upcoming.refetch()}>Try again</button></p>
-            : upcoming.isPending ? <p className="empty-state" role="status">Loading services…</p>
-              : !upcomingServices?.length && <p className="empty-state">No upcoming services.</p>)}
-          {!today && <div className="empty-state">{failed ? 'Schedule unavailable.' : 'Loading services…'}</div>}
+            : upcoming.isPending ? <p className="empty-state" role="status">Loading assignments…</p>
+              : !upcomingAssignments?.length && <p className="empty-state">No upcoming assignments.</p>)}
+          {!today && <div className="empty-state">{failed ? 'Schedule unavailable.' : 'Loading assignments…'}</div>}
         </section>
         {calendar}
       </div>

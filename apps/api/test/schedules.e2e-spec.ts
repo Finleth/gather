@@ -141,7 +141,7 @@ describe('Persisted draft scheduling', () => {
     })]);
     const at = (instant: string) => db.transaction(tx => listInbox(tx, { id: legacy.id, isAdmin: false }, new Date(instant)));
     expect((await at('2020-01-13T08:08:59.999Z')).items).toEqual([
-      expect.objectContaining({ expiresAt: '2020-01-13T08:09:00.000Z' }),
+      expect.objectContaining({ title: 'Schedule published', body: 'Legacy published', expiresAt: '2020-01-13T08:09:00.000Z' }),
     ]);
     expect((await at('2020-01-13T08:09:00.000Z')).items).toEqual([]);
     await expect(schedules.commitments(legacy.id, '2020-01-13')).resolves.toEqual(overnight);
@@ -193,6 +193,10 @@ describe('Persisted draft scheduling', () => {
     await db.insert(teamMembers).values({ teamId: prelude.teamId, userId: volunteer.id });
     await db.insert(segmentPreferences).values({ segmentId: prelude.id, teamId: prelude.teamId, userId: volunteer.id, frequencyPercent: 100 });
     const list = '/api/schedules?' + range + '&includeDrafts=true';
+    const personalSegments = async (agent: typeof member) =>
+      (await agent.get('/api/schedules?' + range).expect(200)).body.items[0].segments
+        .filter((segment: { isMyAssignment?: true }) => segment.isMyAssignment)
+        .map((segment: { name: string }) => segment.name);
     const preview = await admin.post('/api/schedules/generate').set(headers).send({ ...generation, previewOnly: true }).expect(200);
     expect(preview.body).toMatchObject({ wouldCreate: 1, wouldUpdate: 0, conflicts: [] });
     expect(preview.body.shortages).not.toContainEqual(expect.objectContaining({ segmentName: 'Prelude' }));
@@ -235,6 +239,7 @@ describe('Persisted draft scheduling', () => {
     const memberDraft = (await member.get(path).expect(200)).body;
     expect(memberDraft.status).toBe('unassigned');
     expect(memberDraft.segments.every((item: { people: unknown[] }) => !item.people.length)).toBe(true);
+    expect(await personalSegments(member)).toEqual([]);
     await member.get(commitments).expect(200, { items: [] });
     await member.post(path + '/publish').set(headers).send({ expectedRevision: draft.revision }).expect(403);
     const inbox = '/api/notifications';
@@ -243,6 +248,8 @@ describe('Persisted draft scheduling', () => {
       .send({ expectedRevision: draft.revision }).expect(200)).body;
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people)
       .toEqual([{ id: volunteer.id, firstName: 'Alex', lastName: 'Lee' }]);
+    expect(await personalSegments(member)).toEqual(['Prelude']);
+    expect(await personalSegments(admin)).toEqual([]);
     const publishedCommitments = (await member.get(commitments).expect(200)).body;
     expect(publishedCommitments.items).toEqual([expect.objectContaining({
       name: 'Prelude', serviceName: calendarService.name, teamName: 'Music team',
@@ -260,7 +267,16 @@ describe('Persisted draft scheduling', () => {
     const { id: preludeId } = draft.segments.find((item: { name: string }) => item.name === 'Prelude');
     const edited = (await admin.patch(path + '/segments/' + preludeId + '/assignments').set(headers)
       .send({ expectedRevision: publishedRevision, userIds: [] }).expect(200)).body;
+    const { id: templateSegmentId, ...preludeInput } = prelude;
+    const { revision: templateRevision } = (await admin.patch(`/api/services/${seed.id}/segments/${templateSegmentId}`).set(headers)
+      .send({ ...preludeInput, printName: 'Opening music', expectedRevision: seed.revision }).expect(200)).body;
+    const { items: [printable] } = (await admin.get('/api/schedules?' + range + '&includeDrafts=false').expect(200)).body;
+    expect(printable).toMatchObject({ status: 'published', segments: expect.arrayContaining([
+      expect.objectContaining({ name: 'Prelude', printName: 'Opening music',
+        people: [{ id: volunteer.id, firstName: 'Alex', lastName: 'Lee' }] }),
+    ]) });
     expect(edited.status).toBe('draft');
+    expect(await personalSegments(member)).toEqual(['Prelude']);
     await member.get(commitments).expect(200, publishedCommitments);
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people).toHaveLength(1);
     const discarded = (await admin.post(path + '/discard-draft').set(headers).send({ expectedRevision: edited.revision }).expect(200)).body;
@@ -272,6 +288,7 @@ describe('Persisted draft scheduling', () => {
     await admin.post('/api/schedules/publish').set(headers)
       .send({ from: date, to: date, occurrences: [{ id: draft.id, revision: revised.revision }] }).expect(200);
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people).toEqual([]);
+    expect(await personalSegments(member)).toEqual([]);
     await member.get(commitments).expect(200, { items: [] });
     expect((await db.$client.query("select count(*) from rosters where status = 'superseded'")).rows[0].count).toBe('1');
     expect((await db.$client.query("select count(*) from rosters where status = 'discarded'")).rows[0].count).toBe('2');
@@ -378,14 +395,24 @@ describe('Persisted draft scheduling', () => {
     }).expect(200);
     const [first, second, unrelated] = (await member.get(inbox)).body.items;
     const batch = [first, second];
+    expect(first.groupTemplate).toEqual({ title: 'Schedule updated', body: '{serviceCount} services · {dateRange}' });
     expect(unrelated).toMatchObject({ title: 'Assignments changed', read: false });
     expect(batch[0].id).toEqual(batch[1].id);
     expect(batch[0].expiresAt).not.toEqual(batch[1].expiresAt);
     await member.post(inbox + '/' + batch[0].id + '/read').set(headers).expect(204);
     expect((await member.get(inbox)).body.items).toEqual([...batch.map(item => ({ ...item, read: true })), unrelated]);
+    await db.$client.query(`
+      update notification_templates set body = 'Your roster for {serviceName}' where kind = 'schedule.published';
+      update notification_templates set title = 'New rosters' where kind = 'schedule.batch';
+    `);
+    expect((await member.get(inbox)).body.items).toEqual([
+      ...batch.map(item => ({ ...item, body: 'Your roster for ' + item.body,
+        groupTemplate: { ...item.groupTemplate, title: 'New rosters' }, read: true })),
+      unrelated,
+    ]);
     expect(await db.query.emailDeliveries.findMany()).toEqual([]);
 
-    await admin.delete(`/api/services/${seed.id}?expectedRevision=${seed.revision}`).set(headers).expect(204);
+    await admin.delete(`/api/services/${seed.id}?expectedRevision=${templateRevision}`).set(headers).expect(204);
     const { items: [hospitality] } = (await admin.get('/api/teams').expect(200)).body;
     const deletion = await admin.delete(`/api/teams/${hospitality.id}?expectedRevision=${hospitality.revision}`).set(headers).expect(409);
     expect(deletion.body.code).toBe('TEAM_HAS_OCCURRENCES');

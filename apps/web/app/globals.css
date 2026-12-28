@@ -3,6 +3,7 @@
 /* Keep the existing element defaults in the base layer below. */
 @import 'tailwindcss/theme.css' layer(theme);
 @import 'tailwindcss/utilities.css' layer(utilities) source('./');
+@import './_scheduling/print-schedule.css';
 
 @theme {
   --font-sans: 'DM Sans', sans-serif;
@@ -195,6 +196,7 @@ button, a { touch-action: manipulation; }
 .avatar.small { @apply w-[23px] h-[23px]; font-size: .625rem; }
 .event-open { @apply grid place-items-center; color: var(--color-soft); transition: opacity .12s; }
 .event-open svg { width: 14px; }
+.event-info .event-my-assignment { color: #285338; font-size: .8125rem; overflow-wrap: anywhere; }
 
 .panel-footer-button { @apply w-full h-11 flex justify-center items-center gap-[7px] bg-white cursor-pointer text-xs font-bold; border: 0; color: var(--color-soft); }
 .panel-footer-button svg { width: 13px; }
@@ -204,8 +206,16 @@ button, a { touch-action: manipulation; }
 .dates-grid button { @apply rounded-full w-full max-w-11 m-auto cursor-pointer; }
 .dates-grid button:hover { background: #f1f5f0; }
 .dates-grid button[aria-current="date"] { @apply font-bold; color: var(--color-accent); box-shadow: inset 0 0 0 2px var(--color-accent); }
-.dates-grid button[aria-pressed="true"], .dates-grid button[aria-current="date"]:not([aria-pressed]) { @apply text-white font-bold; background: var(--color-primary); }
+.dates-grid button[aria-pressed="true"] { @apply text-white font-bold; background: var(--color-primary); }
 .mini-calendar .dates-grid button { padding-bottom: 5px; }
+.mini-calendar .dates-grid button[data-serving], .serving-day-sample { background: var(--color-mint); color: #285338; font-weight: 700; border-radius: 9px; }
+.mini-calendar .dates-grid button[data-serving]:hover:not([aria-pressed="true"]) { background: #e4efe6; }
+.mini-calendar .dates-grid button[aria-pressed="true"] { background: var(--color-primary); color: white; }
+.mini-calendar .dates-grid button[aria-pressed="true"][aria-current="date"] { box-shadow: inset 0 0 0 2px var(--color-primary), inset 0 0 0 3px white; }
+.serving-day-sample { display: grid; place-items: center; width: 1.5rem; height: 1.375rem; }
+@media (forced-colors: active) {
+  .mini-calendar .dates-grid button[aria-current="date"]:not(:focus-visible) { outline: 1px solid ButtonText; outline-offset: -3px; }
+}
 .calendar-day-markers { @apply absolute inset-x-0 bottom-1 flex h-2 items-center justify-center gap-[2px]; }
 .schedule-status-marker { @apply inline-block size-2 shrink-0; color: var(--status-color); border: 4px solid currentColor; }
 :is(.event-status, .schedule-status-marker)[data-status="unassigned"] { --status-color: #a23e30; --status-fill: #fbece7; --status-selected: #ffc0ad; }
@@ -216,7 +226,7 @@ button, a { touch-action: manipulation; }
 .schedule-status-marker[data-status="published"] { border-radius: 50%; }
 .schedule-status-marker[data-status="canceled"] { height: 2px; border-width: 1px; }
 .schedule-status-marker[data-status="scheduled"] { --status-color: #a46947; --status-selected: #fff; @apply size-1.5 rounded-full; border-width: 3px; }
-.dates-grid button:is([aria-pressed="true"], [aria-current="date"]:not([aria-pressed])) .schedule-status-marker { color: var(--status-selected); }
+.dates-grid button[aria-pressed="true"] .schedule-status-marker { color: var(--status-selected); }
 .calendar-legend { @apply mt-3.5 pt-[13px] flex flex-wrap justify-between items-center gap-x-3 gap-y-1 text-xs; border-top: 1px solid #f0f2ef; color: var(--color-soft); }
 .calendar-legend-markers { @apply flex flex-wrap items-center gap-x-3 gap-y-1; }
 .calendar-legend-markers > span { @apply flex items-center gap-1.5; }

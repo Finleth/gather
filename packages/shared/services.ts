@@ -30,6 +30,7 @@ export const assignmentLink = z.strictObject({
 export type AssignmentLink = z.infer<typeof assignmentLink>;
 const segmentFields = {
   name,
+  printName: name.nullish(),
   teamId: z.uuid(),
   startOffsetMinutes: z.int().min(-1439).max(1439),
   durationMinutes: segmentDuration.optional(),

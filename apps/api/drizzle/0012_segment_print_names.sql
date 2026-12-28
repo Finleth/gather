@@ -1,0 +1,1 @@
+ALTER TABLE "segment_templates" ADD COLUMN "print_name" text;

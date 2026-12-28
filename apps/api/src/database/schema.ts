@@ -63,6 +63,7 @@ export const serviceTemplates = pgTable('service_templates', {
 export const segmentTemplates = pgTable('segment_templates', {
   id: id(), serviceId: uuid('service_template_id').notNull().references(() => serviceTemplates.id),
   teamId: uuid('team_id').notNull().references(() => teams.id), name: text('name').notNull(),
+  printName: text('print_name'),
   startOffsetMinutes: integer('start_offset_min').notNull(), weeksOfMonth: integer('weeks_of_month').array().notNull(),
   durationMinutes: integer('duration_min').default(defaultSegmentDuration).notNull(),
   assignmentLink: jsonb('assignment_link').$type<AssignmentLink>(),
@@ -199,6 +200,12 @@ export const emailDeliveries = pgTable('email_deliveries', {
   status: text('status').default('pending').notNull(),
   attempts: integer('attempts').default(0).notNull(), sentAt: instant('sent_at'),
   createdAt: createdAt(),
+});
+
+export const notificationTemplates = pgTable('notification_templates', {
+  kind: text('kind').primaryKey(),
+  title: text('title').notNull(),
+  body: text('body').notNull(),
 });
 
 export const notifications = pgTable('notifications', {

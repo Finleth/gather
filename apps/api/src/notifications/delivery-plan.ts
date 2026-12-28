@@ -7,7 +7,7 @@ type InboxDelivery = Envelope & { visibleAt?: Date } & (
   | { kind: 'pending' }
   | { kind: 'active'; expiresAt: Date }
   | { kind: 'message'; content: { title: string; body: string }; expiresAt: Date }
-  | { kind: keyof typeof scheduleTitles; batchId?: string }
+  | { kind: (typeof scheduleKinds)[number]; batchId?: string }
 );
 
 // Each channel records its intent in the originating transaction. Token-bearing
@@ -24,13 +24,9 @@ export async function stageEmail(tx: Transaction, { userId, relatedEntityId, ded
   return { id: row.id, to, message };
 }
 
-export const scheduleTitles = {
-  'schedule.published': 'Schedule published',
-  'schedule.changed': 'Assignments changed',
-  'schedule.canceled': 'Service canceled',
-  'schedule.moved': 'Service rescheduled',
-  'schedule.restored': 'Service restored',
-};
+export const scheduleKinds = [
+  'schedule.published', 'schedule.changed', 'schedule.canceled', 'schedule.moved', 'schedule.restored',
+] as const;
 
 type ScheduleChange = {
   userId: string;

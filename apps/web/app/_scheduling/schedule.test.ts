@@ -1,6 +1,18 @@
 import { initialSlots } from '../_services/fixtures';
 import { sampleEvents } from './sampleEvents';
-import { eventPersonIds, filterSchedule } from './schedule';
+import { eventPersonIds, filterSchedule, previewAssignmentNames } from './schedule';
+
+it('finds only the viewer’s segment names and supports saved standalone assignments', () => {
+  const legacy = { id: 'event', date: '2027-01-03', title: 'Welcome', time: '9:00 AM', personIds: ['me'] };
+  expect(previewAssignmentNames(legacy, 'me')).toEqual(['Welcome']);
+  const service = { ...legacy, segments: [
+    { ...legacy, teamId: 'welcome', staffing: { mode: 'all' as const, count: 1 } },
+    { ...legacy, id: 'second', title: 'Prelude', teamId: 'music', personIds: ['someone-else'],
+      staffing: { mode: 'count' as const, count: 1 } },
+  ] };
+  expect(previewAssignmentNames(service, 'me')).toEqual(['Welcome']);
+  expect(previewAssignmentNames(filterSchedule([service], [], 'music')[0], 'me')).toEqual([]);
+});
 
 it('generates unassigned sample services through next month across a year boundary', () => {
   const events = sampleEvents('2026-12-31');

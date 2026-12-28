@@ -22,12 +22,12 @@ const snapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } 
 export class SchedulesService {
   constructor(private readonly database: DatabaseService, private readonly templates: ServicesService) {}
 
-  async list(isAdmin: boolean, { from, to, teamId, includeDrafts }: ScheduleQuery) {
-    if (includeDrafts === 'true' && !isAdmin) throw new ForbiddenException();
+  async list(viewer: { id: string; isAdmin: boolean }, { from, to, teamId, includeDrafts }: ScheduleQuery) {
+    if (includeDrafts === 'true' && !viewer.isAdmin) throw new ForbiddenException();
     return this.database.db.transaction(async tx => {
       const records = await readScheduleRecords(tx, or(between(occurrences.date, from, to), between(occurrences.originalDate, from, to)));
       const projected = projectOccurrences(from, to, await churchTimezone(tx), toScheduleTemplates(await this.templates.read(tx)), records.services);
-      const items = [...occurrenceViews(records, includeDrafts === 'true'), ...await projectedViews(tx, projected)]
+      const items = [...occurrenceViews(records, includeDrafts === 'true', viewer.id), ...await projectedViews(tx, projected)]
         .filter(item => item.date >= from && item.date <= to)
         .map(item => teamId ? { ...item, segments: item.segments.filter(segment => segment.teamId === teamId) } : item)
         .filter(item => !teamId || item.segments.length > 0)

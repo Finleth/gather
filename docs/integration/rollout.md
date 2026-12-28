@@ -36,7 +36,7 @@ In configured server mode, `/login`, invited `/join` and `/forgot-password` open
 
 ### Acceptance checks
 
-An admin created by CLI copies a revocable invitation. In a different browser a volunteer registers with a username and password, verifies through Mailpit and sees a waiting screen. The admin sees the verified request and approves it. The volunteer can then browse the calendar and see published assignments. Reload both browsers and restart the API to prove persistence.
+An admin created by CLI copies a revocable invitation. In a different browser a volunteer registers with a username and password, verifies through Mailpit and sees a waiting screen. The admin sees the verified request and approves it. The volunteer can then browse the calendar and see published assignments. Publish a roster for the volunteer and verify that Overview lists their assignment and Schedule highlights the date while retaining other services. Edit the roster in a draft and verify the published assignment remains visible until the draft is published. Reload both browsers and restart the API to prove persistence.
 
 1. Start with failing API and UI tests for the above journey, including unverified access denial. Replace browser-only assertions in [join tests](../../apps/web/app/join/page.test.tsx) as the real behavior lands. Preserve the cross-tab refresh expectation through polling or focus refetch.
 2. Add workspace contracts, same-origin /api routing, the identity migration, singleton settings, audit records and a one-time admin CLI. Test duplicate usernames differing only by case, two accounts sharing an email, simultaneous bootstrap attempts and a revoked invitation.

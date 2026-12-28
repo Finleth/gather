@@ -33,8 +33,10 @@ const time = z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/);
 const person = z.strictObject({ id: z.uuid(), firstName: z.string(), lastName: z.string() });
 const datedSegment = z.strictObject({
   id: z.uuid(), name: z.string(), teamId: z.uuid(), teamName: z.string(),
+  printName: segmentView.shape.printName,
   startOffsetMinutes: z.int(), endOffsetMinutes: z.int(), staffing: segmentView.shape.staffing,
   canceled: z.boolean(), people: z.array(person),
+  isMyAssignment: z.literal(true).optional(),
 });
 export const occurrenceReference = z.union([z.uuid(), z.string().refine(value => {
   const [template, date, extra] = value.split('~');

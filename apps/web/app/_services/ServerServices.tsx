@@ -20,7 +20,7 @@ function displaySegment(service: ServiceView, segment: SegmentView, teams: Team[
   const start = timeInMinutes(service.time)! + segment.startOffsetMinutes;
   const time = `${String(Math.floor(start / 60)).padStart(2, '0')}:${String(start % 60).padStart(2, '0')}`;
   return { id: segment.id, serviceId: service.id, name: segment.name, time: formatTimeInputValue(time)!, day: service.day ?? 0,
-    durationMinutes: segment.durationMinutes, assignmentLink: segment.assignmentLink,
+    durationMinutes: segment.durationMinutes, assignmentLink: segment.assignmentLink, printName: segment.printName,
     firstOnly: false, weeksOfMonth: segment.weeksOfMonth, repeatMode: 'weekday', teamId: segment.teamId,
     staffing: { mode: segment.staffing.mode, count: segment.staffing.count ?? 1 },
     color: teams.find(team => team.id === segment.teamId)?.color ?? '#688573' };
@@ -140,7 +140,7 @@ function TemplateEditor({ editor, teams, onClose, onChanged, onReload }: {
     if (!service) return;
     const parsed = segmentCreate.safeParse({ name: slot.name, teamId: slot.teamId,
       startOffsetMinutes: timeInMinutes(slot.time)! - timeInMinutes(service.time)!, durationMinutes: slot.durationMinutes, weeksOfMonth: slot.weeksOfMonth,
-      assignmentLink: slot.assignmentLink,
+      assignmentLink: slot.assignmentLink, printName: slot.printName,
       staffing: { mode: slot.staffing.mode, count: slot.staffing.mode === 'all' ? null : slot.staffing.count } });
     if (!parsed.success) { setError('Enter valid segment details.'); return; }
     const body = { ...parsed.data, expectedRevision: service.revision };

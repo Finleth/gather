@@ -79,17 +79,23 @@ describe('Recurring services and segments', () => {
     const service = (await staff.post('/api/services').set(headers).send(serviceInput).expect(201)).body;
     const path = `/api/services/${service.id}`;
     const segment = { name: 'Welcome', teamId: hospitality.id, startOffsetMinutes: -30, weeksOfMonth: [2], staffing: { mode: 'count', count: 2 } };
+    await staff.post(`${path}/segments`).set(headers).send({ ...segment, printName: '  ', expectedRevision: service.revision }).expect(400);
     await staff.post(`${path}/segments`).set(headers).send({ ...segment, teamId: randomUUID(), expectedRevision: service.revision }).expect(409);
     await staff.post(`${path}/segments`).set(headers).send({ ...segment, weeksOfMonth: [6], expectedRevision: service.revision }).expect(400);
     await staff.post(`${path}/segments`).set(headers).send({ ...segment, startOffsetMinutes: 500, expectedRevision: service.revision }).expect(400);
-    const added = (await staff.post(`${path}/segments`).set(headers).send({ ...segment, expectedRevision: service.revision }).expect(201)).body;
+    const added = (await staff.post(`${path}/segments`).set(headers)
+      .send({ ...segment, printName: '  Doors  ', expectedRevision: service.revision }).expect(201)).body;
     expect(added.revision).toBe(service.revision + 1);
-    expect(added.segments).toEqual([expect.objectContaining(segment)]);
+    expect(added.segments).toEqual([expect.objectContaining({ ...segment, printName: 'Doors' })]);
     const segmentPath = `${path}/segments/${added.segments[0].id}`;
     await staff.patch(path).set(headers).send({ ...serviceInput, expectedRevision: service.revision }).expect(409);
     const edited = (await staff.patch(segmentPath).set(headers).send({ ...segment, staffing: { mode: 'all', count: null }, expectedRevision: added.revision }).expect(200)).body;
-    expect(edited.segments[0]).toMatchObject({ id: added.segments[0].id, staffing: { mode: 'all', count: null } });
-    const monthly = { ...serviceInput, repeatMode: 'monthly-date', day: null, dayOfMonth: 31, weeksOfMonth: [], time: '19:00', expectedRevision: edited.revision };
+    expect(edited.segments[0]).toMatchObject({ id: added.segments[0].id, printName: 'Doors', staffing: { mode: 'all', count: null } });
+    const cleared = (await staff.patch(segmentPath).set(headers)
+      .send({ ...segment, printName: null, staffing: { mode: 'all', count: null }, expectedRevision: edited.revision }).expect(200)).body;
+    expect(cleared.segments[0]).not.toHaveProperty('printName');
+    expect(cleared.revision).toBe(edited.revision + 1);
+    const monthly = { ...serviceInput, repeatMode: 'monthly-date', day: null, dayOfMonth: 31, weeksOfMonth: [], time: '19:00', expectedRevision: cleared.revision };
     const updated = (await staff.patch(path).set(headers).send(monthly).expect(200)).body;
     expect(updated).toMatchObject({ repeatMode: 'monthly-date', dayOfMonth: 31, time: '19:00', segments: [expect.objectContaining({ startOffsetMinutes: -30 })] });
     await staff.get(path).expect(200, updated);

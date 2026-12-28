@@ -1,15 +1,15 @@
 import { NotFoundException } from '@nestjs/common';
 import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
-import { notificationList, type InboxItem } from '@gather/shared';
+import { notificationList, renderNotificationCopy, type InboxItem } from '@gather/shared';
 import type { Transaction } from '../database/database.service';
-import { notifications as notices, occurrences, users } from '../database/schema';
+import { notifications as notices, notificationTemplates, occurrences, users } from '../database/schema';
 import { serviceEndInstant } from '../scheduling/serving-commitments';
-import { scheduleTitles } from './delivery-plan';
+import { scheduleKinds } from './delivery-plan';
 
 type Viewer = { id: string; isAdmin: boolean };
 const inboxId = sql<string>`coalesce(${notices.batchId}, ${notices.id})`;
-const scheduleKinds = Object.keys(scheduleTitles);
+const groupTemplate = alias(notificationTemplates, 'group_template');
 
 function visible(tx: Transaction, viewer: Viewer, now: Date, id?: string) {
   const newer = alias(notices, 'newer');
@@ -38,9 +38,13 @@ function visible(tx: Transaction, viewer: Viewer, now: Date, id?: string) {
     rowId: notices.id, id: inboxId, kind: notices.kind, content: notices.content, visibleAt: notices.visibleAt, readAt: notices.readAt, expiresAt,
     firstName: users.firstName, lastName: users.lastName,
     name: occurrences.name, date: occurrences.date, time: occurrences.time,
+    template: { title: notificationTemplates.title, body: notificationTemplates.body },
+    groupTemplate: { title: groupTemplate.title, body: groupTemplate.body },
   }).from(notices)
     .leftJoin(users, and(eq(notices.kind, 'pending'), eq(users.id, notices.relatedEntityId)))
     .leftJoin(occurrences, and(inArray(notices.kind, scheduleKinds), eq(occurrences.id, notices.relatedEntityId)))
+    .leftJoin(notificationTemplates, eq(notificationTemplates.kind, notices.kind))
+    .leftJoin(groupTemplate, and(isNotNull(notices.batchId), eq(groupTemplate.kind, 'schedule.batch')))
     .where(where).orderBy(desc(notices.visibleAt), occurrences.date, occurrences.time, notices.id);
   return rows;
 }
@@ -52,11 +56,14 @@ function present(row: Awaited<ReturnType<typeof visible>>[number]): InboxItem {
   };
   if (row.kind === 'message' && row.content) return { ...common, target: 'overview',
     title: row.content.title, body: row.content.body };
-  if (row.kind === 'pending') return { ...common, target: 'approvals', title: 'New member request',
-    body: `${row.firstName} ${row.lastName} is awaiting approval.` };
-  if (row.kind === 'active') return { ...common, target: 'overview', title: 'Account approved',
-    body: 'Welcome to Gather! Your account is ready.' };
-  return { ...common, target: 'schedule', title: scheduleTitles[row.kind as keyof typeof scheduleTitles], body: row.name! };
+  if (!row.template) throw new Error(`Missing notification template for ${row.kind}`);
+  if (row.kind === 'pending') return { ...common, target: 'approvals',
+    ...renderNotificationCopy(row.template, { firstName: row.firstName!, lastName: row.lastName! }) };
+  if (row.kind === 'active') return { ...common, target: 'overview', ...row.template };
+  return {
+    ...common, target: 'schedule', ...renderNotificationCopy(row.template, { serviceName: row.name! }),
+    ...(row.groupTemplate ? { groupTemplate: row.groupTemplate } : {}),
+  };
 }
 
 export async function listInbox(tx: Transaction, viewer: Viewer, now = new Date()) {

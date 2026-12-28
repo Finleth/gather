@@ -1,5 +1,5 @@
 import { useRef } from 'react';
-import type { InboxItem } from '@gather/shared';
+import { renderNotificationCopy, type InboxItem } from '@gather/shared';
 import { Icon } from '../_components/Icon';
 import { dateLabel, formatTimeInputValue } from '../_scheduling/schedule';
 import { useInbox } from './useInbox';
@@ -10,13 +10,15 @@ type Props = {
   onOpen: (target: InboxItem['target'], date?: string) => void;
 };
 
-function summary(group: InboxItem[]) {
+function displayCopy(group: InboxItem[]) {
   const [first] = group;
-  if (!first.date || !first.time) return first.body;
-  if (group.length === 1) return `${first.body} · ${dateLabel(first.date)} at ${formatTimeInputValue(first.time)}`;
+  const { title, body, date, time, groupTemplate } = first;
   const last = group[group.length - 1];
-  const range = last.date === first.date ? dateLabel(first.date) : dateLabel(first.date) + ' – ' + dateLabel(last.date!);
-  return `${group.length} services · ${range}`;
+  if (group.length > 1 && groupTemplate && date && last.date) {
+    const dateRange = last.date === date ? dateLabel(date) : dateLabel(date) + ' – ' + dateLabel(last.date);
+    return renderNotificationCopy(groupTemplate, { serviceCount: String(group.length), dateRange });
+  }
+  return { title, body: date && time ? `${body} · ${dateLabel(date)} at ${formatTimeInputValue(time)}` : body };
 }
 
 export function NotificationButton({ userId, admin, onOpen }: Props) {
@@ -53,13 +55,13 @@ export function NotificationButton({ userId, admin, onOpen }: Props) {
         {groups.map(group => {
           const [item] = group;
           const read = group.every(row => row.read);
-          const title = group.length > 1 ? 'Schedule updated' : item.title;
+          const { title, body } = displayCopy(group);
           return <li key={item.id} className="notification-row" data-unread={!read}>
             <button className="notification-open" disabled={update.isPending} onClick={() => open(item, read)}>
               <strong>{!read && <span className="sr-only">Unread. </span>}{title}</strong>
-              <span>{summary(group)}</span>
+              <span>{body}</span>
             </button>
-            <button className="icon-button" disabled={update.isPending} aria-label={`Dismiss ${title}, ${summary(group)}`}
+            <button className="icon-button" disabled={update.isPending} aria-label={`Dismiss ${title}, ${body}`}
               onClick={() => update.mutate({ action: 'dismiss', id: item.id })}><Icon name="close" /></button>
           </li>;
         })}

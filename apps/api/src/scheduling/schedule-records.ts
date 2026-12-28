@@ -1,7 +1,7 @@
 import { and, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { occurrenceView, type OccurrenceView } from '@gather/shared';
 import type { Transaction } from '../database/database.service';
-import { assignments, occurrences, occurrenceSegments, rosters, settings, teams, users, withdrawals } from '../database/schema';
+import { assignments, occurrences, occurrenceSegments, rosters, segmentTemplates, settings, teams, users, withdrawals } from '../database/schema';
 import type { ScheduleOccurrence, ScheduleSegment } from './types';
 
 export function groupBy<T>(items: readonly T[], key: (item: T) => string) {
@@ -19,8 +19,9 @@ export async function readScheduleRecords(tx: Transaction, scope: SQL | undefine
   const services = await tx.select().from(occurrences).where(scope)
     .orderBy(occurrences.date, occurrences.time, occurrences.id);
   const serviceIds = services.map(service => service.id);
-  const segments = serviceIds.length ? await tx.select({ ...occurrenceSegmentsColumns, teamName: teams.name }).from(occurrenceSegments)
+  const segments = serviceIds.length ? await tx.select({ ...occurrenceSegmentsColumns, teamName: teams.name, printName: segmentTemplates.printName }).from(occurrenceSegments)
     .innerJoin(teams, eq(teams.id, occurrenceSegments.teamId))
+    .leftJoin(segmentTemplates, eq(segmentTemplates.id, occurrenceSegments.templateSegmentId))
     .where(inArray(occurrenceSegments.occurrenceId, serviceIds))
     .orderBy(occurrenceSegments.startOffsetMinutes, occurrenceSegments.id) : [];
   const versions = serviceIds.length ? await tx.select().from(rosters)
@@ -65,7 +66,7 @@ export async function churchTimezone(tx: Transaction) {
   return workspace.timezone;
 }
 
-export function occurrenceViews({ services, segments, roster, versions }: ScheduleRecords, showDrafts: boolean): OccurrenceView[] {
+export function occurrenceViews({ services, segments, roster, versions }: ScheduleRecords, showDrafts: boolean, viewerId?: string): OccurrenceView[] {
   const children = groupBy(segments, segment => segment.occurrenceId);
   const people = groupBy(roster, assignment => assignment.rosterId + '/' + assignment.segmentId);
   const current = groupBy(versions, item => item.occurrenceId);
@@ -78,14 +79,22 @@ export function occurrenceViews({ services, segments, roster, versions }: Schedu
       id: occurrenceReference(item), date: item.date, originalDate: item.originalDate, time: item.time.slice(0, 5),
       timezone: item.timezone, name: item.name, status: item.canceledAt ? 'canceled' : version?.status ?? 'unassigned',
       revision: showDrafts ? item.revision : 0, ...(draft && published && { hasPublishedRoster: true }),
-      segments: (children.get(item.id) ?? []).map(segment => ({
-        id: segment.templateSegmentId ?? segment.id, teamId: segment.teamId, teamName: segment.teamName, name: segment.name,
-        startOffsetMinutes: segment.startOffsetMinutes, endOffsetMinutes: segment.endOffsetMinutes,
-        staffing: staffing(segment), canceled: !!segment.canceledAt,
-        people: segment.canceledAt || item.canceledAt || !version ? [] : (people.get(version.id + '/' + segment.id) ?? []).map(person => ({
-          id: person.userId, firstName: person.firstName, lastName: person.lastName,
-        })),
-      })),
+      segments: (children.get(item.id) ?? []).map(segment => {
+        const active = !item.canceledAt && !segment.canceledAt;
+        const isMyAssignment = active && viewerId && published &&
+          people.get(published.id + '/' + segment.id)?.some(person => person.userId === viewerId);
+        const visibleRoster = active && version ? people.get(version.id + '/' + segment.id) : undefined;
+        return {
+          id: segment.templateSegmentId ?? segment.id, teamId: segment.teamId, teamName: segment.teamName, name: segment.name,
+          ...(segment.printName && { printName: segment.printName }),
+          startOffsetMinutes: segment.startOffsetMinutes, endOffsetMinutes: segment.endOffsetMinutes,
+          staffing: staffing(segment), canceled: !!segment.canceledAt,
+          ...(isMyAssignment && { isMyAssignment: true }),
+          people: (visibleRoster ?? []).map(person => ({
+            id: person.userId, firstName: person.firstName, lastName: person.lastName,
+          })),
+        };
+      }),
     });
   });
 }

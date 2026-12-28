@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { TeamView } from '@gather/shared';
+import type { SegmentView, TeamView } from '@gather/shared';
 import Login from './login/page';
 import Dashboard from './page';
 import Join from './join/page';
@@ -120,7 +120,7 @@ it('rechecks approval on focus and keeps invitations and approvals admin-only', 
   await waitFor(() => expect(mockReplace).toHaveBeenCalledWith('/'));
   view.unmount();
   render(<Dashboard />);
-  expect(await screen.findByText('Upcoming schedule')).toBeInTheDocument();
+  expect(await screen.findByText('My upcoming assignments')).toBeInTheDocument();
   expect(screen.queryByText(/invite someone|account approvals|reset demo/i)).toBeNull();
 });
 
@@ -375,18 +375,25 @@ it('shows real unstaffed services to members without assignment controls', async
   expect((await screen.findByText('No notifications.')).closest('[popover]')).toHaveAttribute('popover', 'auto');
   expect(screen.queryByRole('navigation', { name: 'Admin navigation' })).toBeNull();
   expect(nav.queryByText('Services')).toBeNull();
-  expect(screen.getByRole('heading', { name: 'Upcoming schedule' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'My upcoming assignments' })).toBeInTheDocument();
   expect(await screen.findByText('Kai Lee')).toBeVisible();
   expect(screen.queryByText(/workspace preview|reset demo|saved just now|demo volunteer|generate schedule/i)).toBeNull();
   expect(screen.queryByText('Sample data')).toBeNull();
-  const [serviceRow] = await screen.findAllByRole('button', { name: /Sunday morning service/ });
-  expect(serviceRow).toHaveTextContent('Unassigned');
+  expect(await screen.findByText('No upcoming assignments.')).toBeVisible();
   expect(screen.queryByText(/Emily Chen|Noah Williams|Demo Volunteer/)).toBeNull();
-  await user.click(serviceRow);
+  await user.click(nav.getByRole('button', { name: /Schedule/ }));
   expect(nav.getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page');
   expect(await screen.findByRole('button', { name: /service scheduled/, pressed: true })).toBeInTheDocument();
   await user.selectOptions(await screen.findByLabelText('Filter schedule by team'), defaultTeams[0].id);
+  const printSchedule = screen.getByRole('button', { name: 'Print schedule' });
+  await user.click(printSchedule);
+  const printDialog = within(screen.getByRole('dialog', { name: 'Print schedule' }));
+  expect(await printDialog.findByText('No published assignments or vacancies in this date range.')).toBeVisible();
+  expect(printDialog.queryByRole('link', { name: 'Download PDF' })).toBeNull();
+  await user.click(printDialog.getByRole('button', { name: 'Close' }));
+  expect(printSchedule).toHaveFocus();
   const row = screen.getByRole('button', { name: /Sunday morning service/ });
+  expect(row).toHaveTextContent('Unassigned');
   expect(row).toHaveTextContent('1 segment');
   await user.click(row);
   const serviceDialog = within(screen.getByRole('dialog'));
@@ -426,6 +433,47 @@ it('shows real unstaffed services to members without assignment controls', async
   expect(screen.getByRole('button', { name: 'Join Music' })).toBeEnabled();
   expect(localStorage.getItem(previewKey)).toBe(saved);
   expect(http.mock.calls.some(([path]) => path.startsWith('/api/admin'))).toBe(false);
+});
+
+it('shows only my published assignments on Overview and keeps all services on Schedule', async () => {
+  const user = userEvent.setup();
+  const timezone = 'UTC';
+  const date = new Date().toISOString().slice(0, 10);
+  const label = fullDate.format(new Date(date));
+  const segments = defaultTeams.map((team, index) => ({
+    id: eventBadges[index].id, teamId: team.id, teamName: team.name,
+    name: index === 0 ? 'Welcome' : 'Prelude', startOffsetMinutes: index * 10, endOffsetMinutes: index * 10 + 5,
+    staffing: { mode: 'count', count: 1 }, canceled: false, people: [],
+  }));
+  const mine = { ...segments[1], isMyAssignment: true };
+  const base = { date, originalDate: date, time: '11:00', timezone, revision: 1 };
+  const service = { ...base, id: publicAdmin.id, name: 'Morning service' };
+  const unassigned = { ...base, id: eventBadges[2].id, name: 'Evening service', status: 'unassigned', segments };
+  http.mockImplementation(async path => {
+    if (path.startsWith('/api/schedules?')) {
+      const drafts = String(path).includes('includeDrafts=true');
+      return reply({ items: [{ ...service, status: drafts ? 'draft' : 'published', segments: [segments[0], mine] }, unassigned] });
+    }
+    if (path === '/api/settings') return reply({ timezone });
+    if (path === '/api/teams') return reply({ items: teamRows });
+    if (path === '/api/people') return reply(memberDirectory);
+    if (path.startsWith('/api/me/commitments') || path.startsWith('/api/admin/approvals')) return reply({ items: [] });
+    return reply({ ...member, isAdmin: true });
+  });
+
+  render(<Dashboard />);
+  const overviewRow = await screen.findByRole('button', { name: /Morning service.*You’re serving.*Prelude/i });
+  expect(screen.queryByRole('button', { name: /Evening service/i })).not.toBeInTheDocument();
+  const overviewDate = screen.getByRole('button', { name: label + ', You’re serving' });
+  expect(overviewDate.querySelector('[data-status]')).toBeNull();
+  await user.click(overviewRow);
+  expect(await screen.findByRole('button', { name: /Morning service.*Draft.*You’re serving.*Prelude/i })).toBeVisible();
+  expect(screen.getByRole('button', { name: /Evening service/i })).toBeVisible();
+  expect(screen.getByRole('button', { name: label + ', Unassigned, Draft, You’re serving', pressed: true })).toBeVisible();
+
+  await user.selectOptions(screen.getByLabelText('Filter schedule by team'), defaultTeams[0].id);
+  expect(screen.getByRole('button', { name: /Morning service/ })).not.toHaveTextContent('You’re serving');
+  expect(screen.getByRole('button', { name: label + ', Unassigned, Draft', pressed: true })).toBeVisible();
 });
 
 it('lets a member join a real team, browse filtered People and leave with confirmation', async () => {
@@ -606,7 +654,7 @@ it('groups account settings and sign out in the avatar dropdown and dismisses it
   expect(toggle).toHaveFocus();
   expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await user.click(toggle);
-  await user.click(screen.getByRole('heading', { name: 'Upcoming schedule' }));
+  await user.click(screen.getByRole('heading', { name: 'My upcoming assignments' }));
   expect(screen.queryByRole('button', { name: 'Sign out' })).toBeNull();
   expect(mockReplace).not.toHaveBeenCalled();
   await user.click(toggle);
@@ -1113,7 +1161,7 @@ it('loads real recurring services and saves edits with the parent revision', asy
   const user = userEvent.setup();
   const serviceId = 'eaac35ee-4212-4761-a917-3bdcf4e51171';
   const segmentId = 'eaac35ee-4212-4761-a917-3bdcf4e51172';
-  const segment = { id: segmentId, name: 'Prelude', teamId: defaultTeams[1].id, startOffsetMinutes: -10, durationMinutes: 5,
+  const segment: SegmentView = { id: segmentId, name: 'Prelude', teamId: defaultTeams[1].id, startOffsetMinutes: -10, durationMinutes: 5,
     weeksOfMonth: [1, 2, 3, 4, 5], staffing: { mode: 'count', count: 1 } };
   let service = { id: serviceId, name: 'Real Sunday service', time: '11:00', repeatMode: 'weekday', day: 0,
     weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: null, revision: 1, segments: [segment] };
@@ -1121,7 +1169,8 @@ it('loads real recurring services and saves edits with the parent revision', asy
   http.mockImplementation(async (path, init) => {
     if (path === '/api/services') return reply({ items: [service] });
     if (path === `/api/services/${serviceId}/segments/${segmentId}` && init.method === 'PATCH') {
-      service = { ...service, revision: 2, segments: [{ ...segment, name: JSON.parse(init.body).name, durationMinutes: JSON.parse(init.body).durationMinutes }] };
+      const { name, durationMinutes, printName } = JSON.parse(init.body);
+      service = { ...service, revision: 2, segments: [{ ...segment, name, durationMinutes, printName }] };
       return reply(service);
     }
     if (path === '/api/teams') return reply({ items: teamRows });
@@ -1144,13 +1193,14 @@ it('loads real recurring services and saves edits with the parent revision', asy
   const editor = within(await screen.findByRole('dialog'));
   await user.clear(editor.getByLabelText('Segment name'));
   await user.type(editor.getByLabelText('Segment name'), 'Opening music');
+  await user.type(editor.getByLabelText('Print name (optional)'), 'Prelude');
   expect(editor.getByLabelText('Duration (minutes)')).toHaveValue(5);
   await user.clear(editor.getByLabelText('Duration (minutes)'));
   await user.type(editor.getByLabelText('Duration (minutes)'), '20');
   await user.click(editor.getByRole('button', { name: 'Save segment' }));
   expect(await screen.findByText('Opening music')).toBeVisible();
   expect(http).toHaveBeenCalledWith(`/api/services/${serviceId}/segments/${segmentId}`, expect.objectContaining({
-    method: 'PATCH', body: JSON.stringify({ name: 'Opening music', teamId: defaultTeams[1].id, startOffsetMinutes: -10, durationMinutes: 20,
+    method: 'PATCH', body: JSON.stringify({ name: 'Opening music', printName: 'Prelude', teamId: defaultTeams[1].id, startOffsetMinutes: -10, durationMinutes: 20,
       weeksOfMonth: [1, 2, 3, 4, 5], staffing: { mode: 'count', count: 1 }, expectedRevision: 1 }),
   }));
   expect(localStorage).toHaveLength(0);
