@@ -475,20 +475,28 @@ textarea.service-note-area {
 .service-role-staffing { @apply grid gap-0.5 m-0; grid-area: staffing; }
 .service-role-row > .row-action { grid-area: edit; }
 .service-role-row.occurrence-segment-row {
-  grid-template-areas: "time details assignees";
-  grid-template-columns: 4.5rem minmax(0, 1fr) minmax(0, 1.25fr);
+  grid-template-areas: "time details";
+  grid-template-columns: 4.5rem minmax(0, 1fr);
+  grid-auto-columns: minmax(0, 1.25fr);
   align-items: start;
   gap: 4px 10px;
 }
+.occurrence-segment-row .text-button { padding-inline: 0; text-align: left; }
 .occurrence-assignees {
   @apply m-0 list-none p-0 text-sm text-ink;
-  grid-area: assignees;
+  grid-column: 3;
+  grid-row: 1;
+  padding-inline-start: 0.75rem;
   overflow-wrap: anywhere;
 }
-@media (max-width: 440px) {
+@media (max-width: 590px) {
   .service-role-row.occurrence-segment-row {
-    grid-template-areas: "time assignees" "details assignees";
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-columns: 4.25rem minmax(0, 1fr);
+  }
+  .occurrence-assignees {
+    grid-column: 2;
+    grid-row: auto;
+    padding-inline-start: 0;
   }
 }
 .service-empty-state { padding: 18px; border: 1px dashed var(--color-line); border-radius: 8px; }

@@ -166,6 +166,9 @@ function OccurrenceDetails({ item, viewerId, admin, teams, close, refresh }: {
         <div className="service-role-details">
           <h3>{segment.name}</h3>
           <p>{segment.teamName}</p>
+          <p>{segment.canceled || canceled ? 'Canceled'
+            : segment.staffing.mode === 'all' ? `${segment.people.length} assigned · All available`
+              : `${segment.people.length} of ${segment.staffing.count} assigned`}</p>
           {canEdit && !segment.canceled && <button type="button" className="text-button"
             aria-label={`Edit assignments for ${segment.name}`} disabled={busy || !!edit || !!serviceEdit || confirmDiscard} onClick={event => {
               editTrigger.current = event.currentTarget;
@@ -175,9 +178,6 @@ function OccurrenceDetails({ item, viewerId, admin, teams, close, refresh }: {
               setNotice('');
               setEdit({ segmentId: segment.id, selected: segment.people.map(person => person.id) });
             }}>Edit assignments</button>}
-          <p>{segment.canceled || canceled ? 'Canceled'
-            : segment.staffing.mode === 'all' ? `${segment.people.length} assigned · All available`
-              : `${segment.people.length} of ${segment.staffing.count} assigned`}</p>
         </div>
         {segment.people.length > 0 && <ul className="occurrence-assignees" role="list" aria-label="Assigned people">
           {segment.people.map(person => <li key={person.id}>{person.firstName} {person.lastName}</li>)}
