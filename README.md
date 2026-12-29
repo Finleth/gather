@@ -6,6 +6,8 @@ See the [feature map](docs/integration/README.md#feature-map) for the frontend f
 
 **Hosted accounts** — [Sign in to Gather](https://gather.warnerchurch.com/login) with your username and password or Google when configured. New members need an invitation, email verification and admin approval. Account and approval data persist in Neon. The workspace supports database-backed teams, memberships, recurring services, segment preferences and admin draft schedules. The calendar shows recurring services before staffing. Members see published assignments. See the [deployment runbook](docs/integration/hosting.md) for releases and email delivery.
 
+In **My account → Personal details**, members can upload, replace or remove their profile photo. After choosing an image, position it in the square and adjust the zoom before uploading. People shows the photo to signed-in members and uses initials when there is no photo. The [hosting runbook](docs/integration/hosting.md#profile-photo-storage) covers private storage setup.
+
 **Already created an admin?** Run `docker compose up -d --build --wait`, then open [Gather sign-in](http://localhost:3000/login) with your username and password. See [local accounts](#local-accounts) for invitations, approval and recovery.
 
 ## Standalone demo
@@ -57,11 +59,13 @@ Open [Gather](http://localhost:3000) and the [API health check](http://localhost
 
 Postgres 18 stores data in a named volume. The API receives a `DATABASE_URL` using the Compose hostname `db`. For a local database client, use `postgresql://gather:gather@localhost:5432/gather`. These credentials are for local development only. Compose applies pending Drizzle migrations before starting the API. The [database health check](http://localhost:3001/health/db) verifies the API can read the users table.
 
+Local profile photos work offline and persist in the `profile_photos` Docker volume. With `npm run dev` outside Docker, the API stores them in `apps/api/.gather/profile-photos`.
+
 For optional local configuration, create your ignored `.env` file with `cp -n .env.example .env`. The [example file](.env.example) includes Google SSO and port settings. If another app uses these ports, set `WEB_PORT`, `API_PORT`, or `DB_PORT` in `.env`. For example, `WEB_PORT=3100` changes the web URL to `http://localhost:3100` and updates the API's allowed origin.
 
 - `sh scripts/test-docker.sh` builds and starts the stack in the background, checks both HTTP endpoints, the database connection, the API watch-mode dependency and the account API through the web proxy, and leaves it running.
 - `docker compose exec api npm test`, `docker compose exec api npm run typecheck`, and `docker compose exec api npm run lint` run the workspace checks in the image.
-- `docker compose down` stops and removes the containers while keeping the database volume.
+- `docker compose down` stops and removes the containers while keeping the database and profile photo volumes.
 
 ### Local accounts
 
@@ -159,7 +163,7 @@ The orchestra segment uses All available people. Other segments start with a tar
 3. Open a service to review its full roster. **Publish roster** publishes that service. **Publish schedule** reviews and publishes the drafts in a date range. Members continue to see the current published roster while changes are in draft. **Discard draft** restores the published roster or returns the service to unassigned.
 4. Use **Edit service**, **Add segment**, or **Cancel service** in the service details to customize a date. The rest of the recurrence follows its template.
 
-Auto-assignment uses current memberships, segment preferences and unavailable dates. The calendar can show recurring dates before any roster exists. [Scheduling rules](docs/integration/scheduling.md)
+Auto-assign balances each recurring segment over the previous 90 days using members' relative frequencies. It skips unavailable dates without building up missed turns, avoids consecutive weeks where possible and considers other work on the team. The calendar can show recurring dates before any roster exists. [Scheduling rules](docs/integration/scheduling.md#rotation-for-fixed-staffing)
 
 ### Add service notes
 

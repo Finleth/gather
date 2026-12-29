@@ -15,6 +15,9 @@ import { ServingDetails } from './ServingDetails';
 
 type DirectoryEntry = DirectoryPerson | ManagedDirectoryPerson;
 const fullName = (account: DirectoryEntry) => `${account.firstName} ${account.lastName}`;
+const directoryAvatar = ({ firstName, lastName, avatarUrl }: DirectoryEntry) => ({
+  initials: firstName[0] + lastName[0], color: '#e4e9e4', avatarUrl,
+});
 
 export function usePeopleDirectory(user: ActiveAccount, enabled: boolean) {
   const client = useQueryClient();
@@ -34,7 +37,7 @@ export function usePeopleDirectory(user: ActiveAccount, enabled: boolean) {
 
 export function DirectoryIdentity({ person, viewerId, email }: { person: DirectoryEntry; viewerId: string; email?: string }) {
   return <div className="table-person">
-    <Avatar person={{ initials: person.firstName[0] + person.lastName[0], color: '#e4e9e4' }} />
+    <Avatar person={directoryAvatar(person)} />
     <span><strong>{fullName(person)}{person.id === viewerId && <small> (You)</small>}</strong>{email && <small><EmailText email={email} /></small>}</span>
   </div>;
 }
@@ -83,7 +86,7 @@ export function ServerPeopleDirectory({ user, accounts, filterTeamId, onFilterTe
       {accounts.isError && <p role="alert">Unable to load accounts. <button className="text-button" onClick={() => accounts.refetch()}>Try again</button></p>}
       {rows && rows.length > 0 && (cards ? <div className="people-cards">
         {rows.map(account => <PeopleCard key={account.id} name={fullName(account)}
-          person={{ initials: account.firstName[0] + account.lastName[0], color: '#e4e9e4' }}
+          person={directoryAvatar(account)}
           isViewer={account.id === user.id} email={canManageAccess && 'email' in account ? account.email : undefined}
           role={account.isAdmin ? 'Admin' : 'Member'} status={account.status} onOpen={() => openPerson(account.id)}
           actionLabel={actionLabel(account)} expanded={!canManageAccess && account.id !== user.id ? expandedId === account.id : undefined}

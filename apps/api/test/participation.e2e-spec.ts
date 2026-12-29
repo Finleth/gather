@@ -185,6 +185,9 @@ describe('Participation', () => {
     await staff.get(adminPath).expect(200, saved);
     const adminSaved = (await save(staff, adminPath, saved.revision, [pick(prelude, 125)]).expect(200)).body;
     expect(adminSaved.preferences).toEqual([pick(prelude, 125)]);
+    const optIns = await db.select().from(auditLog).where(eq(auditLog.action, 'participation.opt_in'));
+    expect(optIns.filter(entry => entry.entityId === subject.id).map(entry => entry.relatedEntityId).sort())
+      .toEqual([prelude.id, orchestra.id].sort());
     expect((await directorySubject(observer)).eventBadges).toEqual([badge(prelude)]);
     await member.get(path).expect(200, adminSaved);
     expect(await db.select().from(auditLog).where(eq(auditLog.action, 'participation.update'))).toEqual(expect.arrayContaining([

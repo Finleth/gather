@@ -52,6 +52,103 @@ afterEach(() => {
   window.history.replaceState(null, '', '/');
 });
 
+it('crops a rectangular photo before upload, shows it in People and lets the member remove it', async () => {
+  const user = userEvent.setup();
+  window.history.replaceState(null, '', '/account');
+  const photo = `/api/people/${member.id}/avatar/41f0cac0-557e-49d4-b2db-a7170eec2801`;
+  let avatarUrl: string | null = null;
+  let rejectFirstUpload = true;
+  http.mockImplementation(async (path, options) => {
+    if (path === '/api/me/avatar') {
+      if (options.method === 'POST' && rejectFirstUpload) {
+        rejectFirstUpload = false;
+        return reply(null, 503);
+      }
+      avatarUrl = options.method === 'DELETE' ? null : photo;
+      return reply({ avatarUrl });
+    }
+    if (path === '/api/people') return reply({ ...memberDirectory, items: [{ ...publicMember, avatarUrl }, publicAdmin] });
+    return reply({ ...member, ...(avatarUrl && { avatarUrl }) });
+  });
+  let view = render(<Account />);
+  const photoSettings = within(await screen.findByRole('region', { name: 'Profile photo' }));
+  expect(photoSettings.getByText('CL')).toBeVisible();
+  const photoFile = new File([new Uint8Array(5 * 1024 * 1024)], 'portrait.png', { type: 'image/png' });
+  const bitmap = { width: 800, height: 400, close: jest.fn() };
+  const decode = jest.fn().mockResolvedValue(bitmap);
+  const originalDecode = Object.getOwnPropertyDescriptor(globalThis, 'createImageBitmap');
+  Object.defineProperty(globalThis, 'createImageBitmap', { configurable: true, value: decode });
+  const drawImage = jest.fn();
+  const clearRect = jest.fn();
+  const getContext = jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ clearRect, drawImage } as unknown as CanvasRenderingContext2D);
+  const cropped = new Blob(['cropped image'], { type: 'image/png' });
+  const toBlob = jest.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(callback => callback(cropped));
+  try {
+    const picker = photoSettings.getByLabelText('Upload photo');
+    await user.upload(picker, photoFile);
+    let editor = within(await screen.findByRole('dialog', { name: 'Crop profile photo' }));
+    expect(http.mock.calls.some(([path]) => path === '/api/me/avatar')).toBe(false);
+    await user.click(editor.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog', { name: 'Crop profile photo' })).toBeNull();
+    expect(picker).toHaveFocus();
+    expect(http.mock.calls.some(([path]) => path === '/api/me/avatar')).toBe(false);
+
+    await user.upload(picker, photoFile);
+    editor = within(await screen.findByRole('dialog', { name: 'Crop profile photo' }));
+    const preview = editor.getByLabelText('Photo crop preview');
+    await waitFor(() => expect(drawImage).toHaveBeenLastCalledWith(bitmap, 200, 0, 400, 400, 0, 0, 256, 256));
+    fireEvent.change(editor.getByRole('slider', { name: 'Zoom' }), { target: { value: '200' } });
+    expect(clearRect).toHaveBeenLastCalledWith(0, 0, 256, 256);
+    expect(clearRect.mock.invocationCallOrder.at(-1)).toBeLessThan(drawImage.mock.invocationCallOrder.at(-1)!);
+    expect(drawImage).toHaveBeenLastCalledWith(bitmap, 300, 100, 200, 200, 0, 0, 256, 256);
+    preview.focus();
+    await user.keyboard('{ArrowLeft}');
+    expect(drawImage).toHaveBeenLastCalledWith(bitmap, expect.closeTo(310), 100, 200, 200, 0, 0, 256, 256);
+    await user.click(editor.getByRole('button', { name: 'Upload photo' }));
+    expect(await editor.findByRole('alert')).toHaveTextContent('Photo storage is temporarily unavailable.');
+    await user.click(editor.getByRole('button', { name: 'Upload photo' }));
+    expect(toBlob).toHaveBeenCalledWith(expect.any(Function), 'image/png');
+    expect(toBlob).toHaveBeenCalledTimes(2);
+    expect(decode.mock.calls).toEqual([[photoFile], [photoFile]]);
+    await waitFor(() => expect(bitmap.close).toHaveBeenCalledTimes(2));
+  } finally {
+    if (originalDecode) Object.defineProperty(globalThis, 'createImageBitmap', originalDecode);
+    else Reflect.deleteProperty(globalThis, 'createImageBitmap');
+    getContext.mockRestore();
+    toBlob.mockRestore();
+  }
+  expect(await photoSettings.findByRole('status')).toHaveTextContent('Profile photo updated.');
+  expect(await photoSettings.findByLabelText('Replace photo')).toBeEnabled();
+  await waitFor(() => expect(view.container.querySelector('.avatar-photo')).toHaveAttribute('src', expect.stringContaining(photo)));
+  const upload = http.mock.calls.find(([path]) => path === '/api/me/avatar')![1];
+  expect(upload).toMatchObject({ method: 'POST', headers: { 'X-Gather-Request': '1' } });
+  expect(upload.body.get('photo')).toMatchObject({ name: 'profile-photo.png', type: 'image/png', size: cropped.size });
+  expect(upload.headers).not.toHaveProperty('Content-Type');
+
+  view.unmount();
+  window.history.replaceState(null, '', '/#people');
+  view = render(<Dashboard />);
+  const person = await screen.findByRole('row', { name: /Cleo Lee/ });
+  const image = person.querySelector('.avatar-photo');
+  expect(image).toHaveAttribute('src', expect.stringContaining(photo));
+  expect(image).toHaveAttribute('alt', '');
+  expect(within(person).queryByText('CL')).toBeNull();
+  fireEvent.error(image!);
+  expect(within(person).getByText('CL')).toBeVisible();
+  expect(within(screen.getByRole('row', { name: /Kai Lee/ })).getByText('KL')).toBeVisible();
+
+  view.unmount();
+  window.history.replaceState(null, '', '/account');
+  view = render(<Account />);
+  const updatedSettings = within(await screen.findByRole('region', { name: 'Profile photo' }));
+  await user.click(updatedSettings.getByRole('button', { name: 'Remove photo' }));
+  expect(await updatedSettings.findByRole('status')).toHaveTextContent('Profile photo removed.');
+  expect(updatedSettings.getByText('CL')).toBeVisible();
+  expect(http).toHaveBeenCalledWith('/api/me/avatar', expect.objectContaining({
+    method: 'DELETE', headers: expect.objectContaining({ 'X-Gather-Request': '1' }),
+  }));
+});
+
 it.each([
   ['sign-in', Login],
   ['invited signup', Join],
@@ -974,13 +1071,15 @@ it('expands serving details from member cards without requesting private account
   window.matchMedia = jest.fn().mockReturnValue({ matches: true, addEventListener: jest.fn(), removeEventListener: jest.fn() });
   try {
     const user = userEvent.setup();
+    const avatarUrl = `/api/people/${publicAdmin.id}/avatar/41f0cac0-557e-49d4-b2db-a7170eec2801`;
     http.mockImplementation(async path => reply(path === '/api/people' ? { ...memberDirectory, teams: defaultTeams,
-      items: [{ ...publicMember, teamIds: [] }, { ...publicAdmin, teamIds: defaultTeams.map(team => team.id), eventBadges: eventBadges.map(badge => ({ ...badge, details: { serviceId: member.id, serviceName: 'Sunday morning service', teamId: defaultTeams[1].id, time: '10:50', repeatMode: 'weekday', day: 0, dayOfMonth: null, weeksOfMonth: [2] } })) }] } : path === '/api/me/participation'
+      items: [{ ...publicMember, teamIds: [] }, { ...publicAdmin, avatarUrl, teamIds: defaultTeams.map(team => team.id), eventBadges: eventBadges.map(badge => ({ ...badge, details: { serviceId: member.id, serviceName: 'Sunday morning service', teamId: defaultTeams[1].id, time: '10:50', repeatMode: 'weekday', day: 0, dayOfMonth: null, weeksOfMonth: [2] } })) }] } : path === '/api/me/participation'
       ? { revision: 1, segments: [], preferences: [] } : member));
     window.history.replaceState(null, '', '/#people');
     render(<Dashboard />);
     const card = await screen.findByRole('button', { name: 'Serving details for Kai Lee' });
     expect(screen.queryByRole('table')).toBeNull();
+    expect(card.querySelector('.avatar-photo')).toHaveAttribute('src', expect.stringContaining(avatarUrl));
     expect(card).toHaveTextContent('Admin');
     expect(card).toHaveTextContent('Active');
     expect(within(card).getByText('Serving')).toBeVisible();

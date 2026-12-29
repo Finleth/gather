@@ -44,6 +44,7 @@ export type SchedulePerson = {
   active: boolean;
   teamIds: readonly string[];
   preferences: Readonly<Partial<Record<string, number>>>;
+  optedInAt?: Readonly<Partial<Record<string, number>>>;
   unavailableDates: readonly string[];
   sabbaticals: readonly { from: string; to: string | null }[];
 };

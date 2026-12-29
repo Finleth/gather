@@ -9,7 +9,6 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import * as request from 'supertest';
 import { AppModule } from '../src/app.module';
-import { bootstrapAdmin } from '../src/accounts/bootstrap';
 import { DatabaseService } from '../src/database/database.service';
 import { databaseUrl } from '../src/database/database-url';
 import { segmentPreferences, teamMembers, unavailableDates, users } from '../src/database/schema';
@@ -57,8 +56,10 @@ describe('Persisted draft scheduling', () => {
       journal.entries = entries.filter((entry: { idx: number }) => entry.idx <= 6);
       await writeFile(journalPath, JSON.stringify(journal));
       await migrate(db, { migrationsFolder: previous });
-      await bootstrapAdmin(db, { firstName: 'Schedule', lastName: 'Admin', email: 'admin@example.test',
-        username: 'scheduleadmin', password });
+      await db.$client.query(`
+        insert into users (first_name, last_name, email, username, password_hash, status, is_admin, email_verified_at)
+        values ('Schedule', 'Admin', 'admin@example.test', 'scheduleadmin', $1, 'active', true, now())
+      `, [await hash(password)]);
       await db.$client.query(`
         insert into users (first_name, last_name, email, google_sub, status, email_verified_at)
         values ('Legacy', 'Member', 'legacy@example.test', 'legacy-roster', 'active', now());

@@ -3,6 +3,11 @@ import { name, username } from './fields';
 import { teamSummary } from './teams';
 import { preferenceSegment, segmentPreferences, unavailableDates } from './participation';
 
+export const profilePhotoMaxBytes = 4 * 1024 * 1024;
+const avatarUrl = z.string().regex(/^\/api\/people\/[0-9a-f-]{36}\/avatar\/[0-9a-f-]{36}$/);
+const optionalAvatar = { avatarUrl: avatarUrl.optional() };
+export const profilePhoto = z.strictObject({ avatarUrl: avatarUrl.nullable() });
+
 export const profileUpdate = z.strictObject({
   firstName: name, lastName: name, phone: z.string().trim().max(40), expectedRevision: z.int().positive(),
 });
@@ -17,6 +22,7 @@ export const accountStatus = z.union([
     status: z.literal('active'), revision: z.int().positive(), isAdmin: z.boolean(), id: z.uuid(),
     firstName: name, lastName: name, username: username.nullable(),
     googleLinked: z.boolean(), email: z.email(), phone: z.string().nullable(),
+    ...optionalAvatar,
   }),
 ]);
 
@@ -37,7 +43,7 @@ const eventBadge = z.strictObject({
   }).optional(),
 });
 const eventBadges = z.array(eventBadge).default([]);
-export const directoryPerson = z.strictObject({ ...directoryIdentity, status: z.literal('active'), teamIds, eventBadges });
+export const directoryPerson = z.strictObject({ ...directoryIdentity, status: z.literal('active'), teamIds, eventBadges, ...optionalAvatar });
 export const managedAccount = z.strictObject({
   ...directoryIdentity, email: z.email(), status: z.enum(['active', 'suspended']), revision: z.int().positive(),
 });
@@ -47,7 +53,7 @@ export const managedProfile = managedAccount.extend({
   unavailableDates: unavailableDates.default([]),
 });
 export const managedAccounts = z.strictObject({ items: z.array(managedAccount) });
-export const managedDirectoryPerson = managedAccount.extend({ teamIds, eventBadges, unavailableDateCount: z.int().nonnegative().default(0) });
+export const managedDirectoryPerson = managedAccount.extend({ teamIds, eventBadges, ...optionalAvatar, unavailableDateCount: z.int().nonnegative().default(0) });
 export const peopleDirectory = z.discriminatedUnion('canManageAccess', [
   z.strictObject({ canManageAccess: z.literal(false), items: z.array(directoryPerson), teams: z.array(teamSummary).default([]) }),
   z.strictObject({ canManageAccess: z.literal(true), items: z.array(managedDirectoryPerson), teams: z.array(teamSummary).default([]) }),

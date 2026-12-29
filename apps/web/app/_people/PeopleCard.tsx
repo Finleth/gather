@@ -1,8 +1,7 @@
 import { EmailText } from './EmailText';
 import { useId, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from '../_components/Icon';
-import { Avatar } from './Avatar';
-import type { Person } from './types';
+import { Avatar, type AvatarPerson } from './Avatar';
 
 const cardLayoutQuery = '(max-width: 1050px)';
 
@@ -22,7 +21,7 @@ export function usePeopleCardLayout() {
 
 export function PeopleCard({ name, person, email, isViewer, role, status, events, teams, unavailable, onOpen, actionLabel, expanded, expandedContent }: {
   name: string;
-  person: Pick<Person, 'initials' | 'color'>;
+  person: AvatarPerson;
   email?: string;
   isViewer?: boolean;
   role?: 'Admin' | 'Member';

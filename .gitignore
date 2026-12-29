@@ -3,6 +3,7 @@ node_modules/
 .next-dev/
 dist/
 coverage/
+.gather/
 .env
 .env.*
 !.env.example

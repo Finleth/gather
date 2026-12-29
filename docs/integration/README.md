@@ -40,6 +40,7 @@ Browser on one HTTPS origin
   /          -> edge router -> Next.js pages and assets
   /api/*     -> edge router -> NestJS -> Drizzle -> PostgreSQL
                                  |----> Google identity
+                                 |----> Profile photos (private Vercel Blob hosted, local disk in development)
                                  '----> transactional email adapter
 ```
 

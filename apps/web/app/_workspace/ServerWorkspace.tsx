@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
 import { accountStatus, type ActiveAccount } from '@gather/shared';
 import { AccountSettings } from '../account/AccountSettings';
+import { ProfilePhotoSettings } from '../account/ProfilePhotoSettings';
 import { ServerPersonProfile, MyAccountAccess } from '../_people/ServerPersonProfile';
 import { MemberSegmentPreferences } from '../_availability/ServerSegmentPreferences';
 import { ServerTeams } from '../_teams/ServerTeams';
@@ -116,6 +117,7 @@ function ProtectedPage({ settings, personId }: { settings: boolean; personId?: s
 function Settings({ user }: { user: ActiveAccount }) {
   const client = useQueryClient();
   return <AccountSettings account={{ ...user, username: user.username ?? undefined, phone: user.phone ?? '' }}
+    photo={<ProfilePhotoSettings user={user} />}
     serving={<div className="account-serving-grid">
       <div className="profile-participation-column"><ServerTeams viewer={user} selfService /></div>
       <MemberSegmentPreferences viewer={user} />

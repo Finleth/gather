@@ -1,6 +1,9 @@
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { hash } from '@node-rs/argon2';
 import { servicesList, peopleDirectory } from '@gather/shared';
 import { and, eq } from 'drizzle-orm';
@@ -18,6 +21,10 @@ const origin = 'http://localhost:3000';
 const headers = { Origin: origin, 'X-Gather-Request': '1' };
 const password = 'test-access-password';
 const profile = { firstName: 'Test', lastName: 'Member', email: 'shared@example.test' };
+const sharp = jest.requireActual<typeof import('sharp').default>('sharp');
+
+jest.mock('@vercel/blob', () => ({ put: jest.fn(), get: jest.fn(), del: jest.fn() }));
+const blob = jest.requireMock<{ put: jest.Mock; get: jest.Mock; del: jest.Mock }>('@vercel/blob');
 
 describe('Administrative account access', () => {
   let app: INestApplication;
@@ -25,7 +32,15 @@ describe('Administrative account access', () => {
   const url = new URL(databaseUrl());
   const pool = new Pool({ connectionString: url.href });
   const originalUrl = process.env.DATABASE_URL;
+  const originalVercel = process.env.VERCEL;
   let created = false;
+
+  async function startApp() {
+    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    const server = module.createNestApplication();
+    await server.init();
+    return server;
+  }
 
   beforeAll(async () => {
     if (!['localhost', '127.0.0.1', 'db'].includes(url.hostname)) throw Error('Use local PostgreSQL');
@@ -35,9 +50,8 @@ describe('Administrative account access', () => {
     process.env.DATABASE_URL = url.href;
     process.env.WEB_ORIGIN = origin;
     process.env.AUTH_SECRET = randomUUID();
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = module.createNestApplication();
-    await app.init();
+    process.env.VERCEL = '1';
+    app = await startApp();
     await migrate(app.get(DatabaseService).db, { migrationsFolder: './drizzle' });
   });
 
@@ -45,6 +59,8 @@ describe('Administrative account access', () => {
     await app?.close();
     if (originalUrl) process.env.DATABASE_URL = originalUrl;
     else delete process.env.DATABASE_URL;
+    if (originalVercel === undefined) delete process.env.VERCEL;
+    else process.env.VERCEL = originalVercel;
     if (created) await pool.query(`DROP DATABASE IF EXISTS "${database}"`);
     await pool.end();
   });
@@ -226,5 +242,139 @@ describe('Administrative account access', () => {
     expect((await staff.get(suspendedPath).expect(200)).body).toMatchObject({ status: 'suspended', phone: null });
     expect((await staff.patch(suspendedPath).set(headers).send({ ...input, expectedRevision: suspended.revision }).expect(200)).body)
       .toMatchObject({ status: 'suspended', firstName: 'Kim', revision: suspended.revision + 1 });
+  }, 20000);
+
+  it('stores only a private thumbnail and limits reads and writes to authorized members', async () => {
+    const files = new Map<string, Buffer>();
+    blob.put.mockImplementation(async (path: string, content: Buffer) => { files.set(path, content); });
+    blob.get.mockImplementation(async (path: string) => {
+      const file = files.get(path);
+      return file ? { statusCode: 200, stream: new Response(Uint8Array.from(file)).body } : null;
+    });
+    blob.del.mockImplementation(async (path: string) => { files.delete(path); });
+    const { db } = app.get(DatabaseService);
+    const passwordHash = await hash(password);
+    const [subject, viewer, applicant] = await db.insert(users).values([
+      { ...profile, firstName: 'Photo', username: 'photo-member', passwordHash, status: 'active', emailVerifiedAt: new Date() },
+      { ...profile, username: 'photo-viewer', passwordHash, isAdmin: true, status: 'active', emailVerifiedAt: new Date() },
+      { ...profile, username: 'photo-applicant', passwordHash, status: 'pending', emailVerifiedAt: new Date() },
+    ]).returning();
+    const member = request.agent(app.getHttpServer());
+    const staff = request.agent(app.getHttpServer());
+    const pending = request.agent(app.getHttpServer());
+    const anonymous = request(app.getHttpServer());
+    const login = (agent: typeof member, username: string | null) => agent.post('/api/auth/login').set(headers).send({ username, password });
+    await login(member, subject.username).expect(200);
+    await login(staff, viewer.username).expect(200);
+    await login(pending, applicant.username).expect(200);
+
+    const path = '/api/me/avatar';
+    const image = await sharp({ create: { width: 400, height: 300, channels: 3, background: '#558844' } })
+      .withMetadata({ orientation: 6 }).png().toBuffer();
+    const upload = (agent: typeof member, content: Buffer) => agent.post(path).set(headers).attach('photo', content, 'portrait.png');
+    await anonymous.post(path).set(headers).attach('photo', image, 'portrait.png').expect(401);
+    await upload(pending, image).expect(403);
+    await member.post(path).attach('photo', image, 'portrait.png').expect(403);
+    await member.post(path).set(headers).expect(400);
+    await upload(member, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>')).expect(400);
+    await upload(member, Buffer.alloc(4 * 1024 * 1024 + 1)).expect(413);
+    expect(blob.put).not.toHaveBeenCalled();
+
+    const saved = (await upload(member, image).expect(200)).body;
+    expect(saved).toEqual({ avatarUrl: expect.stringMatching(new RegExp(`^/api/people/${subject.id}/avatar/[0-9a-f-]+$`)) });
+    const { avatarUrl } = saved;
+    const [firstKey] = files.keys();
+    if (!firstKey) throw new Error('Expected a stored thumbnail');
+    expect(blob.put).toHaveBeenLastCalledWith(firstKey, expect.any(Buffer), expect.objectContaining({ access: 'private', contentType: 'image/webp' }));
+    expect(await sharp(files.get(firstKey)).metadata()).toMatchObject({ format: 'webp', width: 256, height: 256 });
+    expect((await sharp(files.get(firstKey)).metadata()).exif).toBeUndefined();
+    expect((await member.get('/api/me').expect(200)).body).toMatchObject({ avatarUrl, revision: subject.revision });
+    const row = (await staff.get('/api/people').expect(200)).body.items.find((item: { id: string }) => item.id === subject.id);
+    expect(row).toMatchObject({ avatarUrl });
+    expect(JSON.stringify(row)).not.toContain(firstKey);
+    await anonymous.get(avatarUrl).expect(401);
+    await pending.get(avatarUrl).expect(403);
+    expect(blob.get).not.toHaveBeenCalled();
+    const delivered = await staff.get(avatarUrl).expect(200).expect('Content-Type', 'image/webp');
+    expect(blob.get).toHaveBeenLastCalledWith(firstKey, expect.objectContaining({ access: 'private' }));
+    expect(delivered.headers['cache-control']).toMatch(/^private/);
+    await anonymous.get(avatarUrl).set('If-None-Match', delivered.headers.etag).expect(401);
+    await staff.get(avatarUrl).set('If-None-Match', delivered.headers.etag).expect(304);
+    expect(blob.get).toHaveBeenCalledTimes(1);
+
+    blob.put.mockRejectedValueOnce(new Error('Storage unavailable'));
+    await upload(member, image).expect(503);
+    await staff.get(avatarUrl).expect(200);
+    const replacements = await Promise.all([upload(member, image).expect(200), upload(member, image).expect(200)]);
+    const current = (await member.get('/api/me').expect(200)).body.avatarUrl;
+    const replaced = replacements.map(response => response.body.avatarUrl).find(url => url !== current);
+    expect(replacements.map(response => response.body.avatarUrl)).toContain(current);
+    expect(files.size).toBe(1);
+    await staff.get(avatarUrl).expect(404);
+    if (!replaced) throw new Error('Expected different URLs for concurrent uploads');
+    await staff.get(replaced).expect(404);
+    await staff.get(current).expect(200);
+
+    await member.delete(path).set(headers).expect(200, { avatarUrl: null });
+    await member.delete(path).set(headers).expect(200, { avatarUrl: null });
+    expect(files.size).toBe(0);
+    await staff.get(current).expect(404);
+    expect((await member.get('/api/me').expect(200)).body.avatarUrl).toBeUndefined();
+  }, 20000);
+
+  it('uploads, serves, replaces and removes local photos without calling Vercel Blob', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'gather-test-photos-'));
+    const previousDirectory = process.env.PROFILE_PHOTO_DIRECTORY;
+    delete process.env.VERCEL;
+    process.env.PROFILE_PHOTO_DIRECTORY = directory;
+    blob.put.mockClear();
+    blob.get.mockClear();
+    blob.del.mockClear();
+    let localApp: INestApplication | undefined;
+    try {
+      localApp = await startApp();
+      const { db } = localApp.get(DatabaseService);
+      const [subject] = await db.insert(users).values({
+        ...profile, username: 'local-photo-member', passwordHash: await hash(password),
+        status: 'active', emailVerifiedAt: new Date(),
+      }).returning({ id: users.id });
+      const login = async (server: INestApplication) => {
+        const agent = request.agent(server.getHttpServer());
+        await agent.post('/api/auth/login').set(headers).send({ username: 'local-photo-member', password }).expect(200);
+        return agent;
+      };
+      const photo = await sharp({ create: { width: 300, height: 400, channels: 3, background: '#446688' } }).png().toBuffer();
+      const upload = async (agent: Awaited<ReturnType<typeof login>>) =>
+        (await agent.post('/api/me/avatar').set(headers).attach('photo', photo, 'portrait.png').expect(200)).body.avatarUrl as string;
+      const first = await upload(await login(localApp));
+      expect(blob.put).not.toHaveBeenCalled();
+      const folder = join(directory, 'avatars', subject.id);
+      const files = await readdir(folder);
+      expect(files).toHaveLength(1);
+      expect(await sharp(await readFile(join(folder, files[0]))).metadata()).toMatchObject({ format: 'webp', width: 256, height: 256 });
+
+      await localApp.close();
+      localApp = await startApp();
+      const agent = await login(localApp);
+      await request(localApp.getHttpServer()).get(first).expect(401);
+      await agent.get(first).expect(200).expect('Content-Type', 'image/webp');
+      expect((await agent.get('/api/people').expect(200)).body.items).toContainEqual(expect.objectContaining({ id: subject.id, avatarUrl: first }));
+
+      const current = await upload(agent);
+      expect(current).not.toBe(first);
+      await agent.get(first).expect(404);
+      expect(await readdir(folder)).toHaveLength(1);
+      await agent.delete('/api/me/avatar').set(headers).expect(200, { avatarUrl: null });
+      await agent.get(current).expect(404);
+      expect(await readdir(folder)).toEqual([]);
+      expect(blob.get).not.toHaveBeenCalled();
+      expect(blob.del).not.toHaveBeenCalled();
+    } finally {
+      await localApp?.close();
+      process.env.VERCEL = '1';
+      if (previousDirectory === undefined) delete process.env.PROFILE_PHOTO_DIRECTORY;
+      else process.env.PROFILE_PHOTO_DIRECTORY = previousDirectory;
+      await rm(directory, { force: true, recursive: true });
+    }
   }, 20000);
 });

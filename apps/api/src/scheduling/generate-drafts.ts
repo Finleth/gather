@@ -1,4 +1,4 @@
-import { ordinalWeekday, scheduleRangeError, serviceOccursOn, unavailableDate, type AssignmentLink } from '@gather/shared';
+import { SegmentRotation, ordinalWeekday, scheduleRangeError, serviceOccursOn, unavailableDate, type AssignmentLink } from '@gather/shared';
 import { dateKey, day, minute, ScheduleClock, wallTime } from './schedule-time';
 import type {
   GenerationInput, ScheduleAssignment, ScheduleInterval, ScheduleOccurrence, SchedulePerson, ScheduleSegment, ScheduleTemplate,
@@ -112,14 +112,6 @@ function eligibleDuring(person: Volunteer, candidate: CandidateSegment) {
     && !person.bookingsByDate.get(date)?.some(booking => overlaps(booking, interval)));
 }
 
-function rotationDays(candidate: CandidateSegment, templates: Map<string, ScheduleTemplate>) {
-  const template = candidate.occurrence.templateId && templates.get(candidate.occurrence.templateId);
-  if (!template || template.repeatMode === 'monthly-date') return 30;
-  const segment = template.segments.find(item => item.id === candidate.segment.templateSegmentId);
-  const weeks = template.weeksOfMonth.filter(week => segment?.weeksOfMonth.includes(week)).length;
-  return 28 / Math.max(weeks, 1);
-}
-
 function firstBookingAtOrAfter(bookings: readonly Booking[], start: number) {
   let low = 0;
   let high = bookings.length;
@@ -131,16 +123,27 @@ function firstBookingAtOrAfter(bookings: readonly Booking[], start: number) {
   return low;
 }
 
-function rotationScore(person: Volunteer, candidate: CandidateSegment, frequency: number, baseInterval: number) {
+function workload(person: Volunteer, candidate: CandidateSegment) {
   const history = person.teamHistory.get(candidate.segment.teamId) ?? [];
-  const mostRecent = history[firstBookingAtOrAfter(history, candidate.interval.start) - 1]?.firstDay;
+  const lastTeamDate = history[firstBookingAtOrAfter(history, candidate.interval.start) - 1]?.firstDay;
   const sameDay = new Set(candidate.days.flatMap(date =>
     (person.bookingsByDate.get(date) ?? []).map(booking => booking.commitment))).size;
-  const daysSince = mostRecent
-    ? (wallTime(candidate.firstDay, '00:00') - wallTime(mostRecent, '00:00')) / day
-    : 36_500;
-  const targetInterval = Math.max(baseInterval * 100 / frequency, 1);
-  return daysSince / targetInterval / (1 + 4 * sameDay);
+  return { lastTeamDate, sameDay };
+}
+
+function recordTurn(rotation: SegmentRotation, candidate: CandidateSegment, team: readonly Volunteer[]) {
+  const { segment, assignments, firstDay, interval } = candidate;
+  const id = segment.templateSegmentId;
+  if (!id || segment.staffing.mode !== 'count' || !assignments.length) return;
+  const assigned = new Set(assignments.map(item => item.userId));
+  const eligible = team.flatMap(person => {
+    const frequency = person.preferences[id];
+    if (frequency === undefined || (person.optedInAt?.[id] ?? 0) > interval.start) return [];
+    // An assignee's own booking would otherwise look like a schedule conflict.
+    if (!assigned.has(person.id) && (segment.withdrawnUserIds.includes(person.id) || !eligibleDuring(person, candidate))) return [];
+    return [{ id: person.id, frequency }];
+  });
+  rotation.record(id, firstDay, eligible, [...assigned]);
 }
 
 function addBooking(person: Volunteer | undefined, candidate: CandidateSegment, assignment: ScheduleAssignment) {
@@ -159,7 +162,7 @@ function addBooking(person: Volunteer | undefined, candidate: CandidateSegment, 
 }
 
 function fillSegment(
-  candidate: CandidateSegment, templates: Map<string, ScheduleTemplate>, team: readonly Volunteer[], plan: GenerationPlan,
+  candidate: CandidateSegment, rotation: SegmentRotation, team: readonly Volunteer[], plan: GenerationPlan,
   link?: AssignmentLink, sources: CandidateSegment[] = [],
 ) {
   const { segment, assignments } = candidate;
@@ -168,7 +171,7 @@ function fillSegment(
   if (vacancy <= 0) return;
   const optedIn = team.flatMap(person => {
     const frequency = segment.templateSegmentId === null ? 100 : person.preferences[segment.templateSegmentId];
-    return frequency === undefined ? [] : [{ person, frequency }];
+    return frequency === undefined ? [] : [{ id: person.id, person, frequency }];
   });
   const excluded = new Set([...assignments.map(item => item.userId), ...segment.withdrawnUserIds]);
   let options = optedIn.filter(({ person }) => !excluded.has(person.id) && eligibleDuring(person, candidate));
@@ -184,10 +187,10 @@ function fillSegment(
     }
     if (roots.size || link.mode === 'required') options = options.filter(({ person }) => roots.has(person.id));
   }
-  const baseInterval = rotationDays(candidate, templates) * optedIn.length / target;
-  const chosen = segment.staffing.mode === 'all' ? options : options
-    .map(option => ({ ...option, score: rotationScore(option.person, candidate, option.frequency, baseInterval) }))
-    .sort((a, b) => b.score - a.score || compare(a.person.id, b.person.id)).slice(0, vacancy);
+  const chosen = segment.staffing.mode === 'all' ? options : rotation.rank(
+    segment.templateSegmentId ?? segment.id, candidate.firstDay,
+    options.map(option => ({ ...option, ...workload(option.person, candidate) })), vacancy,
+  ).slice(0, vacancy);
   for (const { person } of chosen) {
     const root = roots.get(person.id);
     const assignment: ScheduleAssignment = { userId: person.id, source: 'automatic', ...(root && { commitmentSegmentId: root }) };
@@ -271,6 +274,7 @@ export function generateDrafts(input: GenerationInput): GenerationPlan {
 
   const createdIds = new Set(newDrafts.map(item => item.id));
   const candidates: CandidateSegment[] = [];
+  const retained: CandidateSegment[] = [];
   for (const occurrence of [...occurrences, ...newDrafts].sort(compareOccurrences)) {
     if (occurrence.status === 'canceled') continue;
     const editable = draftById.has(occurrence.id) || createdIds.has(occurrence.id);
@@ -300,17 +304,22 @@ export function generateDrafts(input: GenerationInput): GenerationPlan {
       };
       for (const assignment of assignments) addBooking(volunteers.get(assignment.userId), candidate, assignment);
       if (editable) candidates.push(candidate);
+      else retained.push(candidate);
     }
   }
   if (plan.conflicts.length) return plan;
 
+  const rotation = new SegmentRotation();
+  for (const candidate of retained) recordTurn(rotation, candidate, teams.get(candidate.segment.teamId) ?? []);
   const templateById = new Map(templates.map(template => [template.id, template]));
   const changed = new Map<string, Map<string, ScheduleAssignment[]>>();
   candidates.sort((a, b) => Number(b.segment.staffing.mode === 'all') - Number(a.segment.staffing.mode === 'all')
     || a.interval.start - b.interval.start || compare(a.occurrence.id, b.occurrence.id) || compare(a.segment.id, b.segment.id));
   for (const [candidate, { link, sources }] of assignmentOrder(candidates, templateById)) {
     const { occurrence, segment, assignments } = candidate;
-    fillSegment(candidate, templateById, teams.get(segment.teamId) ?? [], plan, link, sources);
+    const team = teams.get(segment.teamId) ?? [];
+    fillSegment(candidate, rotation, team, plan, link, sources);
+    recordTurn(rotation, candidate, team);
     if (!rosterChanged(segment.assignments, assignments)) continue;
     const segments = changed.get(occurrence.id) ?? new Map();
     segments.set(segment.id, assignments);

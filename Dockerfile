@@ -19,4 +19,5 @@ COPY --chown=node:node eslint.config.mjs vercel.json ./
 COPY --chown=node:node packages/shared ./packages/shared
 RUN npm run build:shared
 COPY --chown=node:node apps ./apps
+RUN mkdir -p apps/api/.gather/profile-photos
 CMD ["npm", "run", "dev"]

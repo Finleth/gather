@@ -1,3 +1,4 @@
+import { SegmentRotation } from '@gather/shared';
 import type { Person } from '../_people/types';
 import type { RecurringService, Slot } from '../_services/types';
 import type { EventSegment, ScheduledEvent } from './types';
@@ -15,6 +16,21 @@ export function buildSchedule({
     return !service || serviceOccursOn(service, new Date(`${item.date}T12:00:00Z`));
   });
   const generated: ScheduledEvent[] = [];
+  const rotation = new SegmentRotation();
+  function members(slot: Slot, date: string) {
+    return teamPeople.filter(person => person.active && person.teams.includes(slot.teamId)
+      && person.slots.includes(slot.id) && !person.blackouts.includes(date))
+      .map(person => ({ id: person.id, frequency: person.frequency[slot.id] ?? 100 }));
+  }
+  for (const event of events) {
+    if (event.date >= rangeStart) continue;
+    for (const item of event.segments ?? [event]) {
+      const slot = teamSlots.find(candidate => candidate.id === item.slotId);
+      if (slot && (item.staffing ?? slot.staffing).mode === 'count') {
+        rotation.record(slot.id, event.date, members(slot, event.date), item.personIds);
+      }
+    }
+  }
   const lastAssigned = new Map<string, string>();
   events.filter(item => item.date < rangeStart).forEach(item => eventAssignments(item, teamSlots).forEach(({ personId, teamId }) => {
     const key = `${teamId}:${personId}`;
@@ -64,33 +80,23 @@ export function buildSchedule({
       const existingSegment = existingService?.segments?.find(segment => segment.slotId === slot.id);
       const existing = service ? undefined : candidates.find(item => item.date === dateString && item.slotId === slot.id);
       const staffing = existingSegment?.staffing ?? (existing ? eventStaffing(existing, slot) : slot.staffing);
-      const available = teamPeople.filter(person => person.active && person.teams.includes(slot.teamId) && person.slots.includes(slot.id) && !person.blackouts.includes(dateString));
+      const available = members(slot, dateString);
       const availableIds = new Set(available.map(person => person.id));
       const currentIds = existingSegment?.personIds ?? existing?.personIds ?? [];
       const retainedIds = currentIds.filter(personId => availableIds.has(personId));
-      let selected: Person[] = [];
       let assignedIds: string[];
       if (staffing.mode === 'all') {
         assignedIds = available.map(person => person.id);
       } else {
-        const eligibleCount = teamPeople.filter(person => person.active && person.teams.includes(slot.teamId) && person.slots.includes(slot.id)).length;
-        const selectedWeeks = slot.weeksOfMonth ?? (slot.firstOnly ? [1] : [1, 2, 3, 4, 5]);
-        const serviceWeeks = service?.repeatMode === 'weekday' ? service.weeksOfMonth : [1, 2, 3, 4, 5];
-        const recurringWeeks = selectedWeeks.filter(week => serviceWeeks.includes(week));
-        const occurrenceDays = service?.repeatMode === 'monthly-date' || slot.repeatMode === 'monthly-date' ? 30 : 28 / Math.max(recurringWeeks.length, 1);
-        const targetCount = Math.max(staffing.count, 1);
-        const keptIds = retainedIds.slice(0, targetCount);
-        const remaining = Math.max(targetCount - keptIds.length, 0);
-        selected = [...available].map(person => {
-          const assignmentKey = `${slot.teamId}:${person.id}`;
-          const lastDate = lastAssigned.get(assignmentKey);
-          const daysSince = lastDate ? (start.getTime() - new Date(`${lastDate}T12:00:00Z`).getTime()) / 86400000 + (date.getTime() - start.getTime()) / 86400000 : 36500;
-          const baseInterval = occurrenceDays * eligibleCount / targetCount;
-          const targetInterval = baseInterval * 100 / Math.max(person.frequency[slot.id] ?? 100, 1);
-          const sameDayPenalty = 1 + (assignedToday.get(assignmentKey) ?? 0) * 4;
-          return { person, score: (daysSince / Math.max(targetInterval, 1)) / sameDayPenalty };
-        }).filter(candidate => !keptIds.includes(candidate.person.id)).sort((a, b) => b.score - a.score).slice(0, remaining).map(candidate => candidate.person);
+        const keptIds = retainedIds.slice(0, staffing.count);
+        const remaining = staffing.count - keptIds.length;
+        const options = available.filter(person => !keptIds.includes(person.id)).map(person => {
+          const key = slot.teamId + ':' + person.id;
+          return { ...person, sameDay: assignedToday.get(key) ?? 0, lastTeamDate: lastAssigned.get(key) };
+        });
+        const selected = rotation.rank(slot.id, dateString, options, remaining).slice(0, remaining);
         assignedIds = [...keptIds, ...selected.map(person => person.id)];
+        rotation.record(slot.id, dateString, available, assignedIds);
       }
       if (existing && currentIds.length === assignedIds.length && currentIds.every((id, index) => id === assignedIds[index])) continue;
       if (existingSegment && currentIds.length === assignedIds.length && currentIds.every((id, index) => id === assignedIds[index])) continue;

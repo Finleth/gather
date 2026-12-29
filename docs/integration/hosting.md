@@ -19,10 +19,22 @@ The two older Vercel URLs, `gather-two-cyan.vercel.app` and `gather-accounts.ver
 | `AUTH_SECRET` | Random production signing secret of at least 32 characters, shared across instances. |
 | `DATABASE_URL` | Neon pooled connection for the API, up to four connections per instance. |
 | `DATABASE_URL_UNPOOLED` | Direct connection preferred by Drizzle Kit for migrations. |
+| `BLOB_STORE_ID` | Private profile photo store ID added by the Vercel Storage connection, scoped to Production. The SDK uses Vercel OIDC. |
+| `BLOB_READ_WRITE_TOKEN` | Server-only private profile photo credential when the connection uses a token. The production CLI connection sets this variable. |
 | `RESEND_API_KEY` and `MAIL_FROM` | Production mail via Resend from `accounts@gather.warnerchurch.com`. |
 | `RESEND_TEMPLATE_VERIFY`, `RESEND_TEMPLATE_RESET`, `RESEND_TEMPLATE_PENDING`, `RESEND_TEMPLATE_ACTIVE`, `RESEND_TEMPLATE_DECLINED` | Optional published Resend template IDs or aliases for individual account email types. |
 
 The API runs in Portland near Neon in Oregon. Keep credentials server-side. Development uses Mailpit. Use a disposable database and a mail sandbox for any future preview environment.
+
+## Profile photo storage
+
+Connect a **private** Vercel Blob store to `finleth/gather` for **Production** only. The Gather store is `gather-profile-photos` in Portland (`pdx1`). In a replacement project, create and connect the store from its **Storage** tab, or run `vercel blob create-store gather-profile-photos --access private --region pdx1 --environment production --yes` from the linked project. The API supports either the store ID with Vercel OIDC or the read-write token added by the current connection. Production deployment uses the normal [migration gate](#automatic-production-migrations). See [Vercel private storage](https://vercel.com/docs/vercel-blob/private-storage).
+
+Local development stores photos on disk and works offline. Compose uses the `profile_photos` volume, which persists through container recreation. With `npm run dev` or `npm run dev:api`, the API writes to `apps/api/.gather/profile-photos` by default. Set `PROFILE_PHOTO_DIRECTORY` to use another local directory. Local photos use the same authenticated API routes as hosted photos.
+
+The browser accepts JPEG, PNG and WebP originals up to 20 MiB and sends only the confirmed 256 × 256 crop to the API. The API stores one 256 × 256 WebP thumbnail per member. Private photo delivery uses an authenticated API request and revalidates browser caches. Watch hosted Blob storage, transfer and operation quotas in Vercel. If a storage delete fails after the profile changes, the old image immediately loses its Gather URL and the API logs its storage key for cleanup. Before deleting a logged photo manually, confirm its version is no longer current. See [Blob pricing and limits](https://vercel.com/docs/vercel-blob/usage-and-pricing).
+
+After release, use two synthetic active accounts to check upload, replacement and removal from My account and the People directory. In a signed-out browser, verify that opening the image’s Gather URL directly returns 401.
 
 ## Google sign-in
 

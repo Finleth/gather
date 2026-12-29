@@ -32,6 +32,7 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-gather-local-only-do-not-use-in-production}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      PROFILE_PHOTO_DIRECTORY: /app/apps/api/.gather/profile-photos
       WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
       DATABASE_URL: postgresql://gather:gather@db:5432/gather
     depends_on:
@@ -40,6 +41,7 @@ services:
     volumes:
       - ./apps/api/src:/app/apps/api/src:ro
       - ./apps/api/drizzle:/app/apps/api/drizzle
+      - profile_photos:/app/apps/api/.gather/profile-photos
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health/db').then(r => process.exit(r.ok ? 0 : 1))"]
       interval: 10s
@@ -71,3 +73,4 @@ services:
 
 volumes:
   pgdata:
+  profile_photos:

@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { between, eq, lte, or, sql } from 'drizzle-orm';
-import type { ScheduleGeneration, ScheduleGenerationPreview, ServiceView } from '@gather/shared';
+import { between, eq, max, or, sql } from 'drizzle-orm';
+import { rotationWindowDays, type ScheduleGeneration, type ScheduleGenerationPreview, type ServiceView } from '@gather/shared';
 import type { Transaction } from '../database/database.service';
-import { occurrences, segmentPreferences, teamMembers, unavailableDates, users } from '../database/schema';
+import { auditLog, occurrences, segmentPreferences, teamMembers, unavailableDates, users } from '../database/schema';
 import { generateDrafts } from './generate-drafts';
 import { toScheduleTemplates } from './calendar-occurrences';
 import { churchTimezone, engineOccurrences, groupBy, readScheduleRecords } from './schedule-records';
@@ -15,16 +15,23 @@ export function fingerprint(input: unknown) {
 async function readPeople(tx: Transaction): Promise<SchedulePerson[]> {
   const active = eq(users.status, 'active');
   const accounts = await tx.select({ id: users.id }).from(users).where(active);
-  const members = groupBy(await tx.select({ userId: teamMembers.userId, teamId: teamMembers.teamId })
+  const members = groupBy(await tx.select({ userId: teamMembers.userId, teamId: teamMembers.teamId, joinedAt: teamMembers.joinedAt })
     .from(teamMembers).innerJoin(users, eq(users.id, teamMembers.userId)).where(active), row => row.userId);
   const preferences = groupBy(await tx.select({
-    userId: segmentPreferences.userId, segmentId: segmentPreferences.segmentId, frequencyPercent: segmentPreferences.frequencyPercent,
+    userId: segmentPreferences.userId, segmentId: segmentPreferences.segmentId, teamId: segmentPreferences.teamId,
+    frequencyPercent: segmentPreferences.frequencyPercent,
   }).from(segmentPreferences).innerJoin(users, eq(users.id, segmentPreferences.userId)).where(active), row => row.userId);
   const dates = groupBy(await tx.select({ userId: unavailableDates.userId, date: unavailableDates.localDate })
     .from(unavailableDates).innerJoin(users, eq(users.id, unavailableDates.userId)).where(active), row => row.userId);
+  const optIns = await tx.select({ user: auditLog.entityId, segment: auditLog.relatedEntityId, at: max(auditLog.occurredAt) })
+    .from(auditLog).where(eq(auditLog.action, 'participation.opt_in')).groupBy(auditLog.entityId, auditLog.relatedEntityId);
+  const starts = new Map(optIns.map(row => [row.user + '/' + row.segment, row.at?.getTime()]));
   return accounts.map(({ id }) => ({
     id, active: true, teamIds: (members.get(id) ?? []).map(row => row.teamId),
     preferences: Object.fromEntries((preferences.get(id) ?? []).map(row => [row.segmentId, row.frequencyPercent])),
+    // Earlier preferences predate per-segment audit entries. Team membership is their earliest possible start.
+    optedInAt: Object.fromEntries((preferences.get(id) ?? []).map(row => [row.segmentId,
+      starts.get(id + '/' + row.segmentId) ?? members.get(id)?.find(item => item.teamId === row.teamId)?.joinedAt.getTime()])),
     unavailableDates: (dates.get(id) ?? []).map(row => row.date), sabbaticals: [],
   }));
 }
@@ -33,7 +40,10 @@ export async function planGeneration(tx: Transaction, actorId: string, { from, t
   const timezone = await churchTimezone(tx);
   const templates = toScheduleTemplates(services);
   // Include rotation history, adjacent commitments across timezones, and moved keys even when their actual date is far away.
-  const records = await readScheduleRecords(tx, or(lte(occurrences.date, sql`${to}::date + 5`), between(occurrences.originalDate, from, to)));
+  const records = await readScheduleRecords(tx, or(
+    between(occurrences.date, sql`${from}::date - ${rotationWindowDays + 5}::integer`, sql`${to}::date + 5`),
+    between(occurrences.originalDate, from, to),
+  ));
   const existing = await engineOccurrences(tx, records, mode === 'fill');
   const people = await readPeople(tx);
   const plan = generateDrafts({ from, to, mode, timezone, templates, occurrences: existing, people });

@@ -5,10 +5,13 @@ import { UsersController } from './users.controller';
 import { UsersService } from './users.service';
 import { ParticipationService } from './participation.service';
 import { TeamsModule } from '../teams/teams.module';
+import { ProfilePhotosController } from './profile-photos.controller';
+import { ProfilePhotosService } from './profile-photos.service';
+import { ProfilePhotoStorage } from './profile-photo-storage';
 
 @Module({
   imports: [AuthModule, DatabaseModule, TeamsModule],
-  controllers: [UsersController],
-  providers: [UsersService, ParticipationService],
+  controllers: [UsersController, ProfilePhotosController],
+  providers: [UsersService, ParticipationService, ProfilePhotosService, ProfilePhotoStorage],
 })
 export class UsersModule {}

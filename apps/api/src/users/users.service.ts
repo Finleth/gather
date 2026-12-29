@@ -7,6 +7,7 @@ import { accountTokens, auditLog, segmentPreferences, segmentTemplates, serviceT
 import { lockAdminWorkspace } from '../database/workspace-lock';
 import { TeamsService } from '../teams/teams.service';
 import { ParticipationService } from './participation.service';
+import { avatarPath } from './avatar-path';
 
 const directoryFields = {
   id: users.id, firstName: users.firstName, lastName: users.lastName, status: users.status, isAdmin: users.isAdmin,
@@ -40,8 +41,10 @@ export class UsersService {
   async people(canManageAccess: boolean, teamId?: string) {
     return this.database.db.transaction(async tx => {
       const records = canManageAccess
-        ? await tx.select(accessFields).from(users).where(inArray(users.status, ['active', 'suspended'])).orderBy(users.lastName, users.firstName, users.id)
-        : await tx.select(directoryFields).from(users).where(eq(users.status, 'active')).orderBy(users.lastName, users.firstName, users.id);
+        ? await tx.select({ ...accessFields, avatarVersion: users.avatarVersion }).from(users)
+          .where(inArray(users.status, ['active', 'suspended'])).orderBy(users.lastName, users.firstName, users.id)
+        : await tx.select({ ...directoryFields, avatarVersion: users.avatarVersion }).from(users)
+          .where(eq(users.status, 'active')).orderBy(users.lastName, users.firstName, users.id);
       const dateCounts = canManageAccess ? new Map((await tx.select({
         userId: unavailableDates.userId, total: count(),
       }).from(unavailableDates).groupBy(unavailableDates.userId)).map(row => [row.userId, row.total])) : undefined;
@@ -63,7 +66,8 @@ export class UsersService {
         .where(and(isNull(segmentTemplates.deletedAt), isNull(serviceTemplates.deletedAt), isNull(teams.deletedAt)))
         .orderBy(serviceTemplates.day, serviceTemplates.dayOfMonth, serviceTemplates.time, serviceTemplates.id,
           segmentTemplates.startOffsetMinutes, segmentTemplates.name, segmentTemplates.id);
-      const items = records.map(record => ({ ...record,
+      const items = records.map(({ avatarVersion, ...record }) => ({ ...record,
+        ...(avatarVersion && record.status === 'active' && { avatarUrl: avatarPath(record.id, avatarVersion) }),
         ...(dateCounts && { unavailableDateCount: dateCounts.get(record.id) ?? 0 }),
         teamIds: memberships.filter(membership => membership.userId === record.id).map(membership => membership.teamId),
         eventBadges: badges.filter(badge => badge.userId === record.id).map(badge => {

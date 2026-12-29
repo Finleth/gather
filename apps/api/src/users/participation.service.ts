@@ -57,6 +57,10 @@ export class ParticipationService {
       existing.segmentId === preference.segmentId && existing.teamId === preference.teamId && existing.frequencyPercent === preference.frequencyPercent))) return false;
     await tx.delete(segmentPreferences).where(eq(segmentPreferences.userId, userId));
     if (input.length) await tx.insert(segmentPreferences).values(input.map(preference => ({ ...preference, userId })));
+    const added = input.filter(item => !current.some(previous => previous.segmentId === item.segmentId));
+    if (added.length) await tx.insert(auditLog).values(added.map(item => ({
+      actorId, entityType: 'user', entityId: userId, relatedEntityId: item.segmentId, action: 'participation.opt_in',
+    })));
     await tx.insert(auditLog).values({ actorId, entityType: 'user', entityId: userId, action: 'participation.update' });
     return true;
   }

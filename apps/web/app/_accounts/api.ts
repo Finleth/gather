@@ -11,12 +11,14 @@ export function message(error: unknown) {
 }
 
 function send(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST', idempotencyKey?: string) {
+  const multipart = body instanceof FormData;
   return fetch('/api/' + path, {
     method, cache: 'no-store',
-    ...(body === undefined ? {} : {
-      headers: { 'Content-Type': 'application/json', 'X-Gather-Request': '1',
+    ...(method === 'GET' ? {} : {
+      headers: { 'X-Gather-Request': '1',
+        ...(body !== undefined && !multipart && { 'Content-Type': 'application/json' }),
         ...(idempotencyKey && { 'Idempotency-Key': idempotencyKey }) },
-      body: JSON.stringify(body),
+      body: multipart ? body : JSON.stringify(body),
     }),
   });
 }

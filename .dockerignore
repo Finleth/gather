@@ -18,6 +18,7 @@
 **/.swc
 **/dist
 **/coverage
+**/.gather
 **/*.tsbuildinfo
 **/.env*
 **/.DS_Store

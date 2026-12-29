@@ -17,7 +17,8 @@ function sectionFromHash(): AccountSection {
   return hash === '#serving' || hash === '#segments' ? 'serving' : hash === '#security' || hash === '#password-setup' ? 'security' : 'details';
 }
 
-export function AccountSettings({ account, onSave, serving, access }: ProfileProps & {
+export function AccountSettings({ account, onSave, photo, serving, access }: ProfileProps & {
+  photo?: ReactNode;
   serving?: ReactNode;
   access?: ReactNode;
   account: PreviewAccount | (ProfileProps['account'] & { email: string; username?: string; googleLinked: boolean });
@@ -49,6 +50,7 @@ export function AccountSettings({ account, onSave, serving, access }: ProfilePro
     </nav>
     <div className="settings-sections">
       <div hidden={section !== 'details'} className="account-section-panel">
+        {photo}
         <ProfileSettings account={account} onSave={onSave} email={account.email} />
         {access}
       </div>

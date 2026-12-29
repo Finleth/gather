@@ -61,11 +61,33 @@ describe('draft scheduling', () => {
       return service;
     }
 
+    it('shares four January hymn dates among four musicians despite orchestra and midweek work', () => {
+      const members = ['a', 'b', 'c', 'd'];
+      const people = members.map(id => person(id, {
+        hymns: 100, closing: 100, postlude: 100, ...('cd'.includes(id) && { orchestra: 100 }),
+        ...(id === 'b' && { communion: 100 }), ...(id === 'd' && { prayer: 100 }),
+        ...(id === 'c' && { evening: 100 }),
+      }, { unavailableDates: id === 'a' ? ['2027-01-10'] : id === 'c' ? ['2027-01-31'] : [] }));
+      const templates = [music(), template('wed', [segment('prayer')], { day: 3 }),
+        template('pm', [segment('evening')], { time: '17:00' })];
+      const args = input({ templates, people, to: '2027-01-31' });
+      const { created } = generateDrafts(args);
+      const mornings = created.filter(item => item.templateId === 'music').map(roster);
+      expect(mornings[1].orchestra).toEqual(['c', 'd']);
+      expect(mornings.flatMap(item => item.hymns ?? []).sort()).toEqual(members);
+      for (const item of mornings.slice(2)) {
+        expect(item.closing).toEqual(item.hymns);
+        expect(item.postlude).toEqual(item.hymns);
+      }
+      expect(generateDrafts({ ...args, mode: 'regenerate', occurrences: created }).updated).toEqual([]);
+    });
+
     it.each([
       ['2027-01-03', true, true, 'david'],
       ['2027-01-03', false, true, 'sarah'],
       ['2027-01-03', false, false, 'emily'],
-      ['2027-01-10', true, true, 'david'],
+      // Neither source occurs on orchestra Sunday. The second week's tie goes to Emily.
+      ['2027-01-10', true, true, 'emily'],
       ['2027-01-17', true, true, 'sarah'],
     ])('links Closing hymn and Postlude on %s with opt-ins for each segment', (date, davidClosing, sarahClosing, expected) => {
       const result = generateDrafts(input({
@@ -197,17 +219,84 @@ describe('draft scheduling', () => {
     ]);
   });
 
-  it('uses stable service, segment, and volunteer IDs when starts and scores tie', () => {
+  it('rotates equal ties by week and keeps identical previews independent of input order', () => {
     const args = input({
       templates: [template('b', [segment('setup')]), template('a', [segment('second'), segment('first')])],
       people: [person('b', { first: 100 }), person('a', { first: 100, second: 100, setup: 100 })],
     });
     const result = generateDrafts(args);
     expect(result.created.map(roster)).toEqual([{ first: ['a'], second: [] }, { setup: [] }]);
+    const next = generateDrafts({ ...args, from: '2027-01-10', to: '2027-01-10' });
+    expect(roster(next.created[0]).first).toEqual(['b']);
     expect(generateDrafts(input({
       ...args, templates: [...args.templates].reverse().map(item => ({ ...item, segments: [...item.segments].reverse() })),
       people: [...args.people].reverse(),
     }))).toEqual(result);
+  });
+
+  describe('rolling segment rotation', () => {
+    const templates = [template('sunday', [segment('host')])];
+    const people = ['a', 'b'].map(id => person(id, { host: 100 }));
+    function previous(date: string, userId: string, role = 'host') {
+      return occurrence(date + role, [segment(role, { id: date + role,
+        assignments: [{ userId, source: 'manual' }] })], { date, status: 'published' });
+    }
+
+    it('uses only the preceding 90 calendar days, and other roles break a segment tie', () => {
+      const pick = (date: string) => roster(generateDrafts(input({ templates, people,
+        occurrences: [previous(date, 'a'), previous('2026-12-30', 'b', 'midweek')],
+      })).created[0]).host;
+      expect(pick('2026-10-05')).toEqual(['b']);
+      expect(pick('2026-10-04')).toEqual(['a']);
+    });
+
+    it('does not accrue missed turns during an absence or force repeats on return', () => {
+      const away = ['2026-12-06', '2026-12-13', '2026-12-20', '2026-12-27'];
+      const occurrences = [...away.map(date => previous(date, 'a')), previous('2026-12-30', 'b', 'midweek')];
+      const plan = generateDrafts(input({ templates, occurrences, to: '2027-01-24',
+        people: [people[0], { ...people[1], unavailableDates: away }] }));
+      expect(plan.created.flatMap(item => roster(item).host)).toEqual(['b', 'a', 'b', 'a']);
+    });
+
+    it('excludes unavailable opportunities even when the previous shift was more than a week ago', () => {
+      const away = ['2026-12-06', '2026-12-13', '2026-12-20'];
+      const occurrences = [...away.map(date => previous(date, 'a')), previous('2026-12-30', 'b', 'midweek')];
+      const plan = generateDrafts(input({ templates, occurrences,
+        people: [people[0], { ...people[1], unavailableDates: away }] }));
+      expect(roster(plan.created[0]).host).toEqual(['a']);
+    });
+
+    it('does not award missed turns before someone opted into a segment', () => {
+      const occurrences = [previous('2026-12-06', 'a'), previous('2026-12-13', 'a'), previous('2026-12-30', 'b', 'midweek')];
+      const newcomer = { ...people[1], optedInAt: { host: Date.parse('2026-12-15T12:00Z') } };
+      const plan = generateDrafts(input({ templates, occurrences, people: [people[0], newcomer] }));
+      expect(roster(plan.created[0]).host).toEqual(['a']);
+    });
+
+    it('balances relative shares over twelve weeks and keeps weeks apart where possible', () => {
+      const weights = { a: 150, b: 100, c: 100, d: 50 };
+      const plan = generateDrafts(input({ templates, to: '2027-03-21',
+        people: Object.entries(weights).map(([id, host]) => person(id, { host })) }));
+      const ids = plan.created.flatMap(item => roster(item).host);
+      for (const [id, percent] of Object.entries(weights)) {
+        expect(Math.abs(ids.filter(value => value === id).length - 12 * percent / 400)).toBeLessThan(1);
+      }
+      expect(ids.some((id, i) => ids[i - 1] === id)).toBe(false);
+    });
+
+    it('allows repeats when a two-person rotation needs a larger than half share', () => {
+      const plan = generateDrafts(input({ templates, to: '2027-03-21',
+        people: [person('a', { host: 150 }), person('b', { host: 50 })] }));
+      expect(plan.created.filter(item => roster(item).host.includes('b'))).toHaveLength(3);
+    });
+
+    it('still schedules a 5% volunteer whose typical interval exceeds the history window', () => {
+      const plan = generateDrafts(input({ templates, to: '2027-12-31',
+        people: [person('a', { host: 100 }), person('b', { host: 5 })] }));
+      const turns = plan.created.filter(item => roster(item).host.includes('b')).length;
+      expect(turns).toBeGreaterThanOrEqual(2);
+      expect(turns).toBeLessThanOrEqual(3);
+    });
   });
 
   it('checks both covered church dates on an overnight shift, with midnight endings on the preceding date only', () => {
