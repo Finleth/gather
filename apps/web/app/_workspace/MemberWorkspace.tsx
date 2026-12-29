@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { unavailableDate, type ActiveAccount } from '@gather/shared';
+import { occurrenceReference, unavailableDate, type ActiveAccount } from '@gather/shared';
 import { AdminTools, Invitation, useApprovals } from '../_accounts/AdminTools';
 import { Icon } from '../_components/Icon';
 import { NotificationButton } from '../_notifications/NotificationButton';
@@ -27,11 +27,17 @@ function scheduleDay() {
   return window.location.hash === '#schedule' ? unavailableDate.safeParse(date).data ?? '' : '';
 }
 
+function scheduleOccurrence() {
+  const id = new URLSearchParams(window.location.search).get('occurrence');
+  return window.location.hash === '#schedule' ? occurrenceReference.safeParse(id).data : undefined;
+}
+
 export function MemberWorkspace({ user, settings, profile, logout, error }: Props) {
   const router = useRouter();
   const [section, setSection] = useState(() => sectionFromHash(window.location.hash, user.isAdmin));
   const [team, setTeam] = useState('all');
   const [day, setDay] = useState(scheduleDay);
+  const [linkedOccurrence, setLinkedOccurrence] = useState(scheduleOccurrence);
   const [inviting, setInviting] = useState(false);
   const [overviewMonth, setOverviewMonth] = useState('');
   const pending = useApprovals(user.id, 'pending', user.isAdmin);
@@ -52,6 +58,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
     function followHash() {
       setSection(sectionFromHash(window.location.hash, user.isAdmin));
       setDay(scheduleDay());
+      setLinkedOccurrence(scheduleOccurrence());
       setTeam('all');
       setInviting(false);
       setOverviewMonth('');
@@ -64,15 +71,22 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
     };
   }, [user.isAdmin]);
 
-  function navigate(next: Section, date = '', teamId = 'all') {
-    const url = next === 'Overview' ? '/' : '/#' + next.toLowerCase();
-    if (settings || profile) return router.push(date ? '/?date=' + date + '#schedule' : url);
-    if (section !== next) window.history.pushState(null, '', url);
+  function navigate(next: Section, date = '', teamId = 'all', occurrenceId?: string) {
+    const base = next === 'Overview' ? '/' : '/#' + next.toLowerCase();
+    const dateUrl = date ? '/?date=' + date + (occurrenceId ? '&occurrence=' + encodeURIComponent(occurrenceId) : '') + '#schedule' : base;
+    if (settings || profile) return router.push(dateUrl);
+    if (section !== next || occurrenceId || linkedOccurrence) window.history.pushState(null, '', occurrenceId ? dateUrl : base);
     if (section !== next) setOverviewMonth('');
     setTeam(teamId);
     setDay(date);
+    setLinkedOccurrence(occurrenceId);
     setSection(next);
     document.scrollingElement?.scrollTo(0, 0);
+  }
+
+  function closeLinkedOccurrence() {
+    setLinkedOccurrence(undefined);
+    window.history.replaceState(null, '', '/?date=' + (day || today) + '#schedule');
   }
 
   const invite = user.isAdmin && <button className="button primary" onClick={() => setInviting(true)}>
@@ -100,7 +114,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       return <AdminTools userId={user.id} pending={pending} onInvite={() => setInviting(true)} />;
     }
     if (section === 'Schedule' && today) return <ServerSchedule viewer={user} today={today} date={day || today}
-      team={team} onFilter={setTeam} onSelect={setDay} />;
+      team={team} onFilter={setTeam} onSelect={setDay} linkedOccurrence={linkedOccurrence} onCloseLinked={closeLinkedOccurrence} />;
     if (section === 'Schedule') return <>
       <div className="page-heading">
         <div><h1>Schedule</h1><p>Select a day to see its services and segments.</p></div>
@@ -176,8 +190,8 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
       {user.isAdmin && <button className="text-button mobile-approvals" aria-current={!settings && !profile && section === 'Approvals' ? 'page' : undefined} onClick={() => navigate('Approvals')}>
         Approvals {!!count && <span className="approval-count">{count}</span>}
       </button>}
-      <NotificationButton userId={user.id} admin={user.isAdmin} onOpen={(target, date) =>
-        navigate(target === 'schedule' ? 'Schedule' : target === 'approvals' ? 'Approvals' : 'Overview', date)} />
+      <NotificationButton userId={user.id} admin={user.isAdmin} onOpen={(target, date, occurrenceId) =>
+        navigate(target === 'schedule' ? 'Schedule' : target === 'approvals' ? 'Approvals' : 'Overview', date, 'all', occurrenceId)} />
     </>}>
     {error && <p role="alert">{error}</p>}
     {content()}

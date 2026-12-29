@@ -338,6 +338,38 @@ button, a { touch-action: manipulation; }
 dialog.modal-card { position: fixed; inset: 0; margin: auto; width: min(440px, calc(100% - 32px)); }
 dialog.modal-card::backdrop { background: #1e2b2366; backdrop-filter: blur(3px); }
 dialog.preview-dialog:has(.service-segments-editor) { width: min(680px, calc(100% - 32px)); }
+
+.service-note-area {
+  min-width: 0;
+  width: 100%;
+  padding: 0.875rem 1rem;
+  background: var(--color-canvas);
+  border-radius: 0.75rem;
+  color: var(--color-ink);
+  font-family: inherit;
+  font-size: 1rem;
+  line-height: 1.6;
+}
+.service-note-text {
+  min-height: 3.5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.service-note-text a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+.service-note-attribution {
+  color: var(--color-soft);
+  font-size: 0.75rem;
+}
+textarea.service-note-area {
+  background: var(--color-field-surface);
+  border: 1px solid var(--color-control-border);
+  resize: vertical;
+}
+
 .modal-card { @apply relative overflow-y-auto p-7 bg-white; width: min(440px, 100%); max-height: calc(100dvh - 48px); border: 1px solid #edf0ec; border-radius: 14px; box-shadow: 0 20px 70px #19251f2b; animation: modal-in .18s ease-out; }
 @keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(.99); } to { opacity: 1; transform: translateY(0) scale(1); } }
 .modal-close { @apply absolute size-11 grid place-items-center cursor-pointer; top: 17px; right: 17px; border: 0; border-radius: 7px; background: #f6f7f4; color: var(--color-soft); }

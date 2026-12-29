@@ -1,11 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { and, between, eq, isNull, or } from 'drizzle-orm';
-import { type datedSegmentCreate, type datedServiceChange, type publishRange, type rosterEdit, type ScheduleGeneration, type ScheduleQuery } from '@gather/shared';
+import { type datedSegmentCreate, type datedServiceChange, type publishRange, type rosterEdit, type serviceNotesEdit, type ScheduleGeneration, type ScheduleQuery } from '@gather/shared';
 import type { z } from 'zod';
 import { DatabaseService, type Transaction } from '../database/database.service';
-import { occurrences, scheduleGenerationRequests } from '../database/schema';
-import { lockAdminWorkspace } from '../database/workspace-lock';
+import { occurrences, scheduleGenerationRequests, users } from '../database/schema';
+import { lockAdminWorkspace, lockWorkspace } from '../database/workspace-lock';
 import { ServicesService } from '../services/services.service';
 import { projectedViews, resolveOccurrence, toScheduleTemplates } from './calendar-occurrences';
 import { readServingCommitments } from './serving-commitments';
@@ -15,6 +15,7 @@ import { fingerprint, planGeneration } from './generation-state';
 import { discardRoster, editableSegment, editRoster, publishRosters, requireRevision, teamCandidates, verifyPublishRange } from './roster-actions';
 import { churchTimezone, occurrenceViews, readScheduleRecords } from './schedule-records';
 import { materialize, recordRosterChange, saveDrafts } from './save-drafts';
+import { notifyServiceNotes, readServiceNoteRevisions, requireNotesRevision, writeServiceNote } from './service-notes';
 
 const snapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
@@ -50,6 +51,42 @@ export class SchedulesService {
       if (projection) return (await projectedViews(tx, [projection]))[0];
       return occurrenceViews(records, isAdmin)[0];
     }, snapshot);
+  }
+
+  async notes(id: string) {
+    return this.database.db.transaction(async tx => {
+      const { records } = await this.resolve(tx, id);
+      const [service] = records.services;
+      const [current] = service ? await readServiceNoteRevisions(tx, service.id, true) : [];
+      return { current: current ?? null };
+    }, snapshot);
+  }
+
+  async notesHistory(id: string) {
+    return this.database.db.transaction(async tx => {
+      const { records } = await this.resolve(tx, id);
+      const [service] = records.services;
+      return { items: service ? await readServiceNoteRevisions(tx, service.id, false) : [] };
+    }, snapshot);
+  }
+
+  async saveNotes(actorId: string, id: string, { expectedRevision, text, notify }: z.infer<typeof serviceNotesEdit>) {
+    return this.database.db.transaction(async tx => {
+      // Use the scheduling lock so projection, publication, and access changes are serialized with note saves.
+      await lockWorkspace(tx);
+      const [actor] = await tx.select({ id: users.id }).from(users)
+        .where(and(eq(users.id, actorId), eq(users.status, 'active')));
+      if (!actor) throw new ForbiddenException();
+      const { records, projection, sourceRevision } = await this.resolve(tx, id);
+      const [service] = records.services;
+      const [previous] = service ? await readServiceNoteRevisions(tx, service.id, true) : [];
+      requireNotesRevision(previous, expectedRevision);
+      if (text === (previous?.text ?? '')) return { current: previous ?? null };
+      const occurrenceId = service?.id ?? await materialize(tx, projection!, sourceRevision!);
+      const current = await writeServiceNote(tx, occurrenceId, actorId, expectedRevision + 1, text);
+      if (notify && !service?.canceledAt) await notifyServiceNotes(tx, occurrenceId, actorId);
+      return { current };
+    });
   }
 
   async candidates(id: string, segmentId: string) {

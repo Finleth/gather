@@ -5,7 +5,8 @@ import { notificationList, renderNotificationCopy, type InboxItem } from '@gathe
 import type { Transaction } from '../database/database.service';
 import { notifications as notices, notificationTemplates, occurrences, users } from '../database/schema';
 import { serviceEndInstant } from '../scheduling/serving-commitments';
-import { scheduleKinds } from './delivery-plan';
+import { occurrenceReference } from '../scheduling/schedule-records';
+import { scheduleKinds, serviceNotesNoticeKind } from './delivery-plan';
 
 type Viewer = { id: string; isAdmin: boolean };
 const inboxId = sql<string>`coalesce(${notices.batchId}, ${notices.id})`;
@@ -30,6 +31,7 @@ function visible(tx: Transaction, viewer: Viewer, now: Date, id?: string) {
     or(
       inArray(notices.kind, ['active', 'message']),
       viewer.isAdmin ? and(eq(notices.kind, 'pending'), eq(users.status, 'pending')) : undefined,
+      and(eq(notices.kind, serviceNotesNoticeKind), isNotNull(occurrences.id), isNull(occurrences.canceledAt)),
       and(inArray(notices.kind, scheduleKinds), isNotNull(occurrences.id), latest,
         sql`(${notices.kind} = 'schedule.canceled') = (${occurrences.canceledAt} is not null)`),
     ),
@@ -38,11 +40,12 @@ function visible(tx: Transaction, viewer: Viewer, now: Date, id?: string) {
     rowId: notices.id, id: inboxId, kind: notices.kind, content: notices.content, visibleAt: notices.visibleAt, readAt: notices.readAt, expiresAt,
     firstName: users.firstName, lastName: users.lastName,
     name: occurrences.name, date: occurrences.date, time: occurrences.time,
+    service: { id: occurrences.id, templateId: occurrences.templateId, originalDate: occurrences.originalDate },
     template: { title: notificationTemplates.title, body: notificationTemplates.body },
     groupTemplate: { title: groupTemplate.title, body: groupTemplate.body },
   }).from(notices)
     .leftJoin(users, and(eq(notices.kind, 'pending'), eq(users.id, notices.relatedEntityId)))
-    .leftJoin(occurrences, and(inArray(notices.kind, scheduleKinds), eq(occurrences.id, notices.relatedEntityId)))
+    .leftJoin(occurrences, and(inArray(notices.kind, [...scheduleKinds, serviceNotesNoticeKind]), eq(occurrences.id, notices.relatedEntityId)))
     .leftJoin(notificationTemplates, eq(notificationTemplates.kind, notices.kind))
     .leftJoin(groupTemplate, and(isNotNull(notices.batchId), eq(groupTemplate.kind, 'schedule.batch')))
     .where(where).orderBy(desc(notices.visibleAt), occurrences.date, occurrences.time, notices.id);
@@ -62,6 +65,7 @@ function present(row: Awaited<ReturnType<typeof visible>>[number]): InboxItem {
   if (row.kind === 'active') return { ...common, target: 'overview', ...row.template };
   return {
     ...common, target: 'schedule', ...renderNotificationCopy(row.template, { serviceName: row.name! }),
+    ...(row.kind === serviceNotesNoticeKind && row.service && { occurrenceId: occurrenceReference(row.service) }),
     ...(row.groupTemplate ? { groupTemplate: row.groupTemplate } : {}),
   };
 }

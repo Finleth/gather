@@ -7,7 +7,7 @@ import { useInbox } from './useInbox';
 type Props = {
   userId: string;
   admin: boolean;
-  onOpen: (target: InboxItem['target'], date?: string) => void;
+  onOpen: (target: InboxItem['target'], date?: string, occurrenceId?: string) => void;
 };
 
 function displayCopy(group: InboxItem[]) {
@@ -29,7 +29,9 @@ export function NotificationButton({ userId, admin, onOpen }: Props) {
   function open(item: InboxItem, read: boolean) {
     const navigate = () => {
       panel.current?.hidePopover?.();
-      onOpen(item.target, item.date ?? undefined);
+      const date = item.date ?? undefined;
+      if (item.occurrenceId) onOpen(item.target, date, item.occurrenceId);
+      else onOpen(item.target, date);
     };
     if (read) navigate();
     else update.mutate({ action: 'read', id: item.id }, { onSuccess: navigate });

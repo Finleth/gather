@@ -10,6 +10,8 @@ See [UI styling and accessibility](ui-accessibility.md) for the shared design an
 
 ## Feature map
 
+Active members can add shared notes to dated services. Notes have read-only version history and can notify people on the published roster through the bell. [Service notes](scheduling.md#service-notes)
+
 Next.js routes live in [apps/web/app](../../apps/web/app). The underscore folders contain components, hooks, local types and fixtures grouped by feature. [ServerWorkspace](../../apps/web/app/_workspace/ServerWorkspace.tsx) checks the session and renders the signed-in workspace or application status. The standalone demo uses [usePreviewData](../../apps/web/app/_workspace/usePreviewData.ts) for browser storage.
 
 | Feature | Web folder | NestJS module or current data source |

@@ -56,6 +56,8 @@ For dated scheduling, validate end offset greater than start offset. Allow negat
 
 [Migration 0012](../../apps/api/drizzle/0012_segment_print_names.sql) adds nullable `segment_templates.print_name`. Published occurrences use the current print name from their source segment as the printed column heading. With no print name, the heading uses the saved occurrence segment name.
 
+[Migration 0013](../../apps/api/drizzle/0013_service_notes.sql) adds `service_note_revisions` with a composite key on the occurrence ID and note revision, plus the text, author ID and update timestamp. An empty latest revision represents a cleared note. The transaction checks the expected note revision and updates the occurrence's `has_notes` flag for schedule lists. Roster revisions are independent. The migration seeds the `service.notes` inbox template. One notice per recipient and occurrence is refreshed on subsequent notified edits.
+
 ## Delivery and history
 
 [Migration 0009](../../apps/api/drizzle/0009_notification_inbox.sql) adds optional plain-text message content in JSON, an expiry instant, a dismissal instant and a publication batch ID. A timed message requires content and an expiry after visibility. Legacy welcome notices default to 168 hours from visibility. Requests use the applicant’s pending status and the viewer’s current admin role. Schedule notices derive expiry from the dated service and its segments at query time. A newer due schedule change supersedes older rows for the same recipient and occurrence even after dismissal. Batch actions always scope by recipient. The user, related entity and visibility index supports these lookups. Expiration requires no background job.

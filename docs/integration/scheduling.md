@@ -33,6 +33,14 @@ For a date-specific segment without a recurring source, team membership suffices
 - Check half-open intervals across all teams and services, including adjacent dates. A shift ending at 09:00 can precede one starting at 09:00. A shift ending exactly at midnight occupies only the preceding day. A 23:30–00:30 assignment must check both dates.
 - Proposed DST policy uses local wall times, rejects nonexistent times and prompts for clarification on ambiguous times. Check affected drafts before changing the workspace timezone. Preserve published instants.
 
+## Service notes
+
+Each dated service, including one-offs, has a shared note for details such as hymn selections and rehearsal instructions. Active members can open a service in Schedule to view, add, edit or clear its note. The note preserves line breaks and links. A service with a current note shows a note icon in the service list. **View history** appears after the original note is changed or cleared and shows the editor and time for each version.
+
+Saving a note before staffing materializes the recurring service for that date. The note follows that occurrence if the service moves and survives roster edits and regeneration. A concurrent save asks the editor to review the latest version while preserving their draft.
+
+**Notify assigned people** is checked by default. A changed note alerts active people assigned to uncanceled segments in the current published roster, excluding the editor. Each recipient has one service notes item per occurrence. Later notified edits make it unread again. The bell opens the dated service. Notes saved before roster publication are visible in service details when assignees follow the ordinary publication notification. Notes notifications are hidden for canceled services and expire at service end.
+
 ## Assigning and publishing
 
 Active accounts can open **Print schedule** on Schedule. The dialog starts at the displayed month and shows up to three months of current published rosters across all teams. Dates use the church calendar. Each recurring service has its own table, with dates down the left and segments across the top in start-time order. A segment gets a column if it occurs in at least one printed service. Optional print names from the recurring segment editor shorten the headers. Identical print names still get separate columns.

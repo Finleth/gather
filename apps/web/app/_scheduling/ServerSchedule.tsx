@@ -10,6 +10,7 @@ import { DatedServiceForm, type DatedServiceMode } from './DatedServiceForm';
 import { GenerateScheduleDialog } from './GenerateScheduleDialog';
 import { PrintScheduleDialog } from './PrintScheduleDialog';
 import { PublishScheduleDialog, rosterError } from './PublishScheduleDialog';
+import { ServiceNotes } from './ServiceNotes';
 import { formatTimeInputValue, fullDate, monthDate, rosterStatusLabels, timeInMinutes } from './schedule';
 import type { EventSegment, ScheduledEvent } from './types';
 
@@ -49,15 +50,15 @@ export function OccurrenceRow({ item, showRosterStatus, onOpen }: {
   };
   const status = showRosterStatus || item.status === 'canceled' ? item.status : undefined;
   const myAssignments = item.segments.filter(segment => segment.isMyAssignment).map(segment => segment.name);
-  return <EventRow event={event} people={people} status={status} myAssignments={myAssignments} onClick={onOpen} />;
+  return <EventRow event={event} people={people} status={status} myAssignments={myAssignments} hasNotes={item.hasNotes} onClick={onOpen} />;
 }
 
 export function hasMyAssignment(item: OccurrenceView) {
   return item.segments.some(segment => segment.isMyAssignment);
 }
 
-function OccurrenceDetails({ item, admin, teams, close, refresh }: {
-  item: OccurrenceView; admin: boolean; teams: { id: string; name: string }[]; close: () => void; refresh: (item: OccurrenceView) => void;
+function OccurrenceDetails({ item, viewerId, admin, teams, close, refresh }: {
+  item: OccurrenceView; viewerId: string; admin: boolean; teams: { id: string; name: string }[]; close: () => void; refresh: (item: OccurrenceView) => void;
 }) {
   const heading = useId();
   const editorHeading = useRef<HTMLHeadingElement>(null);
@@ -158,6 +159,7 @@ function OccurrenceDetails({ item, admin, teams, close, refresh }: {
         </div>
       </div>}
     </header>
+    <ServiceNotes key={item.id} occurrenceId={item.id} viewerId={viewerId} />
     <ul className="m-0 list-none border-t border-line p-0" aria-label="Service segments">
       {item.segments.map(segment => <li className="service-role-row occurrence-segment-row" key={segment.id}>
         <span className="service-role-time">{displayTime(item.time, segment.startOffsetMinutes)}</span>
@@ -239,8 +241,9 @@ function savedMessage({ created, updated }: ScheduleGenerationSaved) {
   return changes.length ? changes.join(' and ') + '.' : 'No draft changes were needed.';
 }
 
-export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }: {
+export function ServerSchedule({ viewer, today, date, team, linkedOccurrence, onCloseLinked, onSelect, onFilter }: {
   viewer: ActiveAccount; today: string; date: string; team: string;
+  linkedOccurrence?: string; onCloseLinked: () => void;
   onSelect: (date: string) => void; onFilter: (team: string) => void;
 }) {
   const client = useQueryClient();
@@ -256,6 +259,16 @@ export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }
   const [publishing, setPublishing] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [details, setDetails] = useState<OccurrenceView>();
+  const linked = useQuery({
+    queryKey: ['linked-occurrence', viewer.id, linkedOccurrence], enabled: !!linkedOccurrence,
+    queryFn: async () => occurrenceView.parse(await api('occurrences/' + linkedOccurrence)),
+    staleTime: 0,
+  });
+  const openService = details ?? (linkedOccurrence ? linked.data : undefined);
+  function closeDetails() {
+    setDetails(undefined);
+    if (linkedOccurrence) onCloseLinked();
+  }
   const [notice, setNotice] = useState('');
   useEffect(() => {
     if (!notice) return;
@@ -316,9 +329,16 @@ export function ServerSchedule({ viewer, today, date, team, onSelect, onFilter }
       void client.invalidateQueries({ queryKey: ['notifications', viewer.id] });
       void client.invalidateQueries({ queryKey: ['schedules', viewer.id] });
     }} />}
-    {details && <OccurrenceDetails item={details} admin={viewer.isAdmin} teams={teams.data?.items ?? []} close={() => setDetails(undefined)} refresh={item => {
-      if (item.date !== details.date) onSelect(item.date);
+    {linkedOccurrence && !openService && <div className="panel empty-state">
+      {linked.isError ? <p role="alert">Unable to open the service. <button type="button" className="text-button"
+        onClick={() => linked.refetch()}>Try again</button></p> : <p role="status">Opening service…</p>}
+      <button type="button" className="text-button" onClick={closeDetails}>Close</button>
+    </div>}
+    {openService && <OccurrenceDetails key={openService.id} item={openService} viewerId={viewer.id} admin={viewer.isAdmin}
+      teams={teams.data?.items ?? []} close={closeDetails} refresh={item => {
+      if (item.date !== openService.date) onSelect(item.date);
       setDetails(item);
+      if (linkedOccurrence) void client.invalidateQueries({ queryKey: ['linked-occurrence', viewer.id] });
       void client.invalidateQueries({ queryKey: ['notifications', viewer.id] });
       void client.invalidateQueries({ queryKey: ['schedules', viewer.id] });
     }} />}

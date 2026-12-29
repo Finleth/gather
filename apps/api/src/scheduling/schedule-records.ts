@@ -79,6 +79,7 @@ export function occurrenceViews({ services, segments, roster, versions }: Schedu
       id: occurrenceReference(item), date: item.date, originalDate: item.originalDate, time: item.time.slice(0, 5),
       timezone: item.timezone, name: item.name, status: item.canceledAt ? 'canceled' : version?.status ?? 'unassigned',
       revision: showDrafts ? item.revision : 0, ...(draft && published && { hasPublishedRoster: true }),
+      ...(item.hasNotes && { hasNotes: true }),
       segments: (children.get(item.id) ?? []).map(segment => {
         const active = !item.canceledAt && !segment.canceledAt;
         const isMyAssignment = active && viewerId && published &&

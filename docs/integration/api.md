@@ -104,6 +104,9 @@ Recurring segment writes accept an optional `printName` of 1–100 characters af
 | POST /services/{id}/segments, PATCH or DELETE /services/{id}/segments/{segmentId} | Admin manages recurring segments using the parent revision. |
 | GET /schedules?from=…&to=…&teamId=… | Members see the calendar and published rosters. Admins can send `includeDrafts=true` to include working rosters. Team filtering projects the response. A segment includes `isMyAssignment: true` when the caller has an active assignment in its current published roster. The field is omitted for other segments, including canceled segments and segments of canceled services. Draft rosters do not affect this field. |
 | GET /occurrences/{id} | Returns the full dated service. Members see published assignments and admins see the working draft when present. |
+| GET /occurrences/{id}/notes | Active member. Returns `{ current }` with the latest note revision or null for a service with no history. |
+| PATCH /occurrences/{id}/notes | Active member. Sends `expectedRevision` (0 for a new note), `text` (up to 4,000 characters) and optional `notify` (defaults to true). Empty or whitespace-only text clears the note. Returns `{ current }`. A stale revision returns 409 with `STALE_SERVICE_NOTES`. |
+| GET /occurrences/{id}/notes/history | Active member. Returns `{ items }` of note revisions in newest-first order. |
 | POST /schedules/generate | Admin previews or saves assignments in an inclusive range with mode `fill`, `regenerate` or `reset`. Fill can draft additions to a published roster. |
 | GET /occurrences/{id}/segments/{segmentId}/candidates | Admin reads active team members for manual assignment. |
 | PATCH /occurrences/{id}/segments/{segmentId}/assignments | Admin sends `expectedRevision`, `userIds` and optional `confirmWarnings`. Saves the segment roster in a working draft. |
@@ -114,7 +117,7 @@ Recurring segment writes accept an optional `printName` of 1–100 characters af
 | POST /assignments/{id}/withdraw | Member owning the assignment. Remove immediately, exclude from autofill and alert admins. |
 | GET /vacancies, GET /segments/{id}/suggestions | Member sees eligible openings. Admin sees suggested replacements for a dated segment. |
 | POST /segments/{id}/claim | Member. Intent is fill or volunteer. Check eligibility under lock. Return current roster or a conflict when an opening has already closed. |
-| GET /notifications | Active member. Returns server time and the recipient’s active items, newest first. |
+| GET /notifications | Active member. Returns server time and the recipient’s active items, newest first. Service notes items include an `occurrenceId` for direct navigation. |
 | POST /notifications/{id}/read, /notifications/read-all | Mark the recipient’s visible item or all current items read. Returns 204. |
 | POST /notifications/{id}/dismiss | Hide the recipient’s visible item. Returns 204. |
 

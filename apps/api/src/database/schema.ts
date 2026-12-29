@@ -101,11 +101,24 @@ export const occurrences = pgTable('occurrences', {
   date: date('local_date').notNull(), time: time('local_start_time').notNull(),
   startAt: instant('start_at'), timezone: text('timezone').notNull(), name: text('name').notNull(),
   canceledAt: instant('canceled_at'), sourceRevision: integer('source_revision'),
+  hasNotes: boolean('has_notes').default(false).notNull(),
   manuallyEdited: boolean('manually_edited').default(false).notNull(), revision: revision(),
 }, t => [
   uniqueIndex('occurrence_original_key').on(t.templateId, t.originalDate),
   index('occurrence_date').on(t.date),
   check('occurrence_original_pair', sql`(${t.templateId} is null) = (${t.originalDate} is null)`),
+]);
+
+export const serviceNoteRevisions = pgTable('service_note_revisions', {
+  occurrenceId: uuid('occurrence_id').notNull().references(() => occurrences.id),
+  revision: integer('revision').notNull(),
+  text: text('text').notNull(),
+  authorId: uuid('author_id').notNull().references(() => users.id),
+  updatedAt: instant('updated_at').defaultNow().notNull(),
+}, t => [
+  primaryKey({ columns: [t.occurrenceId, t.revision] }),
+  check('service_note_revision_positive', sql`${t.revision} > 0`),
+  check('service_note_text_length', sql`length(${t.text}) <= 4000`),
 ]);
 
 export const occurrenceSegments = pgTable('occurrence_segments', {

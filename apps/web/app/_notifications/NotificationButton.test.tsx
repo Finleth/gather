@@ -61,6 +61,14 @@ it('counts one publication and drops its services at server deadlines despite de
   expect(screen.getByRole('button', { name: 'Notifications' })).toBeInTheDocument();
 });
 
+it('opens the exact dated service for a notes notification', async () => {
+  const occurrenceId = id + '~2027-01-10';
+  request.mockResolvedValue({ now, items: [{ ...item, title: 'Service notes updated', occurrenceId, read: true }] });
+  const open = mount();
+  fireEvent.click(await screen.findByText('Service notes updated'));
+  expect(open).toHaveBeenCalledWith('schedule', item.date, occurrenceId);
+});
+
 it('restores the unread count and reports failed read-all updates', async () => {
   request.mockImplementation(async path => {
     if (path === 'notifications/read-all') throw new Error();

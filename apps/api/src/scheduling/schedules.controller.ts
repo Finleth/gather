@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Param, ParseUUIDPipe, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { z } from 'zod';
-import { datedSegmentCreate, datedServiceChange, occurrenceReference, publishRange, rosterEdit, rosterRevision, scheduleGeneration, scheduleQuery, unavailableDate } from '@gather/shared';
+import { datedSegmentCreate, datedServiceChange, occurrenceReference, publishRange, rosterEdit, rosterRevision, scheduleGeneration, scheduleQuery, serviceNotesEdit, unavailableDate } from '@gather/shared';
 import { RequestGuard } from '../auth/request.guard';
 import { SessionService } from '../auth/session.service';
 import { SchedulesService } from './schedules.service';
@@ -31,6 +31,26 @@ export class SchedulesController {
   async details(@Req() req: Request, @Param('id') id: string) {
     const viewer = await this.sessions.current(req, 'member');
     return this.schedules.details(viewer.isAdmin, reference(id));
+  }
+
+  @Get('occurrences/:id/notes')
+  async notes(@Req() req: Request, @Param('id') id: string) {
+    await this.sessions.current(req, 'member');
+    return this.schedules.notes(reference(id));
+  }
+
+  @Get('occurrences/:id/notes/history')
+  async notesHistory(@Req() req: Request, @Param('id') id: string) {
+    await this.sessions.current(req, 'member');
+    return this.schedules.notesHistory(reference(id));
+  }
+
+  @Patch('occurrences/:id/notes')
+  async saveNotes(@Req() req: Request, @Param('id') id: string, @Body() body: unknown) {
+    const actor = await this.sessions.current(req, 'member');
+    const input = serviceNotesEdit.safeParse(body);
+    if (!input.success) throw new BadRequestException();
+    return this.schedules.saveNotes(actor.id, reference(id), input.data);
   }
 
   @Patch('occurrences/:id')

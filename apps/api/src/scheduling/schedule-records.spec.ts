@@ -11,7 +11,7 @@ it('marks only the viewer’s current published assignments, including when a wo
   const service: ScheduleRecords['services'][number] = {
     id: occurrenceId, templateId: null, originalDate: null, date: '2027-01-03', time: '11:00',
     timezone: 'UTC', startAt: null, name: 'Sunday service', canceledAt: null,
-    sourceRevision: null, manuallyEdited: false, revision: 1,
+    sourceRevision: null, manuallyEdited: false, revision: 1, hasNotes: false,
   };
   const segment: ScheduleRecords['segments'][number] = {
     id: randomUUID(), occurrenceId, templateSegmentId: null, teamId: randomUUID(), teamName: 'Music', name: 'Prelude', printName: null,

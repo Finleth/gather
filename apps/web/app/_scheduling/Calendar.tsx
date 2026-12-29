@@ -86,9 +86,9 @@ export function MonthCalendar({ today, selectedDate, events, personal, showRoste
   );
 }
 
-export function EventRow({ event, people, slot, status, myAssignments, onClick }: {
+export function EventRow({ event, people, slot, status, myAssignments, hasNotes, onClick }: {
   event: ScheduledEvent; people: Pick<Person, 'id' | 'name' | 'initials' | 'color'>[];
-  slot?: Slot; status?: RosterStatus; myAssignments?: string[]; onClick: () => void;
+  slot?: Slot; status?: RosterStatus; myAssignments?: string[]; hasNotes?: boolean; onClick: () => void;
 }) {
   const staffing = eventStaffing(event, slot);
   const assigned = !status && people.length === 0 ? 'Unassigned' : people.length === 1 ? people[0].name : `${people.length} assigned`;
@@ -104,6 +104,7 @@ export function EventRow({ event, people, slot, status, myAssignments, onClick }
     <span className="event-info flex min-w-0 flex-1 flex-col gap-1">
       <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <strong>{event.title}</strong>
+        {hasNotes && <span className="inline-flex" title="Has service notes"><Icon name="services" /><span className="sr-only">Has service notes</span></span>}
         {status && <span className="event-status" data-status={status}>
           <span className="schedule-status-marker" data-status={status} aria-hidden="true" />
           {rosterStatusLabels[status]}

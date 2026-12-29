@@ -36,12 +36,15 @@ Use primary green for completion and secondary white with a subtle outline for a
 - Associate password guidance, field-specific errors and preference instructions with their inputs. Announce frequency values as percentages and include the service name in the slider label.
 - Use one named calendar dialog with 44px-high day buttons for unavailable dates. Announce the selected dates and explain how to confirm them. Show the range preview on hover and keyboard focus while choosing the end date. **Add** adds a single day or range to the draft, closes the calendar and restores focus to its trigger. The editor names the save button and announces when date edits are unsaved. Date removal buttons name the action and the full calendar date.
 - Use visible labels for profile edit, cancel and save actions. Keep the profile fields mounted throughout the edit.
+- Display the saved note on a shaded surface without a border. Place the editor name, timestamp and actions outside it. Preserve line breaks and allow long links to wrap. Give the editable field a visible border and a name, and focus it when editing begins. Return focus to the edit action after saving or canceling. Announce save results and conflicts. The service list's note icon includes a text label for screen readers.
 
 ## Responsive verification
 
 The responsive directory uses cards through 1050px and tables at larger widths. Expanded serving details use the same list layout in both views, with the team badge and recurrence wrapping below each segment name. The sidebar changes to icon navigation at 790px and bottom navigation at 590px. Verify each breakpoint just above and below it. Test widths of 320px, 390px, 600px, 791px and 1280px, including long service names, email addresses and multiple team badges. Upcoming schedule rows should preserve the service title, time and assignment count. In the service details dialog, each segment shows its staffing count under the team name. Assigned people appear one per line in the right column. At narrow widths, the time moves above the segment name to leave room for the roster.
 
 ## Release verification
+
+The [global stylesheet test](../../apps/web/app/globals.test.ts) compiles the stylesheet with Tailwind and catches formatting changes that break arbitrary utility values in `@apply` rules.
 
 Use the [accessibility regressions](../../apps/web/app/accessibility.test.tsx), existing web tests, TypeScript and lint checks for changes to these conventions. Use keyboard-only browser testing, 200% zoom and narrow viewport reflow checks, contrast measurement, and screen-reader testing of both member and admin flows. WCAG conformance requires evaluating all applicable criteria across real account flows and assistive technologies. The regression suite covers specific behaviors and is part of that evaluation.
 

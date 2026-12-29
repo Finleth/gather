@@ -426,4 +426,91 @@ describe('Persisted draft scheduling', () => {
       { date: gapDate, occurrenceName: 'Early Sunday service', time: '02:30', reason: 'nonexistent' },
     ] });
   }, 20000);
+
+  it('lets members save dated service notes before staffing and keeps history through roster changes', async () => {
+    const { db } = app.get(DatabaseService);
+    const [recipient] = await db.insert(users).values({
+      firstName: 'Music', lastName: 'Volunteer', email: 'notes-recipient@example.test',
+      username: 'notesvolunteer', passwordHash: await hash(password), status: 'active', emailVerifiedAt: new Date(),
+    }).returning();
+    const [editor] = await db.insert(users).values({
+      firstName: 'Note', lastName: 'Editor', email: 'notes-editor@example.test',
+      username: 'noteseditor', passwordHash: await hash(password), status: 'active', emailVerifiedAt: new Date(),
+    }).returning();
+    const admin = request.agent(app.getHttpServer());
+    const member = request.agent(app.getHttpServer());
+    const volunteer = request.agent(app.getHttpServer());
+    await admin.post('/api/auth/login').set(headers).send({ username: 'scheduleadmin', password }).expect(200);
+    await member.post('/api/auth/login').set(headers).send({ username: editor.username, password }).expect(200);
+    await volunteer.post('/api/auth/login').set(headers).send({ username: recipient.username, password }).expect(200);
+    const { items: [team] } = (await admin.get('/api/teams').expect(200)).body;
+    const { body: service } = await admin.post('/api/services').set(headers).send({
+      name: 'Tuesday rehearsal', time: '18:00', repeatMode: 'weekday', day: 2, weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: null,
+    }).expect(201);
+    const { body: { segments: [prelude] } } = await admin.post('/api/services/' + service.id + '/segments').set(headers).send({
+      name: 'Hymns', teamId: team.id, startOffsetMinutes: 0, staffing: { mode: 'count', count: 1 },
+      expectedRevision: service.revision, weeksOfMonth: [1, 2, 3, 4, 5],
+    }).expect(201);
+    const weeksLater = new Date(date);
+    weeksLater.setUTCDate(weeksLater.getUTCDate() + 65);
+    const notesDate = weeksLater.toISOString().slice(0, 10);
+    const id = service.id + '~' + notesDate;
+    const occurrence = '/api/occurrences/' + id;
+    const notes = occurrence + '/notes';
+    const inbox = '/api/notifications';
+    const content = 'Opening hymns\n14, 268, 342';
+    const save = (agent: typeof member, expectedRevision: number, text: string, notify = true) =>
+      agent.patch(notes).set(headers).send({ expectedRevision, text, notify });
+    await request(app.getHttpServer()).get(notes).expect(401);
+    await request(app.getHttpServer()).patch(notes).set(headers).send({ expectedRevision: 0, text: content }).expect(401);
+    await member.get(notes).expect(200, { current: null });
+    await save(member, 0, 'x'.repeat(4001)).expect(400);
+    const [first, racing] = await Promise.all([save(member, 0, content), save(member, 0, content)]);
+    expect([first.status, racing.status].sort()).toEqual([200, 409]);
+    expect((first.status === 200 ? first : racing).body.current).toMatchObject({
+      revision: 1, text: content, author: { firstName: 'Note', lastName: 'Editor' },
+    });
+    await member.get('/api/schedules?from=' + notesDate + '&to=' + notesDate).expect(200)
+      .expect(({ body }) => expect(body.items).toContainEqual(expect.objectContaining({ id, hasNotes: true })));
+    expect((await volunteer.get(inbox).expect(200)).body.items).toEqual([]);
+    await db.insert(teamMembers).values({ teamId: team.id, userId: recipient.id });
+    await db.insert(segmentPreferences).values({ segmentId: prelude.id, teamId: team.id, userId: recipient.id, frequencyPercent: 100 });
+    const regenerate = { from: notesDate, to: notesDate, mode: 'regenerate' };
+    const { body: preview } = await admin.post('/api/schedules/generate').set(headers)
+      .send({ ...regenerate, previewOnly: true }).expect(200);
+    await admin.post('/api/schedules/generate').set(headers).set('Idempotency-Key', preview.idempotencyKey)
+      .send({ ...regenerate, previewOnly: false, previewToken: preview.previewToken }).expect(200);
+    const { body: { revision } } = await admin.get(occurrence).expect(200);
+    await volunteer.get(notes).expect(200).expect(({ body }) => expect(body.current.text).toBe(content));
+    expect((await volunteer.get(inbox).expect(200)).body.items).toEqual([]);
+    await admin.post(occurrence + '/publish').set(headers).send({ expectedRevision: revision }).expect(200);
+    await save(member, 1, 'Hymn 501').expect(200);
+    const publishedNotices = (await volunteer.get(inbox).expect(200)).body.items;
+    const initialNotice = publishedNotices.find((item: { occurrenceId?: string }) => item.occurrenceId === id);
+    expect(initialNotice).toBeDefined();
+    await volunteer.post(inbox + '/' + initialNotice.id + '/read').set(headers).expect(204);
+    await save(member, 2, 'Hymn 502', false).expect(200);
+    expect((await volunteer.get(inbox).expect(200)).body.items).toContainEqual({ ...initialNotice, read: true });
+    await save(member, 3, 'Hymn 503').expect(200);
+    const beforeOwnEdit = (await volunteer.get(inbox).expect(200)).body.items;
+    await save(volunteer, 4, 'Hymn 504').expect(200);
+    const afterOwnEdit = (await volunteer.get(inbox).expect(200)).body.items;
+    expect(afterOwnEdit).toEqual(beforeOwnEdit);
+    await save(member, 5, '   ').expect(200);
+    const { items } = (await volunteer.get(inbox).expect(200)).body;
+    expect(items.map((item: { title: string }) => item.title)).toEqual(expect.arrayContaining(['Schedule published', 'Service notes updated']));
+    expect(items.filter((item: { occurrenceId?: string }) => item.occurrenceId === id)).toEqual([
+      expect.objectContaining({ id: initialNotice.id, date: notesDate, target: 'schedule', read: false }),
+    ]);
+    expect((await member.get(inbox).expect(200)).body.items).toEqual([]);
+    await volunteer.get(notes + '/history').expect(200).expect(({ body }) => {
+      expect(body.items.map((entry: { text: string }) => entry.text)).toEqual(['', 'Hymn 504', 'Hymn 503', 'Hymn 502', 'Hymn 501', content]);
+      expect(body.items[1].author).toEqual({ firstName: 'Music', lastName: 'Volunteer' });
+    });
+    await member.get(occurrence).expect(200).expect(({ body }) => expect(body.hasNotes).toBeUndefined());
+    const { rows: [oneOff] } = await db.$client.query("select id from occurrences where name = 'Legacy draft'");
+    await member.patch('/api/occurrences/' + oneOff.id + '/notes').set(headers)
+      .send({ expectedRevision: 0, text: 'One-off service notes' }).expect(200)
+      .expect(({ body }) => expect(body.current.text).toBe('One-off service notes'));
+  });
 });

@@ -161,6 +161,12 @@ The orchestra segment uses All available people. Other segments start with a tar
 
 Auto-assignment uses current memberships, segment preferences and unavailable dates. The calendar can show recurring dates before any roster exists. [Scheduling rules](docs/integration/scheduling.md)
 
+### Add service notes
+
+Open a dated service in **Schedule** and choose **Add notes** or **Edit notes**. Any active member can enter hymns, rehearsal instructions or other details before or after assignments are published. Save an empty note to clear it. After the first change, use **View history** to read earlier versions and see who made each change.
+
+Leave **Notify assigned people** checked to send a bell notification to the other members on the published roster. The notification opens the dated service. Assignments can be regenerated without losing its notes.
+
 ### Database migrations
 
 The [database schema](apps/api/src/database/schema.ts) includes users, teams, team memberships, service and segment templates, segment preferences, unavailable dates, dated occurrences, rosters and assignments, sessions, invitations, verification tokens, workspace settings, email deliveries, notifications and audit records. Migration `0001_identity` stops if it finds legacy rows. Reconcile their identities explicitly before proceeding. Never import browser preview data.

@@ -27,6 +27,7 @@ export async function stageEmail(tx: Transaction, { userId, relatedEntityId, ded
 export const scheduleKinds = [
   'schedule.published', 'schedule.changed', 'schedule.canceled', 'schedule.moved', 'schedule.restored',
 ] as const;
+export const serviceNotesNoticeKind = 'service.notes';
 
 type ScheduleChange = {
   userId: string;

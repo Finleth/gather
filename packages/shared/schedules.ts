@@ -43,6 +43,18 @@ export const occurrenceReference = z.union([z.uuid(), z.string().refine(value =>
   return extra === undefined && z.uuid().safeParse(template).success && unavailableDate.safeParse(date).success;
 })]);
 export const rosterRevision = z.strictObject({ expectedRevision: nonnegative });
+export const serviceNotesMaxLength = 4000;
+export const serviceNotesEdit = rosterRevision.extend({
+  text: z.string().max(serviceNotesMaxLength).refine(text => !text.includes(String.fromCharCode(0))).trim(),
+  notify: z.boolean().default(true),
+});
+const serviceNoteRevision = z.strictObject({
+  revision: z.int().positive(), text: z.string(), updatedAt: z.iso.datetime(),
+  author: person.pick({ firstName: true, lastName: true }),
+});
+export const serviceNotesView = z.strictObject({ current: serviceNoteRevision.nullable() });
+export const serviceNotesHistory = z.strictObject({ items: z.array(serviceNoteRevision) });
+export type ServiceNoteRevision = z.infer<typeof serviceNoteRevision>;
 const occurrenceRevision = z.strictObject({ id: occurrenceReference, revision: nonnegative });
 export const publishRange = z.strictObject({
   ...rangeFields, occurrences: z.array(occurrenceRevision),
@@ -65,7 +77,7 @@ export const rosterCandidates = z.strictObject({ items: z.array(person) });
 export const occurrenceView = z.strictObject({
   id: occurrenceReference, date: unavailableDate, originalDate: unavailableDate.nullable(), time, timezone: z.string(),
   name: z.string(), status: z.enum(['unassigned', 'draft', 'published', 'canceled']), revision: nonnegative,
-  hasPublishedRoster: z.boolean().optional(),
+  hasPublishedRoster: z.boolean().optional(), hasNotes: z.literal(true).optional(),
   segments: z.array(datedSegment),
 });
 export const schedulesList = z.strictObject({ items: z.array(occurrenceView) });

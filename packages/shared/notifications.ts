@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { occurrenceReference } from './schedules';
 
 const notificationCopy = z.object({ title: z.string(), body: z.string() });
 
@@ -10,6 +11,7 @@ const notification = notificationCopy.extend({
   expiresAt: z.iso.datetime().nullable(),
   read: z.boolean(),
   target: z.enum(['overview', 'approvals', 'schedule']),
+  occurrenceId: occurrenceReference.optional(),
   date: z.iso.date().nullable(),
   time: z.iso.time().nullable(),
 });
