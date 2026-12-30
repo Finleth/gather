@@ -1631,6 +1631,30 @@ it('renders the three user editing cards on a dedicated People page', async () =
   expect(within(screen.getByRole('navigation', { name: 'Main navigation' })).getByRole('button', { name: 'People' })).toHaveAttribute('aria-current', 'page');
 });
 
+it.each([true, false])('shows a read-only avatar on the admin edit page (photo available: %s)', async hasPhoto => {
+  const owner = { ...member, isAdmin: true };
+  const subject = { ...publicAdmin, email: 'kai@example.test', revision: 1, isAdmin: false };
+  const avatarUrl = `/api/people/${subject.id}/avatar/41f0cac0-557e-49d4-b2db-a7170eec2801`;
+  const directoryRow = { ...subject, ...(hasPhoto && { avatarUrl }) };
+  http.mockImplementation(async path => reply(path === '/api/me' ? owner : path === '/api/people'
+    ? { canManageAccess: true, items: [directoryRow] }
+    : path.endsWith('/profile') ? { ...subject, phone: null } : { items: [] }));
+  window.history.replaceState(null, '', `/people/${subject.id}`);
+  const view = render(await PersonPage({ params: Promise.resolve({ id: subject.id }) }));
+  const heading = await screen.findByRole('heading', { name: 'Kai Lee' });
+  const profileHeader = heading.closest<HTMLDivElement>('.person-profile-heading')!;
+
+  if (hasPhoto) {
+    const photo = profileHeader.querySelector('.avatar-photo');
+    expect(photo).toHaveAttribute('src', expect.stringContaining(avatarUrl));
+    expect(photo).toHaveAttribute('alt', '');
+    fireEvent.error(photo!);
+  }
+  expect(within(profileHeader).getByText('KL')).toBeVisible();
+  expect(view.container.querySelector('input[type="file"]')).toBeNull();
+  expect(screen.queryByRole('button', { name: /photo/i })).toBeNull();
+});
+
 it('previews and saves generated drafts from the admin schedule and restores keyboard focus', async () => {
   const user = userEvent.setup();
   const timezone = 'America/Los_Angeles';

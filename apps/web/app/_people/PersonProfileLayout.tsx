@@ -8,12 +8,12 @@ export function profilePath(id: string) {
 }
 
 export function ProfilePageHeader({ person, actions, avatar, backDisabled = false }: {
-  person: { firstName: string; lastName: string }; actions?: ReactNode; avatar?: { initials: string; color: string }; backDisabled?: boolean;
+  person: { firstName: string; lastName: string; avatarUrl?: string }; actions?: ReactNode; avatar?: { initials: string; color: string }; backDisabled?: boolean;
 }) {
   const router = useRouter();
   return <div className="page-heading person-profile-heading">
     <div className="flex items-center gap-3">
-      <Avatar person={avatar ?? { initials: person.firstName[0] + person.lastName[0], color: '#e4e9e4' }} />
+      <Avatar person={avatar ?? { initials: person.firstName[0] + person.lastName[0], color: '#e4e9e4', avatarUrl: person.avatarUrl }} />
       <div><h1>{person.firstName} {person.lastName}</h1></div>
     </div>
     <div className="heading-actions flex gap-2 compact:w-full">

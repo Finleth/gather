@@ -34,7 +34,7 @@ Local development stores photos on disk and works offline. Compose uses the `pro
 
 The browser accepts JPEG, PNG and WebP originals up to 20 MiB and sends only the confirmed 256 × 256 crop to the API. The API stores one 256 × 256 WebP thumbnail per member. Private photo delivery uses an authenticated API request and revalidates browser caches. Watch hosted Blob storage, transfer and operation quotas in Vercel. If a storage delete fails after the profile changes, the old image immediately loses its Gather URL and the API logs its storage key for cleanup. Before deleting a logged photo manually, confirm its version is no longer current. See [Blob pricing and limits](https://vercel.com/docs/vercel-blob/usage-and-pricing).
 
-After release, use two synthetic active accounts to check upload, replacement and removal from My account and the People directory. In a signed-out browser, verify that opening the image’s Gather URL directly returns 401.
+After release, use an active admin and an active member to check upload, replacement and removal in My account and verify the result in the People directory and on the admin edit user page. Confirm that the admin sees the photo beside the member’s name and that photo controls are available only in My account. In a signed-out browser, verify that opening the image’s Gather URL directly returns 401.
 
 ## Google sign-in
 

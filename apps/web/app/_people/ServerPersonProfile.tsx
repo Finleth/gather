@@ -32,7 +32,7 @@ export function ServerPersonProfile({ viewer, personId }: { viewer: ActiveAccoun
     <div className="page-heading"><h1>Profile</h1></div>
     <p role="alert" className="empty-state">{directory.isError ? <>Unable to load profile. <button className="text-button" onClick={() => directory.refetch()}>Try again</button></> : 'This profile is not available.'}</p>
   </>;
-  return admin ? <AdminPersonProfile key={person.id} viewer={viewer} personId={person.id} activeAdmins={activeAdmins} /> : null;
+  return admin ? <AdminPersonProfile key={person.id} viewer={viewer} personId={person.id} avatarUrl={person.avatarUrl} activeAdmins={activeAdmins} /> : null;
 }
 
 export function MyAccountAccess({ viewer }: { viewer: ActiveAccount }) {
@@ -45,7 +45,9 @@ export function MyAccountAccess({ viewer }: { viewer: ActiveAccount }) {
   return <AdminPersonProfile viewer={viewer} personId={viewer.id} activeAdmins={activeAdmins} accessOnly />;
 }
 
-function AdminPersonProfile({ viewer, personId, activeAdmins, accessOnly = false }: { viewer: ActiveAccount; personId: string; activeAdmins: number; accessOnly?: boolean }) {
+function AdminPersonProfile({ viewer, personId, avatarUrl, activeAdmins, accessOnly = false }: {
+  viewer: ActiveAccount; personId: string; avatarUrl?: string; activeAdmins: number; accessOnly?: boolean;
+}) {
   const client = useQueryClient();
   const key = ['admin-profile', viewer.id, viewer.isAdmin, personId];
   const path = `admin/users/${personId}/profile`;
@@ -180,7 +182,7 @@ function AdminPersonProfile({ viewer, personId, activeAdmins, accessOnly = false
   </section>;
   if (accessOnly) return <section className="settings-card">{feedbackNode}{accessControls}</section>;
   return <form onSubmit={save} className="person-profile-form" autoComplete="off" method="post">
-    <ProfilePageHeader person={profile ?? current} backDisabled={busy} actions={
+    <ProfilePageHeader person={{ ...(profile ?? current), avatarUrl }} backDisabled={busy} actions={
       <button type="submit" className="button primary" disabled={disabled || !draft}>{busy ? 'Saving…' : 'Save changes'}</button>
     } />
     {feedbackNode}
