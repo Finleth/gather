@@ -1,5 +1,8 @@
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
-import type { PrintService } from './printSchedule';
+import {
+  PDFDocument, type PDFOperator, popGraphicsState, pushGraphicsState, rectangle, rgb, setLineWidth,
+  setStrokingColor, StandardFonts, stroke,
+} from 'pdf-lib';
+import type { PrintLabel, PrintService } from './printSchedule';
 import {
   captionLineHeight, captionSize, landscapeLetter, layoutSchedulePdf, scheduleMargin, tableHeaderHeight,
   tableLineHeight, tableRowHeight,
@@ -8,6 +11,8 @@ import {
 const ink = rgb(0.11, 0.17, 0.14);
 const muted = rgb(0.25, 0.33, 0.29);
 const shade = rgb(0.89, 0.93, 0.9);
+const assignmentFill = rgb(0.81, 0.95, 0.85);
+const assignmentBorder = rgb(0, 0, 0);
 const grid = rgb(0.69, 0.74, 0.71);
 const divider = rgb(0.35, 0.43, 0.38);
 const [pageWidth, pageHeight] = landscapeLetter;
@@ -40,6 +45,7 @@ export async function generateSchedulePdf(services: PrintService[], from: string
   }
 
   const { pages, style: { fontSize, padding } } = layoutSchedulePdf(services, measure);
+  const space = measure(' ', fontSize, false);
   const pageCount = pages.length;
   const dateRange = dateFormat.formatRange(new Date(from), new Date(to)).replace(/\s+/g, ' ');
   const printed = dateFormat.format(new Date(today));
@@ -96,7 +102,10 @@ export async function generateSchedulePdf(services: PrintService[], from: string
       await rightLabel(table.time, tableRight, table.top + captionSize, captionSize, true);
       let rowTop = table.top + tableHeaderHeight(table, fontSize) - tableRowHeight(table.headers, fontSize);
       const gridTop = rowTop;
-      const rows = [{ cells: table.headers, monthStart: false }, ...table.rows];
+      const headers = table.headers.map(cell => cell.map((text): PrintLabel[] => [{ text }]));
+      const rows = [{ cells: headers, monthStart: false }, ...table.rows];
+      const highlighted = rows.map(row => row.cells.map(cell => cell.some(tokens => tokens.some(token => token.highlighted))));
+      const outlines: PDFOperator[] = [];
       for (const [rowIndex, row] of rows.entries()) {
         const height = tableRowHeight(row.cells, fontSize);
         if (!rowIndex) {
@@ -106,9 +115,27 @@ export async function generateSchedulePdf(services: PrintService[], from: string
         line(table.x, rowTop, tableRight, rowTop, strongDivider ? divider : grid, strongDivider ? 0.85 : 0.5);
         let x = table.x;
         for (const [column, cell] of row.cells.entries()) {
-          for (const [index, text] of cell.entries()) {
-            await label(text, x + padding, rowTop + fontSize + 2 + index * tableLineHeight(fontSize),
-              fontSize, !rowIndex || (!column && !index));
+          if (highlighted[rowIndex][column]) {
+            // Inset exposed edges by one point. Neighbors meet at the grid line.
+            const left = highlighted[rowIndex][column - 1] ? 0 : 1;
+            const right = highlighted[rowIndex][column + 1] ? 0 : 1;
+            const top = highlighted[rowIndex - 1]?.[column] ? 0 : 1;
+            const bottom = highlighted[rowIndex + 1]?.[column] ? 0 : 1;
+            const box = {
+              x: x + left, y: pageHeight - rowTop - height + bottom,
+              width: table.widths[column] - left - right, height: height - top - bottom,
+            };
+            page.drawRectangle({ ...box, color: assignmentFill });
+            outlines.push(rectangle(box.x, box.y, box.width, box.height));
+          }
+          for (const [index, tokens] of cell.entries()) {
+            let left = x + padding;
+            const baseline = rowTop + fontSize + 2 + index * tableLineHeight(fontSize);
+            for (const token of tokens) {
+              const strong = !rowIndex || (!column && !index) || !!token.highlighted;
+              await label(token.text, left, baseline, fontSize, strong);
+              left += measure(token.text, fontSize, strong) + space;
+            }
           }
           x += table.widths[column];
         }
@@ -119,6 +146,11 @@ export async function generateSchedulePdf(services: PrintService[], from: string
       for (const width of table.widths.slice(0, -1)) {
         x += width;
         line(x, gridTop, x, rowTop, grid, 0.4);
+      }
+      // Stroke the whole path once above the grid, including month dividers.
+      if (outlines.length) {
+        page.pushOperators(pushGraphicsState(), setStrokingColor(assignmentBorder), setLineWidth(1.4),
+          ...outlines, stroke(), popGraphicsState());
       }
     }
     await label('All = all available participants assigned   ·   Open = vacancy   ·   — = segment not scheduled', scheduleMargin, 585, 9, false, muted);

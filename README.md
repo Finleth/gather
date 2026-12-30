@@ -6,7 +6,7 @@ See the [feature map](docs/integration/README.md#feature-map) for the frontend f
 
 **Hosted accounts** — [Sign in to Gather](https://gather.warnerchurch.com/login) with your username and password or Google when configured. New members need an invitation, email verification and admin approval. Account and approval data persist in Neon. The workspace supports database-backed teams, memberships, recurring services, segment preferences and admin draft schedules. The calendar shows recurring services before staffing. Members see published assignments. See the [deployment runbook](docs/integration/hosting.md) for releases and email delivery.
 
-In **My account → Personal details**, members can upload, replace or remove their profile photo. After choosing an image, position it in the square and adjust the zoom before uploading. People shows the photo to signed-in members and uses initials when there is no photo. The [hosting runbook](docs/integration/hosting.md#profile-photo-storage) covers private storage setup.
+In **My account → Personal details**, members can upload, replace or remove their profile photo. After choosing an image, position it in the square and adjust the zoom before uploading. Signed-in members see photos in People and in the service rows beside the calendar, with initials as the fallback. The [hosting runbook](docs/integration/hosting.md#profile-photo-storage) covers private storage setup.
 
 **Already created an admin?** Run `docker compose up -d --build --wait`, then open [Gather sign-in](http://localhost:3000/login) with your username and password. See [local accounts](#local-accounts) for invitations, approval and recovery.
 

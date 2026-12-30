@@ -3,7 +3,7 @@ import type { Person } from '../_people/types';
 import type { Slot } from '../_services/types';
 import type { ScheduledEvent } from './types';
 import { Icon } from '../_components/Icon';
-import { Avatar } from '../_people/Avatar';
+import { Avatar, type AvatarPerson } from '../_people/Avatar';
 import { monthDate, dateLabel, eventStaffing, rosterStatusLabels, rosterStatuses, type RosterStatus } from './schedule';
 import { CalendarDates, type CalendarMarker } from './CalendarDates';
 
@@ -87,7 +87,7 @@ export function MonthCalendar({ today, selectedDate, events, personal, showRoste
 }
 
 export function EventRow({ event, people, slot, status, myAssignments, hasNotes, onClick }: {
-  event: ScheduledEvent; people: Pick<Person, 'id' | 'name' | 'initials' | 'color'>[];
+  event: ScheduledEvent; people: (Pick<Person, 'id' | 'name'> & AvatarPerson)[];
   slot?: Slot; status?: RosterStatus; myAssignments?: string[]; hasNotes?: boolean; onClick: () => void;
 }) {
   const staffing = eventStaffing(event, slot);

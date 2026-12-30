@@ -37,7 +37,7 @@ export function OccurrenceRow({ item, showRosterStatus, onOpen }: {
   const roster = new Map(item.segments.flatMap(segment => segment.people).map(person => [person.id, person]));
   const people = [...roster.values()].map(person => ({
     id: person.id, name: person.firstName + ' ' + person.lastName,
-    initials: (person.firstName[0] ?? '') + (person.lastName[0] ?? ''), color: '#dbe7dd',
+    initials: (person.firstName[0] ?? '') + (person.lastName[0] ?? ''), color: '#dbe7dd', avatarUrl: person.avatarUrl,
   }));
   const segments: EventSegment[] = item.segments.map(segment => ({
     id: segment.id, title: segment.name, time: displayTime(item.time, segment.startOffsetMinutes),

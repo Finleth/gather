@@ -47,6 +47,8 @@ Active accounts can open **Print schedule** on Schedule. The dialog starts at th
 
 Cells show abbreviated names for fixed staffing, **All** for a staffed all-available segment, **Open** for a vacancy and a dash when a segment is absent or canceled. Partially staffed segments show both the names and remaining vacancies. Gather generates a landscape Letter PDF in the browser. The preview, **Open PDF to print** and **Download PDF** all use the same file.
 
+**Highlight my assignments** starts checked each time the dialog opens. Gather matches the signed-in person by account ID and highlights their published assignments. In a shared cell, only their name is bold. An **All** cell is highlighted only when the person is on that segment’s roster. Clear the checkbox for a general copy. The choice stays in effect while changing dates in the same dialog.
+
 Column widths follow the headings and assignments. Names stay together where possible, and cells with multiple assignees wrap between people. Smaller service tables can share a row. Gather reduces padding, wraps headings and uses type as small as 9 points to fit a page. Wide services continue in separate tables with the date column repeated. Longer schedules continue on new pages with their headers repeated.
 
 The calendar expands recurring definitions for the requested dates. A saved occurrence overrides its template for its original date, including when the service moves or is canceled. Assigning people or editing a date saves the occurrence snapshot as needed. Members can open services before staffing begins.

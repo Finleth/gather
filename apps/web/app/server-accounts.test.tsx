@@ -547,7 +547,11 @@ it('shows only my published assignments on Overview and keeps all services on Sc
     name: index === 0 ? 'Welcome' : 'Prelude', startOffsetMinutes: index * 10, endOffsetMinutes: index * 10 + 5,
     staffing: { mode: 'count', count: 1 }, canceled: false, people: [],
   }));
-  const mine = { ...segments[1], isMyAssignment: true };
+  const avatarUrl = `/api/people/${publicAdmin.id}/avatar/41f0cac0-557e-49d4-b2db-a7170eec2801`;
+  const mine = { ...segments[1], isMyAssignment: true, people: [
+    { id: publicAdmin.id, firstName: 'Kai', lastName: 'Lee', avatarUrl },
+    { id: member.id, firstName: 'Cleo', lastName: 'Lee' },
+  ] };
   const base = { date, originalDate: date, time: '11:00', timezone, revision: 1 };
   const service = { ...base, id: publicAdmin.id, name: 'Morning service' };
   const unassigned = { ...base, id: eventBadges[2].id, name: 'Evening service', status: 'unassigned', segments };
@@ -569,7 +573,15 @@ it('shows only my published assignments on Overview and keeps all services on Sc
   const overviewDate = screen.getByRole('button', { name: label + ', You’re serving' });
   expect(overviewDate.querySelector('[data-status]')).toBeNull();
   await user.click(overviewRow);
-  expect(await screen.findByRole('button', { name: /Morning service.*Draft.*You’re serving.*Prelude/i })).toBeVisible();
+  const dailyServices = await screen.findByRole('region', { name: label });
+  const row = await within(dailyServices).findByRole('button', { name: /Morning service.*Draft.*You’re serving.*Prelude/i });
+  expect(row).toBeVisible();
+  const photo = row.querySelector('.assigned-avatars img');
+  expect(photo).toHaveAttribute('src', expect.stringContaining(avatarUrl));
+  expect(within(row).getByText('CL')).toBeVisible();
+  expect(within(row).queryByText('KL')).toBeNull();
+  fireEvent.error(photo!);
+  expect(within(row).getByText('KL')).toBeVisible();
   expect(screen.getByRole('button', { name: /Evening service/i })).toBeVisible();
   expect(screen.getByRole('button', { name: label + ', Unassigned, Draft, You’re serving', pressed: true })).toBeVisible();
 

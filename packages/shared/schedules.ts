@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { unavailableDate } from './participation';
 import { segmentDuration, segmentView } from './services';
+import { profilePhotoUrl } from './users';
 
 const rangeFields = { from: unavailableDate, to: unavailableDate };
 
@@ -35,7 +36,7 @@ const datedSegment = z.strictObject({
   id: z.uuid(), name: z.string(), teamId: z.uuid(), teamName: z.string(),
   printName: segmentView.shape.printName,
   startOffsetMinutes: z.int(), endOffsetMinutes: z.int(), staffing: segmentView.shape.staffing,
-  canceled: z.boolean(), people: z.array(person),
+  canceled: z.boolean(), people: z.array(person.extend({ avatarUrl: profilePhotoUrl.optional() })),
   isMyAssignment: z.literal(true).optional(),
 });
 export const occurrenceReference = z.union([z.uuid(), z.string().refine(value => {

@@ -130,7 +130,7 @@ The [inbox contract](../../packages/shared/notifications.ts) returns `now` and `
 
 Batched items also carry a `groupTemplate` with a title and body. When a group has multiple visible services, the bell renders that template using the count and date range of the remaining items. A group with one visible service displays that service’s title and body.
 
-A dated occurrence includes its ID, revision, actual and original dates, local start time, timezone, title, status and segments. Recurring references combine the template UUID and original date with `~`. Projected occurrences have revision zero and maintain their reference after materialization. Segment rosters include names and user IDs. Availability, frequencies and contact details stay out of these responses. Read and generation ranges can cover up to twelve calendar months.
+A dated occurrence includes its ID, revision, actual and original dates, local start time, timezone, title, status and segments. Recurring references combine the template UUID and original date with `~`. Projected occurrences have revision zero and maintain their reference after materialization. Segment rosters include names and user IDs. An active roster member with a profile photo also has an `avatarUrl` pointing to the authenticated photo endpoint. Availability, frequencies and contact details stay out of these responses. Read and generation ranges can cover up to twelve calendar months.
 
 ## Example exchange
 

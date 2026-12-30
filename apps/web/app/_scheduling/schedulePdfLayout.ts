@@ -1,5 +1,5 @@
 import { formatTimeInputValue } from './schedule';
-import type { PrintService } from './printSchedule';
+import type { PrintLabel, PrintService } from './printSchedule';
 
 export const landscapeLetter = [792, 612] as const;
 export const scheduleMargin = 26;
@@ -14,7 +14,8 @@ export const captionLineHeight = 13;
 
 type Measure = (text: string, size: number, bold: boolean) => number;
 type Style = { fontSize: number; padding: number; wrap: boolean };
-type Row = { cells: string[][]; monthStart: boolean };
+type Line = PrintLabel[];
+type Row = { cells: Line[][]; monthStart: boolean };
 type Table = {
   title: string[];
   time: string;
@@ -33,49 +34,64 @@ const styles: Style[] = [
 const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const captionHeight = (table: Table) => table.title.length * captionLineHeight + 4;
 export const tableLineHeight = (fontSize: number) => fontSize + 2;
-export const tableRowHeight = (lines: string[][], fontSize: number) =>
+export const tableRowHeight = (lines: unknown[][], fontSize: number) =>
   Math.max(1, ...lines.map(cell => cell.length)) * tableLineHeight(fontSize) + 4;
 export const tableHeaderHeight = (table: Table, fontSize: number) => captionHeight(table) + tableRowHeight(table.headers, fontSize);
 const tableHeight = (table: Table, style: Style) =>
   tableHeaderHeight(table, style.fontSize) + table.rows.reduce((height, row) => height + tableRowHeight(row.cells, style.fontSize), 0);
 
-function wrapText(tokens: string[], width: number, measure: (text: string) => number) {
-  const lines: string[] = [];
-  let line = '';
+function wrapText(tokens: PrintLabel[], width: number, measure: (label: PrintLabel) => number) {
+  const lines: Line[] = [];
+  const space = measure({ text: ' ' });
+  let line: Line = [];
+  let used = 0;
   for (const token of tokens) {
-    const combined = line ? line + ' ' + token : token;
-    if (measure(combined) <= width) {
-      line = combined;
+    const size = measure(token);
+    if (line.length && used + space + size > width) {
+      lines.push(line);
+      line = [];
+      used = 0;
+    }
+    if (size <= width) {
+      used += (line.length ? space : 0) + size;
+      line.push(token);
       continue;
     }
-    if (line) lines.push(line);
-    line = '';
-    // An exceptionally long single label can use the full width of its own table.
-    for (const letter of Array.from(token)) {
-      if (line && measure(line + letter) > width) {
-        lines.push(line);
-        line = '';
+    // Split an exceptionally long label without losing its emphasis.
+    let text = '';
+    for (const letter of Array.from(token.text)) {
+      if (text && measure({ ...token, text: text + letter }) > width) {
+        lines.push([{ ...token, text }]);
+        text = '';
       }
-      line += letter;
+      text += letter;
     }
+    line = [{ ...token, text }];
+    used = measure(line[0]);
   }
-  if (line) lines.push(line);
+  if (line.length) lines.push(line);
   return lines;
 }
 
 const words = (text: string) => text.trim().split(/\s+/);
-const withCommas = (labels: string[]) => labels.map((label, index) =>
-  label.replace(/\s+/g, ' ') + (index < labels.length - 1 ? ',' : ''));
+const wrapHeading = (heading: string, width: number, measure: (text: string) => number) =>
+  wrapText(words(heading).map(text => ({ text })), width, label => measure(label.text))
+    .map(line => line.map(label => label.text).join(' '));
+const withCommas = (labels: PrintLabel[]) => labels.map((label, index) => ({
+  ...label, text: label.text.replace(/\s+/g, ' ') + (index < labels.length - 1 ? ',' : ''),
+}));
 
 function columnWidths(service: PrintService, style: Style, measure: Measure) {
+  const space = measure(' ', style.fontSize, false);
   return service.columns.map(({ name }, column) => {
     const measureHeader = (text: string) => measure(text, style.fontSize, true);
     let preferred = measureHeader(name);
     let minimum = style.wrap ? Math.max(...words(name).map(measureHeader)) : preferred;
     for (const row of service.rows) {
       const labels = withCommas(row.cells[column]);
-      preferred = Math.max(preferred, measure(labels.join(' '), style.fontSize, false));
-      minimum = Math.max(minimum, ...labels.map(label => measure(label, style.fontSize, false)));
+      const widths = labels.map(label => measure(label.text, style.fontSize, !!label.highlighted));
+      preferred = Math.max(preferred, widths.reduce((sum, width) => sum + width, 0) + space * (labels.length - 1));
+      minimum = Math.max(minimum, ...widths);
     }
     preferred += 2 * style.padding;
     minimum += 2 * style.padding;
@@ -96,17 +112,19 @@ function makeTable(service: PrintService, columns: ReturnType<typeof columnWidth
   const timeVaries = service.rows.some(row => row.time !== service.rows[0].time);
   const time = timeVaries ? '' : formatTimeInputValue(service.rows[0].time) ?? '';
   const titleWidth = width - (time ? measure(time, captionSize, true) + 12 : 0);
-  const wrapCell = (labels: string[], index: number, bold: boolean) =>
-    wrapText(labels, widths[index + 1] - 2 * style.padding + 0.001, text => measure(text, style.fontSize, bold));
+  const cellWidth = (index: number) => widths[index + 1] - 2 * style.padding + 0.001;
+  const wrapCell = (labels: PrintLabel[], index: number) =>
+    wrapText(withCommas(labels), cellWidth(index), label => measure(label.text, style.fontSize, !!label.highlighted));
   return {
-    title: wrapText(words(service.name + (start ? ' (continued)' : '')), titleWidth, text => measure(text, captionSize, true)),
+    title: wrapHeading(service.name + (start ? ' (continued)' : ''), titleWidth, text => measure(text, captionSize, true)),
     time,
     widths,
-    headers: [['Date'], ...service.columns.slice(start, end).map(({ name }, index) => wrapCell(words(name), index, true))],
+    headers: [['Date'], ...service.columns.slice(start, end).map(({ name }, index) =>
+      wrapHeading(name, cellWidth(index), text => measure(text, style.fontSize, true)))],
     rows: service.rows.map(({ date, time, cells }, index) => ({
       cells: [
-        [shortDate.format(new Date(date)), ...(timeVaries ? [formatTimeInputValue(time) ?? time] : [])],
-        ...cells.slice(start, end).map((labels, col) => wrapCell(withCommas(labels), col, false)),
+        [shortDate.format(new Date(date)), ...(timeVaries ? [formatTimeInputValue(time) ?? time] : [])].map(text => [{ text }]),
+        ...cells.slice(start, end).map(wrapCell),
       ],
       monthStart: index > 0 && date.slice(0, 7) !== service.rows[index - 1].date.slice(0, 7),
     })),

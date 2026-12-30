@@ -4,9 +4,9 @@ import { teamSummary } from './teams';
 import { preferenceSegment, segmentPreferences, unavailableDates } from './participation';
 
 export const profilePhotoMaxBytes = 4 * 1024 * 1024;
-const avatarUrl = z.string().regex(/^\/api\/people\/[0-9a-f-]{36}\/avatar\/[0-9a-f-]{36}$/);
-const optionalAvatar = { avatarUrl: avatarUrl.optional() };
-export const profilePhoto = z.strictObject({ avatarUrl: avatarUrl.nullable() });
+export const profilePhotoUrl = z.string().regex(/^\/api\/people\/[0-9a-f-]{36}\/avatar\/[0-9a-f-]{36}$/);
+const optionalAvatar = { avatarUrl: profilePhotoUrl.optional() };
+export const profilePhoto = z.strictObject({ avatarUrl: profilePhotoUrl.nullable() });
 
 export const profileUpdate = z.strictObject({
   firstName: name, lastName: name, phone: z.string().trim().max(40), expectedRevision: z.int().positive(),

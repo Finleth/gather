@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, type SQL } from 'drizzle-orm';
 import { occurrenceView, type OccurrenceView } from '@gather/shared';
 import type { Transaction } from '../database/database.service';
 import { assignments, occurrences, occurrenceSegments, rosters, segmentTemplates, settings, teams, users, withdrawals } from '../database/schema';
+import { avatarPath } from '../users/avatar-path';
 import type { ScheduleOccurrence, ScheduleSegment } from './types';
 
 export function groupBy<T>(items: readonly T[], key: (item: T) => string) {
@@ -29,7 +30,7 @@ export async function readScheduleRecords(tx: Transaction, scope: SQL | undefine
   const roster = versions.length ? await tx.select({
     id: assignments.id, segmentId: assignments.segmentId, userId: assignments.userId, source: assignments.source,
     rosterId: assignments.rosterId, assignedBy: assignments.assignedBy, commitmentSegmentId: assignments.commitmentSegmentId,
-    firstName: users.firstName, lastName: users.lastName,
+    firstName: users.firstName, lastName: users.lastName, accountStatus: users.status, avatarVersion: users.avatarVersion,
   }).from(assignments).innerJoin(users, eq(users.id, assignments.userId))
     .where(and(inArray(assignments.rosterId, versions.map(item => item.id)), isNull(assignments.removedAt)))
     .orderBy(assignments.userId) : [];
@@ -93,6 +94,7 @@ export function occurrenceViews({ services, segments, roster, versions }: Schedu
           ...(isMyAssignment && { isMyAssignment: true }),
           people: (visibleRoster ?? []).map(person => ({
             id: person.userId, firstName: person.firstName, lastName: person.lastName,
+            ...(person.accountStatus === 'active' && person.avatarVersion && { avatarUrl: avatarPath(person.userId, person.avatarVersion) }),
           })),
         };
       }),

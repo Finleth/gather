@@ -3,11 +3,12 @@ import { unavailableDate, type OccurrenceView } from '@gather/shared';
 type Segment = OccurrenceView['segments'][number];
 type Person = Segment['people'][number];
 
+export type PrintLabel = { text: string; highlighted?: boolean };
 export type PrintService = {
   id: string;
   name: string;
   columns: { id: string; name: string; offset: number }[];
-  rows: { id: string; date: string; time: string; cells: string[][] }[];
+  rows: { id: string; date: string; time: string; cells: PrintLabel[][] }[];
 };
 
 export function printRangeError(from: string, to: string) {
@@ -45,16 +46,24 @@ function abbreviateNames(people: Person[]) {
   return labels;
 }
 
-function assignmentLabel(segment: Segment | undefined, names: Map<string, string>) {
-  if (!segment || segment.canceled) return ['—'];
-  if (segment.staffing.mode === 'all') return [segment.people.length ? 'All' : 'Open'];
-  const assigned = segment.people.map(person => names.get(person.id)!).sort((a, b) => a.localeCompare(b));
+function personLabel(text: string, highlighted: boolean): PrintLabel {
+  return highlighted ? { text, highlighted } : { text };
+}
+
+function assignmentLabels(segment: Segment | undefined, names: Map<string, string>, highlightId?: string): PrintLabel[] {
+  if (!segment || segment.canceled) return [{ text: '—' }];
+  if (segment.staffing.mode === 'all') {
+    if (!segment.people.length) return [{ text: 'Open' }];
+    return [personLabel('All', segment.people.some(person => person.id === highlightId))];
+  }
+  const assigned = segment.people.map(person => personLabel(names.get(person.id)!, person.id === highlightId))
+    .sort((a, b) => a.text.localeCompare(b.text));
   const vacancies = segment.staffing.count - assigned.length;
-  if (vacancies > 0) assigned.push(vacancies === 1 ? 'Open' : `Open ×${vacancies}`);
+  if (vacancies > 0) assigned.push({ text: vacancies === 1 ? 'Open' : `Open ×${vacancies}` });
   return assigned;
 }
 
-export function printableServices(items: OccurrenceView[]): PrintService[] {
+export function printableServices(items: OccurrenceView[], highlightId?: string): PrintService[] {
   const published = items.filter(item => item.status === 'published')
     .sort((a, b) => (a.date + a.time + a.id).localeCompare(b.date + b.time + b.id));
   const groups = new Map<string, OccurrenceView[]>();
@@ -79,7 +88,7 @@ export function printableServices(items: OccurrenceView[]): PrintService[] {
     if (!ordered.length) return [];
     const rows = occurrences.map(({ id, date, time, segments }) => {
       const byId = new Map(segments.map(segment => [segment.id, segment]));
-      return { id, date, time, cells: ordered.map(column => assignmentLabel(byId.get(column.id), names)) };
+      return { id, date, time, cells: ordered.map(column => assignmentLabels(byId.get(column.id), names, highlightId)) };
     });
     return [{ id, name: occurrences[0].name, columns: ordered, rows }];
   });

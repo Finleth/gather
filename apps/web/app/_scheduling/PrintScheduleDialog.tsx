@@ -63,13 +63,15 @@ export function PrintScheduleDialog({ viewerId, month, today, onClose }: {
   const dialog = useModal(onClose);
   const [from, setFrom] = useState(month);
   const [to, setTo] = useState(() => monthDate(month, 3, 0));
+  const [highlightMine, setHighlightMine] = useState(true);
   const error = printRangeError(from, to);
   const schedule = useQuery({
     queryKey: ['schedules', viewerId, 'print', from, to],
     enabled: !error,
     queryFn: async () => schedulesList.parse(await api(`schedules?from=${from}&to=${to}&includeDrafts=false`)).items,
   });
-  const services = useMemo(() => printableServices(schedule.data ?? []), [schedule.data]);
+  const services = useMemo(() => printableServices(schedule.data ?? [], highlightMine ? viewerId : undefined),
+    [schedule.data, highlightMine, viewerId]);
   const ready = !error && schedule.isSuccess && services.length > 0;
 
   function selectMonths(count: number) {
@@ -84,9 +86,13 @@ export function PrintScheduleDialog({ viewerId, month, today, onClose }: {
         <label>Start date<input data-initial-focus type="date" value={from} onChange={event => setFrom(event.target.value)} /></label>
         <label>End date<input type="date" value={to} onChange={event => setTo(event.target.value)} /></label>
       </div>
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button className="button secondary small-button" type="button" onClick={() => selectMonths(1)}>One month</button>
         <button className="button secondary small-button" type="button" onClick={() => selectMonths(3)}>Three months</button>
+        <label className="check-label">
+          <input type="checkbox" checked={highlightMine} onChange={event => setHighlightMine(event.target.checked)} />
+          Highlight my assignments
+        </label>
       </div>
       {ready ? <SchedulePdf key={from + '/' + to} services={services} from={from} to={to} today={today} onClose={onClose} /> : <>
         {error ? <p role="alert">{error}</p>

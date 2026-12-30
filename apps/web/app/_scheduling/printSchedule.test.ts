@@ -32,7 +32,7 @@ it('keeps recurring services and segments distinct, even when their print names 
   expect(sunday.columns.map(column => [column.id, column.name])).toEqual([
     ['prelude', 'Prelude'], ['hymns', 'Hymns'], ['orchestra', 'Hymns'], ['communion', 'Communion'],
   ]);
-  expect(sunday.rows).toEqual([
+  expect(sunday.rows.map(row => ({ ...row, cells: row.cells.map(cell => cell.map(label => label.text)) }))).toEqual([
     { id: 'sunday~2027-01-31', date: '2027-01-31', time: '11:00', cells: [['Open'], ['Emily Le.'], ['—'], ['—']] },
     { id: 'sunday~2027-02-07', date: '2027-02-07', time: '11:00', cells: [['Open'], ['—'], ['All'], ['Emily Lo.', 'Open']] },
   ]);
@@ -46,7 +46,28 @@ it('shows empty all-available segments as open and preserves multiple names', ()
       { id: 'maya', firstName: 'Maya', lastName: 'Patel' }, emily,
     ] }),
   ])]);
-  expect(service.rows[0].cells).toEqual([['Emily L.', 'Maya P.'], ['Open']]);
+  expect(service.rows[0].cells.map(cell => cell.map(label => label.text))).toEqual([['Emily L.', 'Maya P.'], ['Open']]);
+});
+
+it('marks only the viewer by ID, including All when assigned, and skips canceled segments and vacancies', () => {
+  const sameName = { ...emily, id: 'another-emily' };
+  const all = { mode: 'all', count: null } as const;
+  const [service] = printableServices([
+    occurrence('2027-01-03', [
+      segment('A', { people: [sameName, emily], staffing: { mode: 'count', count: 3 } }),
+      segment('B', { people: [emily], staffing: all }),
+      segment('C', { people: [sameName], staffing: all }),
+    ]),
+    occurrence('2027-01-10', [
+      segment('A', { people: [emily], canceled: true }),
+      segment('B', { staffing: all }),
+    ]),
+  ], emily.id);
+  expect(service.rows[0].cells).toEqual([
+    [{ text: 'Emily Lee' }, { text: 'Emily Lee', highlighted: true }, { text: 'Open' }],
+    [{ text: 'All', highlighted: true }], [{ text: 'All' }],
+  ]);
+  expect(service.rows[1].cells).toEqual([[{ text: '—' }], [{ text: 'Open' }], [{ text: '—' }]]);
 });
 
 it('accepts an inclusive three-month date range and rejects longer, reversed and invalid ranges', () => {

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { hash } from '@node-rs/argon2';
+import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import * as request from 'supertest';
@@ -249,6 +250,16 @@ describe('Persisted draft scheduling', () => {
       .send({ expectedRevision: draft.revision }).expect(200)).body;
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people)
       .toEqual([{ id: volunteer.id, firstName: 'Alex', lastName: 'Lee' }]);
+    const avatarVersion = randomUUID();
+    await db.update(users).set({ avatarVersion }).where(eq(users.id, volunteer.id));
+    const publishedPeople = async (agent: typeof member) => (await agent.get('/api/schedules?' + range).expect(200)).body.items[0].segments
+      .find((item: { name: string }) => item.name === 'Prelude').people;
+    expect(await publishedPeople(member)).toEqual([{
+      id: volunteer.id, firstName: 'Alex', lastName: 'Lee', avatarUrl: `/api/people/${volunteer.id}/avatar/${avatarVersion}`,
+    }]);
+    await db.update(users).set({ status: 'suspended' }).where(eq(users.id, volunteer.id));
+    expect(await publishedPeople(admin)).toEqual([{ id: volunteer.id, firstName: 'Alex', lastName: 'Lee' }]);
+    await db.update(users).set({ status: 'active', avatarVersion: null }).where(eq(users.id, volunteer.id));
     expect(await personalSegments(member)).toEqual(['Prelude']);
     expect(await personalSegments(admin)).toEqual([]);
     const publishedCommitments = (await member.get(commitments).expect(200)).body;
