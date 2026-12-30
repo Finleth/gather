@@ -8,6 +8,8 @@ The local application and standalone demo share [workspace navigation](../../app
 
 See [UI styling and accessibility](ui-accessibility.md) for the shared design and interaction conventions.
 
+The [installable web app](../../README.md#install-gather-on-your-phone) uses the same Next.js routes, authentication and API. Its [manifest](../../apps/web/app/manifest.ts) launches the workspace at `/` in standalone mode. The [installation controls](../../apps/web/app/_pwa/Install.tsx) appear on mobile Overview and under Personal details. The [service worker](../../apps/web/public/sw.js) provides a connection error page for failed navigations in production. It does not store schedules or deliver notifications.
+
 ## Feature map
 
 Active members can add shared notes to dated services. Notes have read-only version history and can notify people on the published roster through the bell. [Service notes](scheduling.md#service-notes)

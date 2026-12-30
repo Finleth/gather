@@ -20,6 +20,7 @@ import { ApprovalQueue } from '../_accounts/ApprovalQueue';
 import { InviteLink } from '../_accounts/InviteLink';
 import { signOut, type PreviewAccount } from '../_accounts/preview';
 import { sectionFromHash, WorkspaceShell, type Section } from './WorkspaceShell';
+import { InstallCard } from '../_pwa/Install';
 import { fullDate, monthDate, dateLabel, compareTimes, compareServices, toTimeInputValue, formatTimeInputValue, eventStaffing, eventPersonIds, withSegments, enforceTeamAssignments, previewAssignmentNames } from '../_scheduling/schedule';
 import { defaultServiceDraft } from '../_services/fixtures';
 import { SegmentForm } from '../_services/SegmentForm';
@@ -274,6 +275,7 @@ export default function SchedulerPreview({ accounts, viewer, personId }: {
             : <p role="status" className="empty-state">Loading profile…</p>) : <>
           {section === 'Overview' && <>
             <div className="page-heading"><div><div className="eyebrow">{today && fullDate.format(new Date(today)).toUpperCase()}</div><h1>Good morning, {viewer.firstName} <span aria-hidden="true">✦</span></h1><p>Here’s what’s coming up.</p></div><button className="button primary" onClick={() => setModal('generate')}><Icon name="calendar" /> Generate schedule</button></div>
+            <InstallCard />
             <PreviewCommitments userId={viewer.id} events={events} slots={slots} teams={workspaceTeams} />
             <div className="overview-schedule">
               <section className="panel schedule-panel"><div className="flex items-center justify-between gap-4"><div><div className="panel-kicker">UP NEXT</div><h2>My upcoming assignments</h2></div><button className="text-button" onClick={() => openSchedule()}>View schedule <Icon name="arrow" /></button></div>

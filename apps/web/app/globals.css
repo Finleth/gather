@@ -36,6 +36,10 @@
 * { box-sizing: border-box; }
 html, body { min-height: 100%; margin: 0; }
 body { @apply bg-canvas font-body text-sm text-ink; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+body {
+  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
+    env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+}
 button, input, select { font: inherit; }
 button { color: inherit; }
 :is(a, button, input, select, textarea, [tabindex]):focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }

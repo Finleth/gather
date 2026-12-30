@@ -10,6 +10,15 @@ In **My account → Personal details**, members can upload, replace or remove th
 
 **Already created an admin?** Run `docker compose up -d --build --wait`, then open [Gather sign-in](http://localhost:3000/login) with your username and password. See [local accounts](#local-accounts) for invitations, approval and recovery.
 
+## Install Gather on your phone
+
+Open [Gather](https://gather.warnerchurch.com/) in your phone's browser. The **Install Gather** card on Overview offers instructions. If you chose **Maybe later**, find the card under **My account → Personal details**.
+
+- **Android** — Tap **Install app** when available, or open Chrome's three-dot menu and choose **Add to Home screen → Install**.
+- **iPhone or iPad** — In Safari, tap **Share → Add to Home Screen**. Turn on **Open as Web App** if shown and tap **Add**.
+
+Open Gather from its new home screen icon. Sign in again if prompted. The app needs an internet connection to load your schedule. Installing it does not enable push notifications.
+
 ## Standalone demo
 
 Run `npm run dev:web` and [sign in locally](http://localhost:3000/login). Use `alex` or `jordan` with any sample password.

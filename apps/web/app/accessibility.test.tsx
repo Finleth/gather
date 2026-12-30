@@ -18,6 +18,17 @@ beforeEach(() => {
   signIn('jordan');
 });
 
+it('keeps the People icon in the desktop, mobile and sign-in branding', () => {
+  const view = render(<Home />);
+  const people = within(screen.getByRole('navigation', { name: 'Main navigation' }))
+    .getByRole('button', { name: 'People' }).querySelector('svg')!.innerHTML;
+  for (const brand of ['.brand', '.mobile-brand']) {
+    expect(view.container.querySelector(brand + ' .brand-mark svg')?.innerHTML).toBe(people);
+  }
+  view.rerender(<Login />);
+  expect(view.container.querySelector('.auth-brand .brand-mark svg')?.innerHTML).toBe(people);
+});
+
 it('provides a named home link, distinct Services icon, main-content skip link and page title', async () => {
   const user = userEvent.setup();
   render(<Home />);

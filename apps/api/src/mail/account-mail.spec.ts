@@ -36,6 +36,7 @@ const cases: { message: AccountEmail; title: string; detail: string; button?: st
 it.each(cases)('renders the shared Gather design and plain-text alternative for $message.kind', ({ message, title, detail, button }) => {
   const { subject, html, text } = renderAccountEmail(message);
   expect(subject).toContain('Gather');
+  expect(html).not.toContain('<img');
   expect(html).toContain('gather<span');
   expect(html).toContain('#e7eee3');
   expect(html).toContain('Made for teams that serve together.');

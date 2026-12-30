@@ -2,6 +2,7 @@ import { ServerGoogleSettings, GoogleSettings } from './GoogleSettings';
 import { PasswordSettings } from './PasswordSettings';
 import type { PreviewAccount } from '../_accounts/preview';
 import { Icon } from '../_components/Icon';
+import { InstallCard } from '../_pwa/Install';
 import { ProfileSettings, type ProfileProps } from './ProfileSettings';
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -53,6 +54,7 @@ export function AccountSettings({ account, onSave, photo, serving, access }: Pro
         {photo}
         <ProfileSettings account={account} onSave={onSave} email={account.email} />
         {access}
+        <InstallCard account />
       </div>
       {visited.includes('serving') && <div hidden={section !== 'serving'}>{serving}</div>}
       {visited.includes('security') && <div hidden={section !== 'security'}><section className="settings-card" aria-labelledby="signin-heading">

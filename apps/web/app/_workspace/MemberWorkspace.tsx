@@ -3,6 +3,7 @@ import { useRouter } from 'next/navigation';
 import { occurrenceReference, unavailableDate, type ActiveAccount } from '@gather/shared';
 import { AdminTools, Invitation, useApprovals } from '../_accounts/AdminTools';
 import { Icon } from '../_components/Icon';
+import { InstallCard } from '../_pwa/Install';
 import { NotificationButton } from '../_notifications/NotificationButton';
 import { DirectoryIdentity, ServerPeopleDirectory, usePeopleDirectory } from '../_people/ServerPeopleDirectory';
 import { MonthCalendar } from '../_scheduling/Calendar';
@@ -135,6 +136,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
         </div>
         {invite}
       </div>
+      <InstallCard />
       <ServerCommitments userId={user.id} today={today} now={now} timezone={timezone} dateFailed={failed} retryDate={retry} />
       <div className="overview-schedule">
         <section className="panel schedule-panel">

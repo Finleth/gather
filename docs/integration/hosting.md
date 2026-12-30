@@ -59,6 +59,8 @@ Test with an invited Google account, an unrelated email-sharing account, an exis
 
 Account emails use the [shared Gather HTML layout](../../apps/api/src/mail/templates/layout.ts) and [message definitions](../../apps/api/src/mail/templates/account-email.ts). The layout uses Gather's sage and forest green palette, a wordmark, action buttons and copyable links. It renders a plain-text alternative alongside the HTML. Production sends both through the Resend API by default. Development captures both in Mailpit, even when hosted template settings are present.
 
+Keep the email header text-only with the original **gather.** wordmark. Mailbox providers manage the [sender picture](#sender-picture) separately.
+
 When ready to manage an individual design in Resend, [create or import a template](https://resend.com/docs/dashboard/templates/introduction) with its own subject and the following variable contract.
 
 | Email | Server environment variable | Template variables |
@@ -80,6 +82,21 @@ npx ts-node -e 'import { renderAccountEmail } from "./src/mail/templates/account
 Create the template with the exported HTML or Resend's editor, define its subject and variables, test with synthetic URLs, and publish it. Set the corresponding environment variable in Vercel and deploy. The API will then send the configured template ID or alias and variables to Resend, which renders the message using the published version. The sender remains controlled by `MAIL_FROM`. With no configured template ID, the API uses the code-defined design. Remove the ID and redeploy to revert an email to its built-in template. Subsequent design edits can be published in Resend without redeploying Gather. See the [send email API](https://resend.com/docs/api-reference/emails/send-email) and [template variables](https://resend.com/docs/dashboard/templates/template-variables) for the provider contract.
 
 Templates managed in Resend are exercised with test sends in Resend. The local code templates remain available in Mailpit. Preserve the link's complete fragment and check that opening a verification link still requires confirmation. The delivery ledger and idempotency key remain the same in both production modes.
+
+## Sender picture
+
+The [sender logo](../../apps/web/public/bimi.svg) uses the same lowercase **g.** as the PWA. Deploying the asset alone does not enable a sender picture. Each receiving provider controls display. Follow the [BIMI implementation guide](https://bimigroup.org/implementation-guide/) with the church's mail administrator.
+
+1. Verify that `https://gather.warnerchurch.com/bimi.svg` serves the SVG without authentication as `image/svg+xml`. Validate the SVG Tiny PS file before requesting a certificate.
+2. Check SPF, DKIM and DMARC alignment for Resend and every other legitimate church sender before changing mail policy. BIMI requires DMARC enforcement across the organizational domain and subdomains with quarantine or reject at 100 percent. Changing this policy prematurely can interrupt unrelated church mail.
+3. For [Gmail](https://workspaceupdates.googleblog.com/2024/09/gmail-additional-bimi-protections.html), obtain a Common Mark Certificate or Verified Mark Certificate covering this logo and domain. Host the certificate chain over HTTPS.
+4. For `accounts@gather.warnerchurch.com`, publish a TXT record at `default._bimi.gather.warnerchurch.com` with `v=BIMI1; l=https://gather.warnerchurch.com/bimi.svg; a=<certificate HTTPS URL>`. Replace the placeholder with the actual URL. Only some providers accept a record without a certificate. Validate the record and check a delivered message with a supported provider.
+
+## Home screen installation
+
+Serve the app over HTTPS on the canonical Gather origin. Next.js serves `/manifest.webmanifest`, `/sw.js`, the favicon and the PNG icons without authentication. Keep the service worker at the root and allow revalidation on release. Development builds skip registration. Use a production build on localhost or HTTPS to verify it.
+
+Before release, follow the [installation steps](../../README.md#install-gather-on-your-phone) on Android Chrome and iOS Safari. Check the home screen icon, standalone launch, login and session renewal, Google return, email links, schedule PDFs and profile photos. After the worker activates, reload online, then reload without a network connection. Check the offline page, reconnect and select **Try again**. Confirm API requests never return this page and that a subsequent deployment loads normally.
 
 ## Release
 
