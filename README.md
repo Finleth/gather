@@ -17,7 +17,9 @@ Open [Gather](https://gather.warnerchurch.com/) in your phone's browser. The **I
 - **Android** — Tap **Install app** when available, or open Chrome's three-dot menu and choose **Add to Home screen → Install**.
 - **iPhone or iPad** — In Safari, tap **Share → Add to Home Screen**. Turn on **Open as Web App** if shown and tap **Add**.
 
-Open Gather from its new home screen icon. Sign in again if prompted. The app needs an internet connection to load your schedule. Installing it does not enable push notifications.
+Open Gather from its new home screen icon. Sign in again if prompted. The app needs an internet connection to load your schedule.
+
+When Web Push is configured, open **My account → Notifications** and choose **Enable notifications**. Allow notifications at the system prompt, then select **Send test notification**. On iPhone and iPad, open Gather from the Home Screen on iOS or iPadOS 16.4 or later. Android Chrome also supports enabling from a browser tab. During this release, Gather sends alerts only when you request a test.
 
 ## Standalone demo
 

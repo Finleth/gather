@@ -78,7 +78,7 @@ An admin created by CLI copies a revocable invitation. In a different browser a 
 
 A local PostgreSQL benchmark for calendar year 2027 used four weekly services, ten segments per service, and 100 synthetic volunteers with two teams each. The preview took 1.8 seconds. Confirmation and persistence took 4.3 seconds for 208 occurrences, 2,080 segments and 14,144 assignments.
 
-Implement notification and audit writes with each originating feature. The bell is the current inbox. Admin announcements and additional delivery channels remain planned. Defer the audit screen, worker queue and external SMS transport.
+Implement notification and audit writes with each originating feature. The bell is the current inbox. Web Push supports device registration and a test alert. Automatic push delivery, admin announcements, the audit screen, worker queue and external SMS transport remain planned.
 
 ## Checks for every implementation increment
 

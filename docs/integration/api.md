@@ -125,6 +125,10 @@ Recurring segment writes accept an optional `printName` of 1–100 characters af
 | GET /notifications | Active member. Returns server time and the recipient’s active items, newest first. Service notes items include an `occurrenceId` for direct navigation. |
 | POST /notifications/{id}/read, /notifications/read-all | Mark the recipient’s visible item or all current items read. Returns 204. |
 | POST /notifications/{id}/dismiss | Hide the recipient’s visible item. Returns 204. |
+| GET /me/push-subscriptions | Lists the active member's devices, with ID, label, endpoint fingerprint and whether each device belongs to the current session. Includes the public VAPID key, or null when push is unavailable. |
+| POST /me/push-subscriptions | Registers a browser subscription for the active session. Requires the displayed user ID, endpoint, subscription keys and device label. Returns 204. |
+| DELETE /me/push-subscriptions/{id} | Removes a device owned by the member. Returns 204. |
+| POST /me/push-subscriptions/{id}/test | Requests a fixed test alert for a device registered to this active session. Returns 204 when accepted by the push provider. An invalid or expired subscription returns 404. A transient failure returns 502. |
 
 The [inbox contract](../../packages/shared/notifications.ts) returns `now` and `items`. Each item has an inbox ID, title, body, read flag, target, visibility time, optional expiry and nullable service date and time. A publication spanning several services returns one row per affected service with the same inbox ID. Group by ID to count unread items and apply read or dismiss actions to all remaining rows in that group. Only due, unexpired, unresolved and undismissed notices are eligible. Individual writes return 404 for an absent, inactive or other recipient’s item. No recipient or arbitrary destination is accepted from the client.
 

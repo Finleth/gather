@@ -4,6 +4,7 @@ import { occurrenceReference, unavailableDate, type ActiveAccount } from '@gathe
 import { AdminTools, Invitation, useApprovals } from '../_accounts/AdminTools';
 import { Icon } from '../_components/Icon';
 import { InstallCard } from '../_pwa/Install';
+import { PushSettings } from '../_pwa/PushSettings';
 import { NotificationButton } from '../_notifications/NotificationButton';
 import { DirectoryIdentity, ServerPeopleDirectory, usePeopleDirectory } from '../_people/ServerPeopleDirectory';
 import { MonthCalendar } from '../_scheduling/Calendar';
@@ -137,6 +138,7 @@ export function MemberWorkspace({ user, settings, profile, logout, error }: Prop
         {invite}
       </div>
       <InstallCard />
+      <PushSettings userId={user.id} />
       <ServerCommitments userId={user.id} today={today} now={now} timezone={timezone} dateFailed={failed} retryDate={retry} />
       <div className="overview-schedule">
         <section className="panel schedule-panel">

@@ -62,3 +62,35 @@ it('only handles same-origin page navigations and uses a private-data-free fallb
   expect(offline.headers.get('Cache-Control')).toBe('no-store');
   expect(await offline.text()).toContain('offline');
 });
+
+it('displays the test push and opens Gather when the notification is tapped', async () => {
+  const worker = new EventTarget();
+  const showNotification = jest.fn().mockResolvedValue(undefined);
+  const openWindow = jest.fn().mockResolvedValue(undefined);
+  const focus = jest.fn().mockResolvedValue(undefined);
+  const matchAll = jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([
+    { url: 'https://example.org/account', focus },
+  ]);
+  runInNewContext(readFileSync(join(__dirname, '../../public/sw.js'), 'utf8'), {
+    self: Object.assign(worker, {
+      location: { origin: 'https://example.org' },
+      registration: { showNotification },
+      clients: { matchAll, openWindow },
+    }), URL,
+  });
+  const waitUntil = jest.fn();
+  const dispatch = (name: string, rest: object) => {
+    worker.dispatchEvent(Object.assign(new Event(name), { waitUntil, ...rest }));
+    return waitUntil.mock.lastCall?.[0];
+  };
+  await dispatch('push', { data: { json: () => ({ kind: 'gather.push-test' }) } });
+  expect(showNotification).toHaveBeenCalledWith('Gather test notification',
+    expect.objectContaining({ icon: '/icon-192.png', tag: 'gather-push-test' }));
+  const notification = { tag: 'gather-push-test', close: jest.fn() };
+  await dispatch('notificationclick', { notification });
+  expect(notification.close).toHaveBeenCalled();
+  expect(openWindow).toHaveBeenCalledWith('/');
+  await dispatch('notificationclick', { notification });
+  expect(focus).toHaveBeenCalled();
+  expect(openWindow).toHaveBeenCalledTimes(1);
+});

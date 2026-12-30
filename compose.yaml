@@ -32,6 +32,9 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:-gather-local-only-do-not-use-in-production}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-}
       PROFILE_PHOTO_DIRECTORY: /app/apps/api/.gather/profile-photos
       WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
       DATABASE_URL: postgresql://gather:gather@db:5432/gather

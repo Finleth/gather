@@ -81,6 +81,7 @@ Templates are plain text. Supported placeholders can appear in either field.
 |---|---|
 | reminder_preferences | user_id, minutes_before. Composite primary key with allowed positive presets. |
 | notifications | id, user_id, kind, related_entity_id, content, dedupe_key unique, visible_at, expires_at, read_at, dismissed_at, batch_id. |
+| push_subscriptions | id, session_id, unique endpoint, browser public key, authentication secret and device label. Session revocation or expiration makes a subscription ineligible. A 404 or 410 response from the push provider removes it. |
 | notification_templates | kind primary key, title, body. |
 | email_deliveries | id, recipient_user_id, kind, entity_id, dedupe_key unique, status, attempts, last_error_code, sent_at. Regenerate expiring links on explicit resend. Keep plaintext secrets out of the ledger. |
 | audit_log | id, occurred_at, actor_id nullable for system actions, action, entity_type, entity_id, operation_id, minimal change details. Append in the same transaction. No passwords, tokens, raw contact data or full request bodies. Index entity history and actor by time. |

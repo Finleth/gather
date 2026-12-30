@@ -187,6 +187,15 @@ export const sessions = pgTable('sessions', {
   createdAt: createdAt(),
 }, t => [index('session_user').on(t.userId)]);
 
+export const pushSubscriptions = pgTable('push_subscriptions', {
+  id: id(),
+  sessionId: uuid('session_id').notNull().references(() => sessions.id, { onDelete: 'cascade' }),
+  endpoint: text('endpoint').notNull().unique(),
+  p256dh: text('p256dh').notNull(),
+  auth: text('auth').notNull(),
+  label: text('label').notNull(),
+}, t => [index('push_subscriptions_session').on(t.sessionId)]);
+
 export const registrationLinks = pgTable('registration_links', {
   id: id(), tokenDigest: text('token_digest').unique().notNull(),
   createdBy: uuid('created_by').notNull().references(() => users.id),

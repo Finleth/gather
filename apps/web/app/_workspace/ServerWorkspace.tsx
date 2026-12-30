@@ -12,6 +12,7 @@ import { ServerTeams } from '../_teams/ServerTeams';
 import { AuthLayout } from '../_accounts/AuthLayout';
 import { api, listenForIdentityChanges, me, message, notifyIdentityChange } from '../_accounts/api';
 import { MemberWorkspace } from './MemberWorkspace';
+import { PushSettings } from '../_pwa/PushSettings';
 
 export function ServerWorkspace({ settings = false, personId }: { settings?: boolean; personId?: string }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: {
@@ -118,6 +119,7 @@ function Settings({ user }: { user: ActiveAccount }) {
   const client = useQueryClient();
   return <AccountSettings account={{ ...user, username: user.username ?? undefined, phone: user.phone ?? '' }}
     photo={<ProfilePhotoSettings user={user} />}
+    notifications={<PushSettings userId={user.id} account />}
     serving={<div className="account-serving-grid">
       <div className="profile-participation-column"><ServerTeams viewer={user} selfService /></div>
       <MemberSegmentPreferences viewer={user} />

@@ -98,6 +98,12 @@ Serve the app over HTTPS on the canonical Gather origin. Next.js serves `/manife
 
 Before release, follow the [installation steps](../../README.md#install-gather-on-your-phone) on Android Chrome and iOS Safari. Check the home screen icon, standalone launch, login and session renewal, Google return, email links, schedule PDFs and profile photos. After the worker activates, reload online, then reload without a network connection. Check the offline page, reconnect and select **Try again**. Confirm API requests never return this page and that a subsequent deployment loads normally.
 
+## Web Push
+
+Deploy migration `0015_push_subscriptions` through the regular migration workflow. For each environment, generate a separate VAPID key pair with the installed `web-push generate-vapid-keys` CLI. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` for the API. Use a contact such as `mailto:accounts@gather.warnerchurch.com` for the subject. Keep the private key in the server environment and out of source control. The signed-in device API exposes the public key. Keep the key pair stable because the browser binds subscriptions to it.
+
+Use localhost for development or HTTPS on a phone. Keep browser push services reachable from the API. For an iPhone or iPad on 16.4 or later, install and launch Gather from the Home Screen. In Chrome for Android, use the installed app or the browser tab. Open **My account → Notifications**, tap **Enable notifications** and accept the prompt, then tap **Send test notification**. Check the device receives the alert and tapping it opens or focuses Gather. Also test denial, removal, account switching, and a locked phone with Gather closed. Server acceptance records only the handoff to the push provider.
+
 ## Release
 
 ### Automatic production migrations

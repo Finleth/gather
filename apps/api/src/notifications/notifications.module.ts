@@ -3,11 +3,13 @@ import { AuthModule } from '../auth/auth.module';
 import { DatabaseModule } from '../database/database.module';
 import { NotificationsController } from './notifications.controller';
 import { NotificationsService } from './notifications.service';
+import { PushController } from './push.controller';
+import { PushService } from './push.service';
 
 @Module({
   imports: [AuthModule, DatabaseModule],
-  controllers: [NotificationsController],
-  providers: [NotificationsService],
+  controllers: [NotificationsController, PushController],
+  providers: [NotificationsService, PushService],
   exports: [NotificationsService],
 })
 export class NotificationsModule {}

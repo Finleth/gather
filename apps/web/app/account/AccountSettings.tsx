@@ -9,29 +9,33 @@ import { useEffect, useState, type ReactNode } from 'react';
 const sections = [
   { id: 'details', label: 'Personal details' },
   { id: 'serving', label: 'Serving preferences' },
+  { id: 'notifications', label: 'Notifications' },
   { id: 'security', label: 'Sign-in & security' },
 ] as const;
 type AccountSection = typeof sections[number]['id'];
 
-function sectionFromHash(): AccountSection {
+function sectionFromHash(notifications: boolean): AccountSection {
   const hash = window.location.hash;
+  if (notifications && hash === '#notifications') return 'notifications';
   return hash === '#serving' || hash === '#segments' ? 'serving' : hash === '#security' || hash === '#password-setup' ? 'security' : 'details';
 }
 
-export function AccountSettings({ account, onSave, photo, serving, access }: ProfileProps & {
+export function AccountSettings({ account, onSave, photo, serving, access, notifications }: ProfileProps & {
   photo?: ReactNode;
   serving?: ReactNode;
   access?: ReactNode;
+  notifications?: ReactNode;
   account: PreviewAccount | (ProfileProps['account'] & { email: string; username?: string; googleLinked: boolean });
 }) {
   const [section, setSection] = useState<AccountSection>('details');
   const [visited, setVisited] = useState<AccountSection[]>(['details']);
+  const hasNotifications = Boolean(notifications);
   function show(next: AccountSection) {
     setSection(next);
     setVisited(current => current.includes(next) ? current : [...current, next]);
   }
   useEffect(() => {
-    function followHash() { show(sectionFromHash()); }
+    function followHash() { show(sectionFromHash(hasNotifications)); }
     followHash();
     window.addEventListener('hashchange', followHash);
     window.addEventListener('popstate', followHash);
@@ -39,11 +43,11 @@ export function AccountSettings({ account, onSave, photo, serving, access }: Pro
       window.removeEventListener('hashchange', followHash);
       window.removeEventListener('popstate', followHash);
     };
-  }, []);
+  }, [hasNotifications]);
   return <>
     <h1>My account</h1>
     <nav className="account-sections" aria-label="Account sections">
-      {sections.map(item => <button type="button" key={item.id} aria-current={section === item.id ? 'page' : undefined}
+      {sections.filter(item => item.id !== 'notifications' || notifications).map(item => <button type="button" key={item.id} aria-current={section === item.id ? 'page' : undefined}
         onClick={() => {
           if (section !== item.id) window.history.pushState(window.history.state, '', item.id === 'details' ? '/account' : '#' + item.id);
           show(item.id);
@@ -57,6 +61,7 @@ export function AccountSettings({ account, onSave, photo, serving, access }: Pro
         <InstallCard account />
       </div>
       {visited.includes('serving') && <div hidden={section !== 'serving'}>{serving}</div>}
+      {section === 'notifications' && notifications}
       {visited.includes('security') && <div hidden={section !== 'security'}><section className="settings-card" aria-labelledby="signin-heading">
         <h2 id="signin-heading"><Icon name="lock" /> Sign-in details</h2>
         {account.username && <div className="settings-row">

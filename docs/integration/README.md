@@ -8,7 +8,7 @@ The local application and standalone demo share [workspace navigation](../../app
 
 See [UI styling and accessibility](ui-accessibility.md) for the shared design and interaction conventions.
 
-The [installable web app](../../README.md#install-gather-on-your-phone) uses the same Next.js routes, authentication and API. Its [manifest](../../apps/web/app/manifest.ts) launches the workspace at `/` in standalone mode. The [installation controls](../../apps/web/app/_pwa/Install.tsx) appear on mobile Overview and under Personal details. The [service worker](../../apps/web/public/sw.js) provides a connection error page for failed navigations in production. It does not store schedules or deliver notifications.
+The [installable web app](../../README.md#install-gather-on-your-phone) uses the same Next.js routes, authentication and API. Its [manifest](../../apps/web/app/manifest.ts) launches the workspace at `/` in standalone mode. The [installation controls](../../apps/web/app/_pwa/Install.tsx) appear on mobile Overview and under Personal details. The [service worker](../../apps/web/public/sw.js) handles failed navigations and displays test push notifications. It keeps private workspace data out of service worker caches.
 
 ## Feature map
 
@@ -68,6 +68,8 @@ Members may read names, roles, team memberships, recurring segment opt-in badges
 ## Notifications and delivery
 
 The signed-in bell shows active system notices. Assignment reconciliation, withdrawals, vacancies and member-selected reminders are planned with their respective workflows.
+
+The first [Web Push release](hosting.md#web-push) lets active members opt in on a supported device, send a test alert and remove registered devices. Automatic alerts for workspace events and reminders are separate releases.
 
 | Event | Recipient | Delivery |
 |---|---|---|
