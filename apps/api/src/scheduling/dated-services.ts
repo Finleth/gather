@@ -3,7 +3,7 @@ import { and, eq, isNull } from 'drizzle-orm';
 import type { datedSegmentCreate, datedServiceChange } from '@gather/shared';
 import type { z } from 'zod';
 import type { Transaction } from '../database/database.service';
-import { stageScheduleChanges } from '../notifications/delivery-plan';
+import { stageScheduleChanges, type DatedServiceNoticeGroup } from '../notifications/delivery-plan';
 import { occurrences, occurrenceSegments, teams } from '../database/schema';
 import { validatePublishedAssignments } from './roster-actions';
 import { batches, recordRosterChange, resolveInstant } from './save-drafts';
@@ -21,10 +21,11 @@ export async function changeDatedService(tx: Transaction, actorId: string, recor
   input: z.infer<typeof datedServiceChange>) {
   const [item] = records.services;
   const { id, timezone, revision } = item;
+  let noticeGroup: DatedServiceNoticeGroup | undefined;
   if (input.kind === 'cancel') {
     if (item.canceledAt) return;
     await tx.update(occurrences).set({ canceledAt: new Date(), manuallyEdited: true }).where(eq(occurrences.id, id));
-    await notifyPublishedRoster(tx, records, id, revision, 'canceled');
+    noticeGroup = await notifyPublishedRoster(tx, records, { occurrenceId: id, revision, event: 'canceled' });
   } else {
     const restores = input.kind === 'restore';
     if (restores && !item.canceledAt) return;
@@ -45,13 +46,14 @@ export async function changeDatedService(tx: Transaction, actorId: string, recor
         const draft = records.versions.find(version => version.status === 'draft');
         if (published) await validatePublishedAssignments(tx, [published.id], []);
         if (draft) await validatePublishedAssignments(tx, [draft.id], published ? [published.id] : []);
-        await notifyPublishedRoster(tx, records, id, revision, restores ? 'restored' : 'moved');
+        noticeGroup = await notifyPublishedRoster(tx, records, { occurrenceId: id, revision, event: restores ? 'restored' : 'moved' });
       }
     } else {
       await tx.update(occurrences).set({ name, manuallyEdited: true }).where(eq(occurrences.id, id));
     }
   }
   await recordRosterChange(tx, actorId, id, input.kind === 'details' ? 'edit-service' : input.kind);
+  return noticeGroup;
 }
 
 export async function addDatedSegment(tx: Transaction, actorId: string, records: ScheduleRecords,
@@ -69,11 +71,11 @@ export async function addDatedSegment(tx: Transaction, actorId: string, records:
   await recordRosterChange(tx, actorId, item.id, 'add-segment');
 }
 
-async function notifyPublishedRoster(tx: Transaction, records: ScheduleRecords, occurrenceId: string, revision: number, kind: 'moved' | 'restored' | 'canceled') {
+async function notifyPublishedRoster(tx: Transaction, records: ScheduleRecords, group: DatedServiceNoticeGroup) {
   const published = records.versions.find(item => item.status === 'published');
   if (!published) return;
   const people = [...new Set(records.roster.filter(item => item.rosterId === published.id).map(item => item.userId))];
-  await batches(people, ids => stageScheduleChanges(tx, ids.map(userId => ({
-    userId, occurrenceId, revision, event: kind,
-  }))));
+  if (!people.length) return;
+  await batches(people, ids => stageScheduleChanges(tx, ids.map(userId => ({ userId, ...group }))));
+  return group;
 }

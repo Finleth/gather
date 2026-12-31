@@ -19,7 +19,11 @@ Open [Gather](https://gather.warnerchurch.com/) in your phone's browser. The **I
 
 Open Gather from its new home screen icon. Sign in again if prompted. The app needs an internet connection to load your schedule.
 
-When Web Push is configured, open **My account → Notifications** and choose **Enable notifications**. Allow notifications at the system prompt, then select **Send test notification**. On iPhone and iPad, open Gather from the Home Screen on iOS or iPadOS 16.4 or later. Android Chrome also supports enabling from a browser tab. Gather sends alerts for newly published schedules and changes to your published assignments, including removals. Tap an alert to open the affected service.
+When Web Push is configured, open **My account → Notifications** and choose **Enable notifications**. Allow notifications at the system prompt, then select **Send test notification**. On iPhone and iPad, open Gather from the Home Screen on iOS or iPadOS 16.4 or later. Android Chrome also supports enabling from a browser tab. Gather sends alerts for newly published schedules and changes to your published assignments, including removals. You also receive an alert when a service you were assigned to is moved, canceled, or restored, or when someone updates its notes with **Notify assigned people** selected. Tap an alert to open the affected service.
+
+Choose which alerts reach your devices under **My account → Notifications → Push alert preferences**. Each choice applies to every device where you’ve enabled push.
+
+In **Push alert preferences**, turn on **Assignment reminders** to start with a reminder **1 hour before** your first assignment in each published service. Use **Reminder times** below the switch to edit or remove that reminder, or add others from **5 minutes** to **3 days** before. Tap a reminder to open the service.
 
 ## Standalone demo
 

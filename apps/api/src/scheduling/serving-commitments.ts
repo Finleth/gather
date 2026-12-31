@@ -11,6 +11,10 @@ function segmentInstant(instant: SQLWrapper, offset: SQLWrapper) {
   return sql`coalesce(${instant}, (${serviceTime} + ${offset} * interval '1 minute') at time zone ${occurrences.timezone})`;
 }
 
+export function servingSegmentStart() {
+  return segmentInstant(occurrenceSegments.startAt, occurrenceSegments.startOffsetMinutes).mapWith(occurrenceSegments.startAt);
+}
+
 export function serviceEndInstant(tx: Transaction) {
   const serviceSegments = alias(occurrenceSegments, 'service_segments');
   const lastSegmentEnd = tx.select({ end: sql`max(${segmentInstant(serviceSegments.endAt, serviceSegments.endOffsetMinutes)})` })
@@ -24,8 +28,7 @@ export async function readServingCommitments(tx: Transaction, userId: string, da
   const timezone = await churchTimezone(tx);
   const dayStart = sql`(${date}::date::timestamp at time zone ${timezone})`;
   const dayEnd = sql`((${date}::date + 1)::timestamp at time zone ${timezone})`;
-  const start = segmentInstant(occurrenceSegments.startAt, occurrenceSegments.startOffsetMinutes)
-    .mapWith(occurrenceSegments.startAt);
+  const start = servingSegmentStart();
   const end = segmentInstant(occurrenceSegments.endAt, occurrenceSegments.endOffsetMinutes)
     .mapWith(occurrenceSegments.endAt);
   const serviceEnd = serviceEndInstant(tx);

@@ -113,6 +113,27 @@
       "when": 1798670645471,
       "tag": "0015_push_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1798698644190,
+      "tag": "0016_push_alert_opt_outs",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1798699398174,
+      "tag": "0017_serving_reminders",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798756483285,
+      "tag": "0018_customizable_serving_reminders",
+      "breakpoints": true
     }
   ]
 }

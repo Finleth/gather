@@ -1,17 +1,30 @@
 import { BadGatewayException, BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
-import { and, eq, gt, inArray, isNull, like, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, like, notExists, or } from 'drizzle-orm';
 import { sendNotification } from 'web-push';
-import { renderInboxGroup, type PushRegistration } from '@gather/shared';
+import { renderInboxGroup, type PushAlertKind, type PushPreferences, type PushRegistration } from '@gather/shared';
 import { digest } from '../auth/tokens';
-import { DatabaseService } from '../database/database.service';
-import { notifications, pushSubscriptions, sessions, users } from '../database/schema';
-import { listPublicationNotices } from './inbox';
-import { rosterNoticePrefix, type PublicationNoticeGroup } from './delivery-plan';
+import { DatabaseService, type Transaction } from '../database/database.service';
+import { notifications, pushAlertOptOuts, pushSubscriptions, serviceNoteRevisions, sessions, users } from '../database/schema';
+import { listSchedulePushNotices } from './inbox';
+import { datedServiceNoticePrefix, rosterNoticePrefix, serviceNotesNoticeKind, type ScheduleNoticeGroup } from './delivery-plan';
 import { isPushEndpoint } from './push-endpoint';
-import { serializeSchedulePush } from './push-payload';
+import { serializeSchedulePush, type SchedulePush } from './push-payload';
 
 type Viewer = { id: string; sessionId: string };
 type Device = typeof pushSubscriptions.$inferSelect;
+
+function noticeSelection(tx: Transaction, group: ScheduleNoticeGroup) {
+  if ('batchId' in group) return eq(notifications.batchId, group.batchId);
+  if ('noteRevision' in group) {
+    // The bell reuses a row across edits. Select only the notice staged by this save.
+    const newerNote = tx.select({ revision: serviceNoteRevisions.revision }).from(serviceNoteRevisions)
+      .where(and(eq(serviceNoteRevisions.occurrenceId, group.occurrenceId), gt(serviceNoteRevisions.revision, group.noteRevision)));
+    return and(eq(notifications.kind, serviceNotesNoticeKind), eq(notifications.relatedEntityId, group.occurrenceId),
+      eq(notifications.visibleAt, group.notifiedAt), notExists(newerNote))!;
+  }
+  const prefix = 'rosterId' in group ? rosterNoticePrefix(group.rosterId) : datedServiceNoticePrefix(group);
+  return like(notifications.dedupeKey, prefix + '%');
+}
 
 function credentials() {
   const { VAPID_PUBLIC_KEY: publicKey, VAPID_PRIVATE_KEY: privateKey, VAPID_SUBJECT: subject } = process.env;
@@ -25,6 +38,33 @@ export class PushService {
   private readonly logger = new Logger(PushService.name);
 
   constructor(private readonly database: DatabaseService) {}
+
+  get isConfigured() {
+    return credentials() !== null;
+  }
+
+  async sendServingReminder(device: Device, notice: SchedulePush, startsAt: Date, now: Date) {
+    const vapidDetails = credentials();
+    const ttl = Math.min(3600, Math.floor((startsAt.getTime() - Math.max(now.getTime(), Date.now())) / 1000));
+    if (!vapidDetails || ttl <= 0) return false;
+    await this.deliver(device, serializeSchedulePush(notice), vapidDetails, ttl);
+    return true;
+  }
+
+  async preferences(userId: string): Promise<PushPreferences> {
+    const rows = await this.database.db.select({ kind: pushAlertOptOuts.kind }).from(pushAlertOptOuts)
+      .where(eq(pushAlertOptOuts.userId, userId)).orderBy(pushAlertOptOuts.kind);
+    return { disabledKinds: rows.map(row => row.kind) };
+  }
+
+  async changePreference(userId: string, kind: PushAlertKind, enabled: boolean) {
+    if (enabled) {
+      await this.database.db.delete(pushAlertOptOuts)
+        .where(and(eq(pushAlertOptOuts.userId, userId), eq(pushAlertOptOuts.kind, kind)));
+    } else {
+      await this.database.db.insert(pushAlertOptOuts).values({ userId, kind }).onConflictDoNothing();
+    }
+  }
 
   async list(viewer: Viewer) {
     const publicKey = credentials()?.publicKey ?? null;
@@ -71,16 +111,16 @@ export class PushService {
     await this.deliver(device.subscription, JSON.stringify({ kind: 'gather.push-test' }), vapidDetails, 60);
   }
 
-  async sendPublication(group: PublicationNoticeGroup) {
+  async sendScheduleNotice(group: ScheduleNoticeGroup) {
     const vapidDetails = credentials();
     if (!vapidDetails) return;
     try {
       const now = new Date();
-      const batchId = 'batchId' in group ? group.batchId : group.rosterId;
-      const publication = 'batchId' in group ? eq(notifications.batchId, group.batchId)
-        : like(notifications.dedupeKey, rosterNoticePrefix(group.rosterId) + '%');
+      const batchId = 'batchId' in group ? group.batchId : 'rosterId' in group ? group.rosterId : undefined;
       const targets = await this.database.db.transaction(async tx => {
-        const rows = await listPublicationNotices(tx, now, publication);
+        const optOut = tx.select({ kind: pushAlertOptOuts.kind }).from(pushAlertOptOuts)
+          .where(and(eq(pushAlertOptOuts.userId, notifications.userId), eq(pushAlertOptOuts.kind, notifications.kind)));
+        const rows = await listSchedulePushNotices(tx, now, and(noticeSelection(tx, group), notExists(optOut))!);
         const byMember = new Map<string, typeof rows>();
         for (const row of rows) {
           const group = byMember.get(row.userId);
@@ -100,12 +140,12 @@ export class PushService {
           if (!date || !expiresAt) return [];
           const { title, body } = renderInboxGroup(group.map(row => row.item));
           const payload = serializeSchedulePush({
-            kind: 'gather.schedule', batchId, date, occurrenceId: first.occurrenceId, title, body,
+            kind: 'gather.schedule', batchId: batchId ?? first.item.id, date, occurrenceId: first.occurrenceId, title, body,
           });
           return [{ device, payload, expiresAt: Date.parse(expiresAt) }];
         });
       }, { isolationLevel: 'repeatable read', accessMode: 'read only' });
-      // Bound time and concurrency after commit so a provider outage cannot block publication.
+      // Bound time and concurrency after commit so a provider outage cannot block schedule updates.
       const deadline = Date.now() + 8000;
       let next = 0;
       let failed = 0;
@@ -122,9 +162,9 @@ export class PushService {
         }
       }));
       const unsent = failed + targets.length - next;
-      if (unsent) this.logger.warn(`Schedule publication push did not reach the provider for ${unsent} device(s).`);
+      if (unsent) this.logger.warn(`Schedule push did not reach the provider for ${unsent} device(s).`);
     } catch {
-      this.logger.warn('Unable to prepare push notifications for a schedule publication.');
+      this.logger.warn('Unable to prepare push notifications for a schedule change.');
     }
   }
 

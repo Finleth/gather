@@ -36,6 +36,7 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+      SERVING_REMINDERS_LOCAL: ${SERVING_REMINDERS_LOCAL:-true}
       PROFILE_PHOTO_DIRECTORY: /app/apps/api/.gather/profile-photos
       WEB_ORIGIN: http://localhost:${WEB_PORT:-3000}
       DATABASE_URL: postgresql://gather:gather@db:5432/gather

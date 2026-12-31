@@ -3,7 +3,7 @@ import { and, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import type { ServiceNoteRevision } from '@gather/shared';
 import type { Transaction } from '../database/database.service';
 import { assignments, notifications, occurrences, occurrenceSegments, rosters, serviceNoteRevisions, users } from '../database/schema';
-import { serviceNotesNoticeKind } from '../notifications/delivery-plan';
+import { serviceNotesNoticeKind, type ServiceNotesNoticeGroup } from '../notifications/delivery-plan';
 import { batches } from './save-drafts';
 
 export async function readServiceNoteRevisions(tx: Transaction, occurrenceId: string, latestOnly: boolean): Promise<ServiceNoteRevision[]> {
@@ -29,7 +29,8 @@ export async function writeServiceNote(tx: Transaction, occurrenceId: string, ac
   return current;
 }
 
-export async function notifyServiceNotes(tx: Transaction, occurrenceId: string, actorId: string) {
+export async function notifyServiceNotes(tx: Transaction, occurrenceId: string, actorId: string, noteRevision: number):
+  Promise<ServiceNotesNoticeGroup | undefined> {
   const recipients = await tx.selectDistinct({ userId: assignments.userId }).from(assignments)
     .innerJoin(rosters, eq(rosters.id, assignments.rosterId))
     .innerJoin(occurrenceSegments, eq(occurrenceSegments.id, assignments.segmentId))
@@ -37,6 +38,7 @@ export async function notifyServiceNotes(tx: Transaction, occurrenceId: string, 
     .where(and(eq(assignments.occurrenceId, occurrenceId), eq(rosters.status, 'published'),
       isNull(assignments.removedAt), isNull(occurrenceSegments.canceledAt), eq(users.status, 'active'),
       ne(assignments.userId, actorId)));
+  if (!recipients.length) return;
   const visibleAt = new Date();
   await batches(recipients, rows => tx.insert(notifications).values(rows.map(({ userId }) => ({
     userId, relatedEntityId: occurrenceId, kind: serviceNotesNoticeKind, visibleAt,
@@ -45,4 +47,5 @@ export async function notifyServiceNotes(tx: Transaction, occurrenceId: string, 
     target: notifications.dedupeKey,
     set: { visibleAt: sql`excluded.visible_at`, readAt: null, dismissedAt: null },
   }));
+  return { occurrenceId, noteRevision, notifiedAt: visibleAt };
 }

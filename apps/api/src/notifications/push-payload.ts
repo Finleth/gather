@@ -1,4 +1,4 @@
-type SchedulePush = {
+export type SchedulePush = {
   kind: 'gather.schedule';
   batchId: string;
   date: string;

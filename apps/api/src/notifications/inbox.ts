@@ -90,8 +90,8 @@ export async function updateInbox(tx: Transaction, viewer: Viewer, action: 'read
     .where(and(eq(notices.userId, viewer.id), inArray(notices.id, ids)));
 }
 
-export async function listPublicationNotices(tx: Transaction, now: Date, selection: SQL) {
-  const rows = await visible(tx, now, and(selection, inArray(notices.kind, ['schedule.published', 'schedule.changed'])));
+export async function listSchedulePushNotices(tx: Transaction, now: Date, selection: SQL) {
+  const rows = await visible(tx, now, and(selection, inArray(notices.kind, [...scheduleKinds, serviceNotesNoticeKind])));
   return rows.flatMap(row => row.service ? [{
     userId: row.userId, item: present(row), occurrenceId: occurrenceReference(row.service),
   }] : []);

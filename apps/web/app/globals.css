@@ -124,6 +124,18 @@ button, a { touch-action: manipulation; }
 .button.danger { color: white; background: #ad4242; }
 .button.danger:hover:not(:disabled) { background: #923737; }
 .button:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+.notification-switch-track { @apply flex h-6 w-11 shrink-0 items-center rounded-full border border-control-border bg-mint p-0.5; }
+.notification-switch-track::before { @apply size-4 rounded-full bg-soft; content: ""; }
+.notification-switch[aria-checked=true] .notification-switch-track { @apply justify-end border-primary bg-primary; }
+.notification-switch[aria-checked=true] .notification-switch-track::before { background: white; }
+@media (forced-colors: active) {
+  .notification-switch-track, .notification-switch[aria-checked=true] .notification-switch-track {
+    forced-color-adjust: none;
+    border-color: ButtonText;
+    background: Canvas;
+  }
+  .notification-switch-track::before, .notification-switch[aria-checked=true] .notification-switch-track::before { background: ButtonText; }
+}
 .panel { border: 1px solid #e9ede8; border-radius: 10px; background: #fff; box-shadow: 0 2px 6px #20372b04; padding: 19px; }
 .modal-icon.mint { background: #edf4ee; color: var(--color-soft); }
 .modal-icon.peach { background: #f7eee8; color: #875438; }

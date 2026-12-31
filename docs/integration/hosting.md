@@ -100,7 +100,7 @@ Before release, follow the [installation steps](../../README.md#install-gather-o
 
 ## Web Push
 
-Deploy migration `0015_push_subscriptions` through the regular migration workflow. For each environment, generate a separate VAPID key pair with the installed `web-push generate-vapid-keys` CLI. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` for the API. Use a contact such as `mailto:accounts@gather.warnerchurch.com` for the subject. Keep the private key in the server environment and out of source control. The signed-in device API exposes the public key. Keep the key pair stable because the browser binds subscriptions to it.
+Deploy migrations `0015_push_subscriptions` and `0016_push_alert_opt_outs` through the regular migration workflow. For each environment, generate a separate VAPID key pair with the installed `web-push generate-vapid-keys` CLI. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` for the API. Use a contact such as `mailto:accounts@gather.warnerchurch.com` for the subject. Keep the private key in the server environment and out of source control. The signed-in device API exposes the public key. Keep the key pair stable because the browser binds subscriptions to it.
 
 Use localhost for development or HTTPS on a phone. Keep browser push services reachable from the API. For an iPhone or iPad on 16.4 or later, install and launch Gather from the Home Screen. In Chrome for Android, use the installed app or the browser tab. Open **My account → Notifications**, tap **Enable notifications** and accept the prompt, then tap **Send test notification**. Check the device receives the alert and tapping it opens or focuses Gather. Also test denial, removal, account switching, and a locked phone with Gather closed. Server acceptance records only the handoff to the push provider.
 
@@ -108,7 +108,30 @@ For publication push, open an existing installation online after deployment so i
 
 Keep the recipient signed in on a separate browser profile or device while testing as an admin. Tabs in the same Safari profile share the sign-in, and signing the recipient out makes that session's push subscription ineligible. For local Docker development, the web service mounts `apps/web/public` so the browser can fetch the current worker. After changing the Compose mounts, run `docker compose up -d --wait web` once to recreate the web container. Reopen the recipient's app online before publishing another assignment.
 
-Automatic push attempts run after the roster transaction commits. Compare the title and body with the bell when testing single and range publications. The API shortens unusually long copy if the serialized UTF-8 payload would exceed 3,900 bytes. The API limits concurrency and the time spent on delivery. Expired or superseded notices are excluded, and delivery failures are logged without subscription credentials. The signed-in inbox retains notices when a push fails. This release has no automatic retry queue.
+Move a published service to another date, then cancel and restore it. At each step, compare the title and body with the bell, and tap the alert to verify the date and service status. Affected members with several assignments in the service receive one alert per eligible device.
+
+Update the notes for an upcoming published service with **Notify assigned people** checked. Compare the push with the bell and tap it to verify that it opens the service and its current notes. Save another change with the option unchecked and verify that the save is silent.
+
+In **My account → Notifications → Push alert preferences**, turn off one type and verify that the corresponding event appears in the bell without sending push to that member's devices. Verify that a second enabled type continues to reach those devices. In a mixed publication, confirm that the push opens the earliest service that still qualifies.
+
+Automatic push attempts run after the schedule transaction commits. Compare the title and body with the bell when testing single and range publications. The API shortens unusually long copy if the serialized UTF-8 payload would exceed 3,900 bytes. The API limits concurrency and the time spent on delivery. Expired or superseded notices are excluded, and delivery failures are logged without subscription credentials. The signed-in inbox retains notices when a push fails. This release has no automatic retry queue.
+
+### Serving reminder scheduler
+
+Apply migrations `0017_serving_reminders` and `0018_customizable_serving_reminders` through the regular migration workflow. Local Docker Compose checks for due reminders once a minute. Set `SERVING_REMINDERS_LOCAL=false` to pause the timer. When running the API directly, set `SERVING_REMINDERS_LOCAL=true` to enable it. The development timer requires Web Push credentials.
+
+Generate a dedicated secret with `openssl rand -hex 32`. Save it as `CRON_SECRET` of type **Secret** in [Gather’s Vercel environment variables](https://vercel.com/finleth/gather/settings/environment-variables), scoped to **Production**. Deploy the reminder code with the new environment variable. Wait for the migration check and production promotion. [Vercel environment variables](https://vercel.com/docs/environment-variables/managing-environment-variables)
+
+Use a one-minute schedule (`* * * * *`) for production. Reminders can be due five minutes before an assignment. A five-minute polling interval leaves little room for a delayed run.
+
+- **Hobby.** Use an external scheduler such as cron-job.org. Send `GET` to `https://gather.warnerchurch.com/api/internal/serving-reminders` with the `Authorization` header set to `Bearer <CRON_SECRET>`. Vercel Schedules on Hobby has a 15-minute minimum interval and a 15-minute jitter window. Legacy Cron Jobs on Hobby run at most once daily. [Vercel Schedules limits](https://vercel.com/docs/schedules/limits) · [External scheduler settings](https://cron-job.org/en/faq/)
+- **Pro or Enterprise.** Add a top-level `schedules` entry named `serving-reminders` in the root `vercel.json`. Set `schedule` to `* * * * *`, `path` to `/api/internal/serving-reminders`, and `requestMethod` to `GET`. Vercel supplies the bearer header from `CRON_SECRET`. After deployment, open **Observability → Schedules** to see run history or run it on demand. [Vercel Schedules configuration](https://vercel.com/docs/schedules/configuration) · [Authorization and verification](https://vercel.com/docs/schedules/migrate-from-cron-jobs#what-stays-the-same)
+
+Run the scheduler once to confirm that it returns HTTP 200. `{"attempted":0,"accepted":0}` is normal if no reminders are due. The API returns 503 when `CRON_SECRET` is missing and 401 when the header is missing or incorrect.
+
+To test on a phone, verify **Send test notification** in **My account → Notifications**. Under **Push alert preferences**, turn on **Assignment reminders** and use **Reminder times** to change the default one-hour reminder to **5 minutes**. Publish a test assignment for that member whose first segment starts about 10 minutes from now. Keep the member signed in on the phone. The reminder becomes due about five minutes later. After the next scheduled run, tap the reminder and check that it opens the test service.
+
+The scan picks up reminders up to 20 minutes late and skips reminders whose first assignment starts before processing. It considers a roster or preference only if it was in effect by the reminder's due time. The API records one attempt per device and reminder. A failed provider handoff is counted in `attempted` and excluded from `accepted`. Failed attempts are not automatically retried. The endpoint processes at most 128 devices' reminders per run. Watch the scheduler response and database usage after enabling it.
 
 ## Release
 

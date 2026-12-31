@@ -1,3 +1,4 @@
+import { scheduleNotificationKinds as scheduleKinds } from '@gather/shared';
 import type { Transaction } from '../database/database.service';
 import { emailDeliveries, notifications } from '../database/schema';
 import type { Delivery } from '../mail/delivery.service';
@@ -24,14 +25,21 @@ export async function stageEmail(tx: Transaction, { userId, relatedEntityId, ded
   return { id: row.id, to, message };
 }
 
-export const scheduleKinds = [
-  'schedule.published', 'schedule.changed', 'schedule.canceled', 'schedule.moved', 'schedule.restored',
-] as const;
-export const serviceNotesNoticeKind = 'service.notes';
+export { scheduleKinds };
+export { serviceNotesNoticeKind } from '@gather/shared';
 
 export type PublicationNoticeGroup = { batchId: string } | { rosterId: string };
+export type DatedServiceNoticeGroup = {
+  occurrenceId: string;
+  revision: number;
+  event: 'moved' | 'canceled' | 'restored';
+};
+export type ServiceNotesNoticeGroup = { occurrenceId: string; noteRevision: number; notifiedAt: Date };
+export type ScheduleNoticeGroup = PublicationNoticeGroup | DatedServiceNoticeGroup | ServiceNotesNoticeGroup;
 
 export const rosterNoticePrefix = (rosterId: string) => 'schedule.published/' + rosterId + '/';
+export const datedServiceNoticePrefix = ({ event, occurrenceId, revision }: DatedServiceNoticeGroup) =>
+  `schedule/${event}/${occurrenceId}/${revision}/`;
 
 type ScheduleChange = {
   userId: string;
@@ -39,7 +47,7 @@ type ScheduleChange = {
   batchId?: string;
 } & (
   | { event: 'published' | 'changed'; rosterId: string }
-  | { event: 'moved' | 'canceled' | 'restored'; revision: number }
+  | DatedServiceNoticeGroup
 );
 
 // Scheduling reports changes without choosing transports or handling delivery state.
@@ -49,6 +57,6 @@ export function stageScheduleChanges(tx: Transaction, changes: ScheduleChange[])
     kind: `schedule.${change.event}` as const,
     dedupeKey: 'rosterId' in change
       ? rosterNoticePrefix(change.rosterId) + change.userId
-      : ['schedule', change.event, change.occurrenceId, change.revision, change.userId].join('/'),
+      : datedServiceNoticePrefix(change) + change.userId,
   })));
 }

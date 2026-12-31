@@ -12,7 +12,7 @@ The [installable web app](../../README.md#install-gather-on-your-phone) uses the
 
 ## Feature map
 
-Active members can add shared notes to dated services. Notes have read-only version history and can notify people on the published roster through the bell. [Service notes](scheduling.md#service-notes)
+Active members can add shared notes to dated services. Notes have read-only version history and can notify people on the published roster through the bell and on enabled push devices. [Service notes](scheduling.md#service-notes)
 
 Next.js routes live in [apps/web/app](../../apps/web/app). The underscore folders contain components, hooks, local types and fixtures grouped by feature. [ServerWorkspace](../../apps/web/app/_workspace/ServerWorkspace.tsx) checks the session and renders the signed-in workspace or application status. The standalone demo uses [usePreviewData](../../apps/web/app/_workspace/usePreviewData.ts) for browser storage.
 
@@ -67,9 +67,11 @@ Members may read names, roles, team memberships, recurring segment opt-in badges
 
 ## Notifications and delivery
 
-The signed-in bell shows active system notices. Assignment reconciliation, withdrawals, vacancies and member-selected reminders are planned with their respective workflows.
+The signed-in bell shows active system notices. Assignment reconciliation, withdrawals and vacancies are planned with their respective workflows.
 
 [Web Push](hosting.md#web-push) lets active members opt in, test delivery and remove devices. Publishing a roster also sends each affected member one alert per registered device. Republishing includes members whose assignments were removed. A range publication consolidates alerts and opens the earliest affected current service when tapped. Push uses the bell's rendered title and body at send time, including service names and times or a range summary. This information may appear on the lock screen. A member who needs to sign in can continue to the service afterward.
+
+**My account → Notifications → Push alert preferences** controls new schedules, assignment changes, cancellations, rescheduling, restorations, service note updates and assignment reminders across all enabled devices. The event alerts start enabled. A mixed publication includes only allowed events in the push summary and opens the earliest allowed service. The bell shows the complete publication.
 
 | Event | Recipient | Delivery |
 |---|---|---|
@@ -79,9 +81,10 @@ The signed-in bell shows active system notices. Assignment reconciliation, withd
 | Team departure or removal affecting scheduled assignments | Admins | In-app (with scheduling integration) |
 | Sabbatical, withdrawal, new staffing gap or filled vacancy | Admins | In-app |
 | Publication and published assignment changes | Affected members | In-app and push on enabled devices |
-| Service move, cancellation or restoration | Affected members | In-app |
+| Service move, cancellation or restoration | Published roster members | In-app and push on enabled devices |
+| Service notes updated with notifications enabled | Published assignees other than the editor | In-app and push on enabled devices |
 | Open vacancy | Eligible members | In-app |
-| Selected reminder intervals | Assigned member | In-app |
+| Assignment reminders | Published assignees who enable reminders | Push on enabled devices |
 
 Ordinary team membership changes and draft edits do not send alerts. Each publish action produces one bell item per affected recipient. A first publication includes only services where that person is assigned. Republishing alerts only people whose assignments changed, including anyone removed. Separate publish actions stay separate. The count of services in that item decreases as individual services end or newer notices replace them. Selecting it opens the first remaining service day. A move follows the new end time, a cancellation remains until the service would have ended, and a restoration replaces the cancellation. The [scheduling rules](scheduling.md) define the end time.
 
@@ -89,11 +92,11 @@ System inbox titles and bodies come from [database templates](database.md#delive
 
 The bell shows newest first and counts unread items. Selecting one marks it read. **Mark all as read** keeps items visible. Dismissal hides an item for that recipient only. Expiration removes items from both the list and badge without deleting database rows. There is no history screen. Pending requests appear only to current admins until a decision and link to Approvals. Approval notices link to Overview and last seven days. A focused, visible tab polls every minute until five minutes of inactivity. Opening the bell, returning to the workspace or resuming activity refreshes the inbox. The browser also uses server time to remove expired items between requests.
 
-[Delivery planning](../../apps/api/src/notifications/delivery-plan.ts) shares the recipient, source ID and deduplication key across channels. Each change stages its intended deliveries inside the business transaction. Account approval and pending review use email and the inbox. Verification, password reset and decline use email only. Roster publication uses the inbox rows for push delivery after commit. Email delivery status and retries are independent of reading, dismissing or expiring an item. Secret URLs stay out of the inbox and database delivery records.
+[Delivery planning](../../apps/api/src/notifications/delivery-plan.ts) shares the recipient, source ID and deduplication key across channels. Each change stages its intended deliveries inside the business transaction. Account approval and pending review use email and the inbox. Verification, password reset and decline use email only. Roster publication and dated service changes use the inbox rows for push delivery after commit. Email delivery status and retries are independent of reading, dismissing or expiring an item. Secret URLs stay out of the inbox and database delivery records.
 
 A producer can stage a timed plain-text message with a source ID, a recipient-specific key, a title, body, optional visibility time and required expiry. A future admin composer can resolve its audience to individual recipients and use this same path. There is no public send endpoint or composer. For future SMS and push delivery, add a separate delivery record per channel and destination, format channel-specific content and use the existing after-commit pattern. Recheck consent, current eligibility, destination and expiry before sending or retrying. A phone number alone does not indicate consent. Bell dismissal cannot recall an external message.
 
-The planned reminder settings will allow multiple reminders such as 120, 1440 and 4320 minutes before a member’s segment starts. Precompute visibility on publication or assignment. Reconcile future reminders on preference, time, staffing or cancellation changes. Skip elapsed offsets. Delivery happens on the next fetch, with no push while closed. Store SMS consent separately, default off, and defer sending. Defer pg-boss.
+**Assignment reminders** starts off in **Push alert preferences**. Turning it on expands **Reminder times** beneath the switch and adds a one-hour reminder before the member's first published assignment in each service if no times are saved. Members can add, edit or remove reminders from 5 minutes to 3 days before the assignment. The editor accepts five-minute increments, whole hours or whole days. Turning reminders off pauses delivery and keeps any saved times. The scheduler checks current preferences, assignments, service times and device sessions at each run. Tapping a reminder opens the affected service. [Scheduler setup](hosting.md#serving-reminder-scheduler)
 
 Persist transactional email intent with the business change. Attempt delivery after commit within the request, with deduplication and a bounded retry. Record failures for an operator retry command and allow verification resend. A delivery outage must leave the account recoverable without replaying the mutation. Without a worker, retries outside requests require operator action.
 

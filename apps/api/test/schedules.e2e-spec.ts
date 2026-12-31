@@ -413,18 +413,37 @@ describe('Persisted draft scheduling', () => {
     expect(linkedRows).toEqual(['draft', 'published'].flatMap(status => ['Closing hymn', 'Postlude'].map(name => ({
       status, name, commitment_segment_id: communion.id,
     }))));
-    const shifted = (await admin.patch(linkedPath).set(headers).send({
+    send.mockClear();
+    const renamed = (await admin.patch(linkedPath).set(headers).send({
       kind: 'details', expectedRevision: (await admin.get(linkedPath)).body.revision,
-      name: 'Later service', date: linkedDate, time: '15:00',
+      name: 'Renamed service', date: linkedDate, time: publishedLink.time,
     }).expect(200)).body;
-    const lastEnd = (await member.get('/api/me/commitments?date=' + linkedDate)).body.items[0].serviceEndAt;
+    expect(send).not.toHaveBeenCalled();
+    const nextLinkedDay = new Date(linkedDate);
+    nextLinkedDay.setUTCDate(nextLinkedDay.getUTCDate() + 1);
+    const movedLinkedDate = nextLinkedDay.toISOString().slice(0, 10);
+    const shifted = (await admin.patch(linkedPath).set(headers).send({
+      kind: 'details', expectedRevision: renamed.revision,
+      name: 'Later service', date: movedLinkedDate, time: '15:00',
+    }).expect(200)).body;
+    const lastEnd = (await member.get('/api/me/commitments?date=' + movedLinkedDate)).body.items[0].serviceEndAt;
     const latestNotice = async () => (await member.get(inbox).expect(200)).body.items
-      .filter((row: { date: string }) => row.date === linkedDate);
+      .filter((row: { date: string }) => row.date === movedLinkedDate);
+    const movedBody = 'Later service · ' + shortDate(movedLinkedDate) + ' at 3:00 PM';
+    expect((await member.get(linkedPath).expect(200)).body).toMatchObject({ id: publishedLink.id, date: movedLinkedDate });
     expect(await latestNotice()).toEqual([expect.objectContaining({ title: 'Service rescheduled', expiresAt: lastEnd })]);
+    expectPushToDevices(movedLinkedDate, publishedLink.id, 'Service rescheduled', movedBody);
+    send.mockRejectedValueOnce({ statusCode: 503 });
     const off = (await admin.patch(linkedPath).set(headers).send({ kind: 'cancel', expectedRevision: shifted.revision }).expect(200)).body;
+    expect((await member.get(linkedPath).expect(200)).body).toMatchObject({ date: movedLinkedDate, status: 'canceled' });
     expect(await latestNotice()).toEqual([expect.objectContaining({ title: 'Service canceled', expiresAt: lastEnd })]);
+    expectPushToDevices(movedLinkedDate, publishedLink.id, 'Service canceled', movedBody);
+    await admin.patch(linkedPath).set(headers).send({ kind: 'cancel', expectedRevision: off.revision }).expect(200);
+    expect(send).not.toHaveBeenCalled();
     await admin.patch(linkedPath).set(headers).send({ kind: 'restore', expectedRevision: off.revision }).expect(200);
     expect(await latestNotice()).toEqual([expect.objectContaining({ title: 'Service restored', expiresAt: lastEnd })]);
+    expect((await member.get(linkedPath).expect(200)).body).toMatchObject({ date: movedLinkedDate, status: 'published' });
+    expectPushToDevices(movedLinkedDate, publishedLink.id, 'Service restored', movedBody);
     const [restoration] = await latestNotice();
     await member.post(inbox + '/' + restoration.id + '/dismiss').set(headers).expect(204);
     expect(await latestNotice()).toEqual([]);
@@ -496,6 +515,19 @@ describe('Persisted draft scheduling', () => {
     await admin.post('/api/auth/login').set(headers).send({ username: 'scheduleadmin', password }).expect(200);
     await member.post('/api/auth/login').set(headers).send({ username: editor.username, password }).expect(200);
     await volunteer.post('/api/auth/login').set(headers).send({ username: recipient.username, password }).expect(200);
+    const { publicKey, privateKey } = generateVAPIDKeys();
+    process.env.VAPID_PUBLIC_KEY = publicKey;
+    process.env.VAPID_PRIVATE_KEY = privateKey;
+    process.env.VAPID_SUBJECT = 'mailto:push@example.test';
+    const [recipientSession] = await db.select().from(sessions).where(eq(sessions.userId, recipient.id));
+    const [editorSession] = await db.select().from(sessions).where(eq(sessions.userId, editor.id));
+    const notesEndpoint = 'https://fcm.googleapis.com/fcm/send/notes-volunteer';
+    await db.insert(pushSubscriptions).values([
+      { sessionId: recipientSession.id, label: 'Volunteer', endpoint: notesEndpoint },
+      { sessionId: editorSession.id, label: 'Editor', endpoint: 'https://fcm.googleapis.com/fcm/send/notes-editor' },
+    ].map(device => ({ ...device, p256dh: 'a'.repeat(87), auth: 'b'.repeat(22) })));
+    const send = jest.mocked(sendNotification);
+    send.mockReset().mockResolvedValue({ statusCode: 201, body: '', headers: {} });
     const { items: [team] } = (await admin.get('/api/teams').expect(200)).body;
     const { body: service } = await admin.post('/api/services').set(headers).send({
       name: 'Tuesday rehearsal', time: '18:00', repeatMode: 'weekday', day: 2, weeksOfMonth: [1, 2, 3, 4, 5], dayOfMonth: null,
@@ -526,6 +558,7 @@ describe('Persisted draft scheduling', () => {
     await member.get('/api/schedules?from=' + notesDate + '&to=' + notesDate).expect(200)
       .expect(({ body }) => expect(body.items).toContainEqual(expect.objectContaining({ id, hasNotes: true })));
     expect((await volunteer.get(inbox).expect(200)).body.items).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
     await db.insert(teamMembers).values({ teamId: team.id, userId: recipient.id });
     await db.insert(segmentPreferences).values({ segmentId: prelude.id, teamId: team.id, userId: recipient.id, frequencyPercent: 100 });
     const regenerate = { from: notesDate, to: notesDate, mode: 'regenerate' };
@@ -537,19 +570,41 @@ describe('Persisted draft scheduling', () => {
     await volunteer.get(notes).expect(200).expect(({ body }) => expect(body.current.text).toBe(content));
     expect((await volunteer.get(inbox).expect(200)).body.items).toEqual([]);
     await admin.post(occurrence + '/publish').set(headers).send({ expectedRevision: revision }).expect(200);
+    send.mockClear();
     await save(member, 1, 'Hymn 501').expect(200);
     const publishedNotices = (await volunteer.get(inbox).expect(200)).body.items;
     const initialNotice = publishedNotices.find((item: { occurrenceId?: string }) => item.occurrenceId === id);
     expect(initialNotice).toBeDefined();
+    const shortDate = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(notesDate));
+    const expectNotesPush = () => {
+      expect(send).toHaveBeenCalledTimes(1);
+      const [[device, payload]] = send.mock.calls;
+      expect(device.endpoint).toBe(notesEndpoint);
+      expect(JSON.parse(payload as string)).toMatchObject({
+        kind: 'gather.schedule', date: notesDate, occurrenceId: id, batchId: initialNotice.id,
+        title: initialNotice.title, body: initialNotice.body + ' · ' + shortDate + ' at 6:00 PM',
+      });
+      expect(payload).not.toContain('Hymn 50');
+      send.mockClear();
+    };
+    expectNotesPush();
+    await save(member, 2, 'Hymn 501').expect(200);
+    await save(member, 1, 'Stale edit').expect(409);
+    expect(send).not.toHaveBeenCalled();
     await volunteer.post(inbox + '/' + initialNotice.id + '/read').set(headers).expect(204);
     await save(member, 2, 'Hymn 502', false).expect(200);
     expect((await volunteer.get(inbox).expect(200)).body.items).toContainEqual({ ...initialNotice, read: true });
+    expect(send).not.toHaveBeenCalled();
+    send.mockRejectedValueOnce({ statusCode: 503 });
     await save(member, 3, 'Hymn 503').expect(200);
+    expectNotesPush();
     const beforeOwnEdit = (await volunteer.get(inbox).expect(200)).body.items;
     await save(volunteer, 4, 'Hymn 504').expect(200);
+    expect(send).not.toHaveBeenCalled();
     const afterOwnEdit = (await volunteer.get(inbox).expect(200)).body.items;
     expect(afterOwnEdit).toEqual(beforeOwnEdit);
     await save(member, 5, '   ').expect(200);
+    expectNotesPush();
     const { items } = (await volunteer.get(inbox).expect(200)).body;
     expect(items.map((item: { title: string }) => item.title)).toEqual(expect.arrayContaining(['Schedule published', 'Service notes updated']));
     expect(items.filter((item: { occurrenceId?: string }) => item.occurrenceId === id)).toEqual([
@@ -565,5 +620,11 @@ describe('Persisted draft scheduling', () => {
     await member.patch('/api/occurrences/' + oneOff.id + '/notes').set(headers)
       .send({ expectedRevision: 0, text: 'One-off service notes' }).expect(200)
       .expect(({ body }) => expect(body.current.text).toBe('One-off service notes'));
+    expect(send).not.toHaveBeenCalled();
+    const { body: published } = await admin.get(occurrence).expect(200);
+    await admin.patch(occurrence).set(headers).send({ kind: 'cancel', expectedRevision: published.revision }).expect(200);
+    send.mockClear();
+    await save(member, 6, 'Canceled rehearsal notes').expect(200);
+    expect(send).not.toHaveBeenCalled();
   });
 });

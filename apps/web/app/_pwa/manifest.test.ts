@@ -95,7 +95,11 @@ it('displays the test push and opens Gather when the notification is tapped', as
   expect(openWindow).toHaveBeenCalledTimes(1);
 });
 
-it('opens the pushed schedule in a fresh or existing window', async () => {
+it.each([
+  { event: 'service move', title: 'Service rescheduled', originalDate: '2027-03-13' },
+  { event: 'service note update', title: 'Service notes updated', originalDate: '2027-03-14' },
+  { event: 'serving reminder', title: 'Serving reminder', originalDate: '2027-03-14' },
+])('opens the affected service for a $event in a fresh or existing window', async ({ title, originalDate }) => {
   const worker = new EventTarget();
   const showNotification = jest.fn().mockResolvedValue(undefined);
   const openWindow = jest.fn().mockResolvedValue(undefined);
@@ -117,9 +121,8 @@ it('opens the pushed schedule in a fresh or existing window', async () => {
     return waitUntil.mock.lastCall?.[0];
   };
   const date = '2027-03-14';
-  const occurrenceId = 'df40a868-51b6-4914-ad0e-1e90ae30101d~' + date;
+  const occurrenceId = 'df40a868-51b6-4914-ad0e-1e90ae30101d~' + originalDate;
   const batchId = 'df40a868-51b6-4914-ad0e-1e90ae30101e';
-  const title = 'Assignments changed';
   const body = 'Sunday service · Mar 14 at 9:00 AM';
   await dispatch('push', { data: { json: () => ({ kind: 'gather.schedule', date, occurrenceId, batchId, title, body }) } });
   expect(showNotification).toHaveBeenCalledWith(title, expect.objectContaining({

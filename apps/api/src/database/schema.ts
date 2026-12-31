@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import { boolean, check, date, foreignKey, index, integer, jsonb, pgEnum, pgTable, primaryKey, text, time, timestamp, uniqueIndex, uuid } from 'drizzle-orm/pg-core';
-import { defaultSegmentDuration, type AssignmentLink, type ScheduleGenerationSaved } from '@gather/shared';
+import { defaultSegmentDuration, maxReminderMinutes, minReminderMinutes, pushAlertKinds, type AssignmentLink, type PushAlertKind, type ScheduleGenerationSaved } from '@gather/shared';
 
 const id = () => uuid('id').defaultRandom().primaryKey();
 const instant = (name: string) => timestamp(name, { withTimezone: true });
@@ -28,6 +28,7 @@ export const users = pgTable('users', {
   status: accountStatus('status').default('unverified').notNull(),
   isAdmin: boolean('is_admin').default(false).notNull(),
   smsOptIn: boolean('sms_opt_in').default(false).notNull(),
+  servingRemindersEnabledAt: instant('serving_reminders_enabled_at'),
   revision: revision(),
   createdAt: createdAt(),
 }, t => [
@@ -195,6 +196,33 @@ export const pushSubscriptions = pgTable('push_subscriptions', {
   auth: text('auth').notNull(),
   label: text('label').notNull(),
 }, t => [index('push_subscriptions_session').on(t.sessionId)]);
+
+export const pushAlertOptOuts = pgTable('push_alert_opt_outs', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  kind: text('kind').$type<PushAlertKind>().notNull(),
+}, t => [
+  primaryKey({ columns: [t.userId, t.kind] }),
+  check('push_alert_opt_out_kind', sql`${t.kind} in (${sql.raw(pushAlertKinds.map(kind => `'${kind}'`).join(', '))})`),
+]);
+
+export const servingReminderPreferences = pgTable('serving_reminder_preferences', {
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  minutesBefore: integer('minutes_before').notNull(),
+  createdAt: createdAt(),
+}, t => [
+  primaryKey({ columns: [t.userId, t.minutesBefore] }),
+  check('serving_reminder_interval', sql`${t.minutesBefore} between ${sql.raw(String(minReminderMinutes))} and ${sql.raw(String(maxReminderMinutes))}`),
+]);
+
+export const servingReminderDeliveries = pgTable('serving_reminder_deliveries', {
+  subscriptionId: uuid('subscription_id').notNull().references(() => pushSubscriptions.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  occurrenceId: uuid('occurrence_id').notNull().references(() => occurrences.id, { onDelete: 'cascade' }),
+  startsAt: instant('starts_at').notNull(),
+  minutesBefore: integer('minutes_before').notNull(),
+  attemptedAt: instant('attempted_at').defaultNow().notNull(),
+}, t => [primaryKey({ columns: [t.subscriptionId, t.userId, t.occurrenceId, t.startsAt, t.minutesBefore],
+  name: 'serving_reminder_delivery_pk' })]);
 
 export const registrationLinks = pgTable('registration_links', {
   id: id(), tokenDigest: text('token_digest').unique().notNull(),

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PushSettings } from './PushSettings';
 import { api } from '../_accounts/api';
@@ -15,6 +15,10 @@ const toJSON = () => ({ endpoint: 'https://web.push.apple.com/Qexample', keys: {
 const subscribe = jest.fn();
 let permission: NotificationPermission;
 let listed: (typeof device)[];
+let disabledKinds: string[];
+let failPreferenceSave: boolean;
+let reminderMinutes: number[];
+let remindersEnabled: boolean;
 const descriptors = [
   [window, 'isSecureContext'], [window, 'PushManager'], [window, 'Notification'], [navigator, 'serviceWorker'],
 ] as const;
@@ -28,11 +32,36 @@ function mount(account = false) {
 beforeEach(() => {
   permission = 'default';
   listed = [];
+  disabledKinds = [];
+  failPreferenceSave = false;
+  reminderMinutes = [];
+  remindersEnabled = false;
   localStorage.clear();
   jest.mocked(isIOS).mockReturnValue(true);
   jest.mocked(standalone).mockReturnValue(true);
   jest.mocked(subscriptionFingerprint).mockResolvedValue(device.fingerprint);
   jest.mocked(api).mockImplementation(async (path, _body, method) => {
+    if (path === 'me/serving-reminder-preferences') {
+      if (method === 'PATCH') {
+        if (failPreferenceSave) throw new Error('Unable to save');
+        const update = _body as { reminderMinutes: number[] } | { enabled: boolean };
+        if ('reminderMinutes' in update) reminderMinutes = [...update.reminderMinutes].sort((a, b) => b - a);
+        else {
+          remindersEnabled = update.enabled;
+          if (remindersEnabled && !reminderMinutes.length) reminderMinutes = [60];
+        }
+      }
+      return { enabled: remindersEnabled, reminderMinutes };
+    }
+    if (path === 'me/push-preferences') {
+      if (method === 'PATCH') {
+        if (failPreferenceSave) throw new Error('Unable to save');
+        const { kind, enabled } = _body as { kind: string; enabled: boolean };
+        disabledKinds = enabled ? disabledKinds.filter(value => value !== kind) : [...disabledKinds, kind];
+        return undefined;
+      }
+      return { disabledKinds };
+    }
     if (method === 'DELETE') listed = [];
     else if (path === 'me/push-subscriptions' && _body) listed = [device];
     else if (path === 'me/push-subscriptions') return { publicKey: 'AQID', devices: listed };
@@ -101,4 +130,137 @@ it('shows the iOS installation instructions in a browser tab', async () => {
   expect(await screen.findByText(/Add to Home Screen/)).toBeVisible();
   expect(screen.queryByRole('button', { name: 'Enable notifications' })).toBeNull();
   expect(subscribe).not.toHaveBeenCalled();
+});
+
+it('controls and remembers the push categories independently of device permission', async () => {
+  const overview = mount();
+  expect(await screen.findByRole('button', { name: 'Enable notifications' })).toBeVisible();
+  expect(api).not.toHaveBeenCalledWith('me/push-preferences');
+  overview.unmount();
+  const account = mount(true);
+  const notes = await screen.findByRole('switch', { name: 'Service note updates' });
+  const preferences = within(screen.getByRole('region', { name: 'Push alert preferences' }));
+  expect(await preferences.findByRole('switch', { name: 'Assignment reminders' })).not.toBeChecked();
+  expect(preferences.getAllByRole('switch')).toHaveLength(7);
+  expect(notes).toBeChecked();
+  fireEvent.click(notes);
+  expect(await screen.findByText('Push preferences saved.')).toBeVisible();
+  expect(notes).not.toBeChecked();
+  expect(api).toHaveBeenCalledWith('me/push-preferences', { userId, kind: 'service.notes', enabled: false }, 'PATCH');
+  expect(screen.getByRole('switch', { name: 'Service cancellations' })).toBeChecked();
+  expect(subscribe).not.toHaveBeenCalled();
+  account.unmount();
+  mount(true);
+  const saved = await screen.findByRole('switch', { name: 'Service note updates' });
+  expect(saved).not.toBeChecked();
+  fireEvent.click(saved);
+  await screen.findByText('Push preferences saved.');
+  expect(saved).toBeChecked();
+});
+
+it('restores the saved preference when a write fails', async () => {
+  failPreferenceSave = true;
+  mount(true);
+  const changes = await screen.findByRole('switch', { name: 'Assignment changes' });
+  fireEvent.click(changes);
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to save push preferences');
+  expect(changes).toBeChecked();
+  expect(changes).toBeEnabled();
+});
+
+it('defaults to one hour when assignment reminders are enabled and saves edits and removals', async () => {
+  const account = mount(true);
+  const preferences = within(screen.getByRole('region', { name: 'Push alert preferences' }));
+  const toggle = await preferences.findByRole('switch', { name: 'Assignment reminders' });
+  expect(toggle).not.toBeChecked();
+  expect(preferences.queryByRole('region', { name: 'Reminder times' })).not.toBeInTheDocument();
+  fireEvent.click(toggle);
+  const times = await preferences.findByRole('region', { name: 'Reminder times' });
+  expect(toggle.nextElementSibling).toBe(times);
+  expect(times).not.toContainElement(toggle);
+  fireEvent.click(within(times).getByRole('button', { name: 'Edit 1 hour before' }));
+  expect(toggle).toBeChecked();
+  const timing = within(times).getByRole('group', { name: 'Time before assignment' });
+  const amount = within(timing).getByRole('spinbutton', { name: 'Amount' });
+  const unit = within(timing).getByRole('combobox', { name: 'Unit' });
+  const before = within(timing).getByText('before');
+  expect(within(timing).queryByText(/^(Amount|Unit)$/)).not.toBeInTheDocument();
+  expect(amount.compareDocumentPosition(unit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(unit.compareDocumentPosition(before) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(amount).toHaveFocus();
+  expect(unit).toHaveDisplayValue('hour');
+  fireEvent.change(unit, { target: { value: 'minutes' } });
+  expect(amount).toHaveValue(5);
+  expect(unit).toHaveDisplayValue('minutes');
+  expect(amount).toHaveAttribute('min', '5');
+  expect(amount).toHaveAttribute('max', '4320');
+  expect(amount).toHaveAttribute('step', '5');
+  fireEvent.change(amount, { target: { value: '7' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save reminder' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Enter a multiple of 5 minutes');
+  fireEvent.change(unit, { target: { value: 'hours' } });
+  expect(amount).toHaveValue(7);
+  expect(amount).toHaveAttribute('step', '1');
+  fireEvent.change(unit, { target: { value: 'minutes' } });
+  expect(amount).toHaveValue(5);
+  fireEvent.change(unit, { target: { value: 'hours' } });
+  fireEvent.change(amount, { target: { value: '8' } });
+  fireEvent.change(unit, { target: { value: 'minutes' } });
+  expect(amount).toHaveValue(10);
+  fireEvent.change(unit, { target: { value: 'hours' } });
+  fireEvent.change(amount, { target: { value: '' } });
+  fireEvent.change(unit, { target: { value: 'minutes' } });
+  expect(amount).toHaveValue(5);
+  fireEvent.click(screen.getByRole('button', { name: 'Save reminder' }));
+  expect(await screen.findByText('5 minutes before')).toBeVisible();
+  expect(api).toHaveBeenCalledWith('me/serving-reminder-preferences', { userId, reminderMinutes: [5] }, 'PATCH');
+
+  const add = within(times).getByRole('button', { name: 'Add reminder' });
+  expect(add).toHaveClass('button', 'secondary');
+  expect(add.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+  fireEvent.click(add);
+  fireEvent.change(screen.getByRole('combobox', { name: 'Unit' }), { target: { value: 'days' } });
+  expect(screen.getByRole('spinbutton', { name: 'Amount' })).toHaveAttribute('max', '3');
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Amount' }), { target: { value: '3' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save reminder' }));
+  expect(await screen.findByText('3 days before')).toBeVisible();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Add reminder' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Unit' }), { target: { value: 'hours' } });
+  expect(screen.getByRole('spinbutton', { name: 'Amount' })).toHaveAttribute('max', '72');
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Amount' }), { target: { value: '72' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Unit' }), { target: { value: 'days' } });
+  expect(screen.getByRole('spinbutton', { name: 'Amount' })).toHaveValue(3);
+  fireEvent.click(screen.getByRole('button', { name: 'Save reminder' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('A reminder is already set for this time');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Remove 3 days before' }));
+  await waitFor(() => expect(screen.queryByText('3 days before')).not.toBeInTheDocument());
+  fireEvent.click(toggle);
+  await waitFor(() => expect(toggle).not.toBeChecked());
+  expect(times).not.toBeInTheDocument();
+  account.unmount();
+  mount(true);
+  const savedToggle = await screen.findByRole('switch', { name: 'Assignment reminders' });
+  expect(savedToggle).not.toBeChecked();
+  fireEvent.click(savedToggle);
+  expect(await screen.findByText('5 minutes before')).toBeVisible();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove 5 minutes before' }));
+  expect(await screen.findByText('No reminders scheduled.')).toBeVisible();
+  expect(savedToggle).toBeChecked();
+  expect(subscribe).not.toHaveBeenCalled();
+});
+
+it('keeps the reminder editor open with the entered time if saving fails', async () => {
+  remindersEnabled = true;
+  reminderMinutes = [60];
+  mount(true);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit 1 hour before' }));
+  fireEvent.change(screen.getByRole('spinbutton', { name: 'Amount' }), { target: { value: '2' } });
+  failPreferenceSave = true;
+  fireEvent.click(screen.getByRole('button', { name: 'Save reminder' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to save reminder preferences');
+  expect(screen.getByRole('spinbutton', { name: 'Amount' })).toHaveValue(2);
+  expect(screen.getByText('1 hour before')).toBeVisible();
 });

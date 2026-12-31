@@ -72,7 +72,7 @@ export class SchedulesService {
   }
 
   async saveNotes(actorId: string, id: string, { expectedRevision, text, notify }: z.infer<typeof serviceNotesEdit>) {
-    return this.database.db.transaction(async tx => {
+    const { current, noticeGroup } = await this.database.db.transaction(async tx => {
       // Use the scheduling lock so projection, publication, and access changes are serialized with note saves.
       await lockWorkspace(tx);
       const [actor] = await tx.select({ id: users.id }).from(users)
@@ -85,9 +85,13 @@ export class SchedulesService {
       if (text === (previous?.text ?? '')) return { current: previous ?? null };
       const occurrenceId = service?.id ?? await materialize(tx, projection!, sourceRevision!);
       const current = await writeServiceNote(tx, occurrenceId, actorId, expectedRevision + 1, text);
-      if (notify && !service?.canceledAt) await notifyServiceNotes(tx, occurrenceId, actorId);
-      return { current };
+      const noticeGroup = notify && !service?.canceledAt
+        ? await notifyServiceNotes(tx, occurrenceId, actorId, current.revision)
+        : undefined;
+      return { current, noticeGroup };
     });
+    if (noticeGroup) await this.push.sendScheduleNotice(noticeGroup);
+    return { current };
   }
 
   async candidates(id: string, segmentId: string) {
@@ -115,20 +119,23 @@ export class SchedulesService {
   }
 
   async changeService(actorId: string, id: string, input: z.infer<typeof datedServiceChange>) {
-    return this.database.db.transaction(async tx => {
+    const { view, noticeGroup } = await this.database.db.transaction(async tx => {
       await lockAdminWorkspace(tx, actorId);
       const { records, projection, sourceRevision } = await this.resolve(tx, id);
       requireRevision(records.services[0]?.revision ?? 0, input.expectedRevision);
       if (projection) {
-        if (input.kind === 'restore') return (await projectedViews(tx, [projection]))[0];
+        if (input.kind === 'restore') return { view: (await projectedViews(tx, [projection]))[0] };
         const snapshot = input.kind === 'details' ? { ...projection, name: input.name, date: input.date, time: input.time } : projection;
         const occurrenceId = await materialize(tx, snapshot, sourceRevision!, input.kind === 'cancel');
         await recordRosterChange(tx, actorId, occurrenceId, input.kind === 'cancel' ? 'cancel' : 'edit-service');
-        return occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, occurrenceId)), true)[0];
+        return { view: occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, occurrenceId)), true)[0] };
       }
-      await changeDatedService(tx, actorId, records, input);
-      return occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, records.services[0].id)), true)[0];
+      const noticeGroup = await changeDatedService(tx, actorId, records, input);
+      const [view] = occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, records.services[0].id)), true);
+      return { view, noticeGroup };
     });
+    if (noticeGroup) await this.push.sendScheduleNotice(noticeGroup);
+    return view;
   }
 
   async addSegment(actorId: string, id: string, input: z.infer<typeof datedSegmentCreate>) {
@@ -156,7 +163,7 @@ export class SchedulesService {
       const [view] = occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, item.id)), true);
       return { view, noticeGroup: result?.noticeGroup };
     });
-    if (noticeGroup) await this.push.sendPublication(noticeGroup);
+    if (noticeGroup) await this.push.sendScheduleNotice(noticeGroup);
     return view;
   }
 
@@ -166,7 +173,7 @@ export class SchedulesService {
       const all = await readScheduleRecords(tx, and(between(occurrences.date, input.from, input.to), isNull(occurrences.canceledAt)));
       return publishRosters(tx, actorId, verifyPublishRange(all, input.occurrences));
     });
-    if (noticeGroup) await this.push.sendPublication(noticeGroup);
+    if (noticeGroup) await this.push.sendScheduleNotice(noticeGroup);
     return { published };
   }
 

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { pushDevices } from '@gather/shared';
 import { api, ApiError } from '../_accounts/api';
 import { isIOS, pushSupport, standalone, subscribeToPush, subscriptionFingerprint } from './push-browser';
+import { PushAlertPreferences } from './PushAlertPreferences';
 
 type BrowserPush = {
   permission: NotificationPermission;
@@ -137,9 +138,9 @@ export function PushSettings({ userId, account = false }: { userId: string; acco
   const canEnable = browser && browser.permission !== 'denied' && !thisDevice;
   if (!account && (!showOverview || !publicKey || dismissed || !canEnable)) return null;
 
-  return <section className={account ? 'settings-card' : 'panel mb-5'} aria-labelledby={heading}>
+  return <><section className={account ? 'settings-card' : 'panel mb-5'} aria-labelledby={heading}>
     <h2 id={heading}>{account ? 'Device notifications' : 'Stay up to date'}</h2>
-    <p>{account ? 'Manage schedule alerts for your devices.' : 'Get an alert on this device when your schedule is published or your assignments change.'}</p>
+    <p>{account ? 'Manage schedule alerts for your devices.' : 'Get alerts for new assignments and changes to your services.'}</p>
     {account && isError && <p role="alert">Unable to load your devices. <button type="button" className="text-button" onClick={() => void refetch()}>Try again</button></p>}
     {account && data && !publicKey && <p>Push notifications are currently unavailable.</p>}
     {publicKey && support === 'install' && <p>In Safari, choose Share, then Add to Home Screen. Open Gather from its icon to enable notifications.</p>}
@@ -164,5 +165,7 @@ export function PushSettings({ userId, account = false }: { userId: string; acco
       </li>)}
     </ul>}
     {feedback && <p role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
-  </section>;
+  </section>
+    {account && <PushAlertPreferences userId={userId} />}
+  </>;
 }

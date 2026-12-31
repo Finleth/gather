@@ -79,15 +79,21 @@ Templates are plain text. Supported placeholders can appear in either field.
 
 | Table | Important columns and constraints |
 |---|---|
-| reminder_preferences | user_id, minutes_before. Composite primary key with allowed positive presets. |
+| serving_reminder_preferences | user_id, minutes_before, created_at. Stores one row per saved time. The primary key is the user and time, and a check allows 5 to 4,320 minutes. A null `users.serving_reminders_enabled_at` pauses delivery while retaining saved times. |
+| serving_reminder_deliveries | subscription_id, user_id, occurrence_id, starts_at, minutes_before, attempted_at. A primary key on the first five fields ensures one attempt per device, account, service, start instant and interval. |
 | notifications | id, user_id, kind, related_entity_id, content, dedupe_key unique, visible_at, expires_at, read_at, dismissed_at, batch_id. |
 | push_subscriptions | id, session_id, unique endpoint, browser public key, authentication secret and device label. Session revocation or expiration makes a subscription ineligible. A 404 or 410 response from the push provider removes it. |
+| push_alert_opt_outs | user_id, kind. One row per disabled push type and member. The primary key is the pair, and a check limits the kind to supported alerts. |
 | notification_templates | kind primary key, title, body. |
 | email_deliveries | id, recipient_user_id, kind, entity_id, dedupe_key unique, status, attempts, last_error_code, sent_at. Regenerate expiring links on explicit resend. Keep plaintext secrets out of the ledger. |
 | audit_log | id, occurred_at, actor_id nullable for system actions, action, entity_type, entity_id, operation_id, minimal change details. Append in the same transaction. No passwords, tokens, raw contact data or full request bodies. Index entity history and actor by time. |
 | mutation_receipts | actor_id, operation_key, request_digest, result_reference, expires_at. Unique by actor and operation key to deduplicate retryable commands. |
 
-Publication push uses the inbox rows staged by the publish transaction. A range uses the existing batch ID. A single-service publication selects rows by the new roster ID in their deduplication keys. Push uses the same templates as the inbox at send time. Later template edits leave already delivered alerts intact. Push runs after commit and stores no separate delivery queue in this release.
+Schedule push uses the inbox rows staged by the transaction. A range uses the existing batch ID. A single-service publication selects rows by the new roster ID in their deduplication keys. A move, cancellation or restoration selects rows by service, revision and event. A service-note save identifies the updated inbox rows by the service and notification time and checks that the note revision is still current. Repeated notified saves reuse each recipient's inbox row and push tag. Push uses the same templates as the inbox at send time. Later template edits leave already delivered alerts intact. Push runs after commit and stores no separate delivery queue in this release.
+
+[Migration 0016](../../apps/api/drizzle/0016_push_alert_opt_outs.sql) creates the opt-out table empty, so all push types start enabled for every account. Delivery excludes matching member and kind pairs before calculating the push summary and destination. Existing bell rows and device subscriptions are independent of these choices.
+
+[Migration 0017](../../apps/api/drizzle/0017_serving_reminders.sql) creates the reminder selections and delivery claims. [Migration 0018](../../apps/api/drizzle/0018_customizable_serving_reminders.sql) allows custom times and adds the account's last enable time. The scheduler checks that the account and selected time were active when the reminder became due. It claims deliveries before contacting the push provider. The start instant in the key lets a rescheduled service qualify for a reminder at its new time.
 
 Record administrative access changes, invitation rotation, membership, preferences, schedule edits, overrides, generation, publication, cancellations and self-service assignment actions. Record who acted on whose behalf. Keep audit history internal. No audit UI in this release.
 
