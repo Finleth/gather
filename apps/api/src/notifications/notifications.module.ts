@@ -10,6 +10,6 @@ import { PushService } from './push.service';
   imports: [AuthModule, DatabaseModule],
   controllers: [NotificationsController, PushController],
   providers: [NotificationsService, PushService],
-  exports: [NotificationsService],
+  exports: [NotificationsService, PushService],
 })
 export class NotificationsModule {}

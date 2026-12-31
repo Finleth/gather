@@ -19,7 +19,7 @@ Open [Gather](https://gather.warnerchurch.com/) in your phone's browser. The **I
 
 Open Gather from its new home screen icon. Sign in again if prompted. The app needs an internet connection to load your schedule.
 
-When Web Push is configured, open **My account → Notifications** and choose **Enable notifications**. Allow notifications at the system prompt, then select **Send test notification**. On iPhone and iPad, open Gather from the Home Screen on iOS or iPadOS 16.4 or later. Android Chrome also supports enabling from a browser tab. During this release, Gather sends alerts only when you request a test.
+When Web Push is configured, open **My account → Notifications** and choose **Enable notifications**. Allow notifications at the system prompt, then select **Send test notification**. On iPhone and iPad, open Gather from the Home Screen on iOS or iPadOS 16.4 or later. Android Chrome also supports enabling from a browser tab. Gather sends alerts for newly published schedules and changes to your published assignments, including removals. Tap an alert to open the affected service.
 
 ## Standalone demo
 
@@ -66,7 +66,7 @@ Start Docker Desktop or another Docker engine with Compose v2.17+ and BuildKit. 
 docker compose up --build
 ```
 
-Open [Gather](http://localhost:3000) and the [API health check](http://localhost:3001). The web and API containers share a Node 24 development image. Edits in `apps/web/app` and `apps/api/src` reload automatically. Rerun the command after changing dependencies or files outside those directories. You can leave Node and npm off the host.
+Open [Gather](http://localhost:3000) and the [API health check](http://localhost:3001). The web and API containers share a Node 24 development image. Edits in `apps/web/app` and `apps/api/src` reload automatically. Compose also serves the workspace files in `apps/web/public`, including the service worker. Rerun the command after changing dependencies or files outside these directories. You can leave Node and npm off the host.
 
 Postgres 18 stores data in a named volume. The API receives a `DATABASE_URL` using the Compose hostname `db`. For a local database client, use `postgresql://gather:gather@localhost:5432/gather`. These credentials are for local development only. Compose applies pending Drizzle migrations before starting the API. The [database health check](http://localhost:3001/health/db) verifies the API can read the users table.
 
@@ -74,7 +74,7 @@ Local profile photos work offline and persist in the `profile_photos` Docker vol
 
 For optional local configuration, create your ignored `.env` file with `cp -n .env.example .env`. The [example file](.env.example) includes Google SSO and port settings. If another app uses these ports, set `WEB_PORT`, `API_PORT`, or `DB_PORT` in `.env`. For example, `WEB_PORT=3100` changes the web URL to `http://localhost:3100` and updates the API's allowed origin.
 
-- `sh scripts/test-docker.sh` builds and starts the stack in the background, checks both HTTP endpoints, the database connection, the API watch-mode dependency and the account API through the web proxy, and leaves it running.
+- `sh scripts/test-docker.sh` builds and starts the stack in the background. It checks both HTTP endpoints, the database connection, the API watch-mode dependency, the account API through the web proxy and the served service worker. It leaves the stack running.
 - `docker compose exec api npm test`, `docker compose exec api npm run typecheck`, and `docker compose exec api npm run lint` run the workspace checks in the image.
 - `docker compose down` stops and removes the containers while keeping the database and profile photo volumes.
 

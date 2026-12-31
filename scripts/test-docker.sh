@@ -17,3 +17,10 @@ docker compose exec -T api ps --version
 echo "Checking the account API through the web proxy"
 status=$(curl -sS -o /dev/null -w '%{http_code}' "http://$(docker compose port web 3000)/api/me")
 test "$status" = 401
+
+echo "Checking the service worker against the local source"
+worker=$(curl -fsS "http://$(docker compose port web 3000)/sw.js")
+if [ "$worker" != "$(cat apps/web/public/sw.js)" ]; then
+  echo "The web container is serving a stale service worker." >&2
+  exit 1
+fi

@@ -31,22 +31,44 @@ self.addEventListener('fetch', event => {
 self.addEventListener('push', event => {
   let payload;
   try { payload = event.data?.json(); } catch { return; }
-  if (payload?.kind !== 'gather.push-test') return;
-  event.waitUntil(self.registration.showNotification('Gather test notification', {
-    body: 'Push notifications are working on this device.',
+  const test = payload?.kind === 'gather.push-test';
+  const schedule = payload?.kind === 'gather.schedule' && uuid.test(payload.batchId) && scheduleDestination(payload);
+  if (!test && !schedule) return;
+  const title = test ? 'Gather test notification' : typeof payload.title === 'string' ? payload.title : 'Gather schedule updated';
+  const body = test ? 'Push notifications are working on this device.'
+    : typeof payload.body === 'string' ? payload.body : 'Open Gather to review your schedule.';
+  event.waitUntil(self.registration.showNotification(title, {
+    body,
     icon: '/icon-192.png',
     badge: '/notification-badge.png',
-    tag: 'gather-push-test',
+    tag: test ? 'gather-push-test' : 'gather-schedule-' + payload.batchId,
+    ...(schedule && { data: { date: payload.date, occurrenceId: payload.occurrenceId } }),
   }));
 });
 
+const uuidPattern = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
+const datePattern = '[0-9]{4}-[0-9]{2}-[0-9]{2}';
+const uuid = new RegExp('^' + uuidPattern + '$', 'i');
+const dateOnly = new RegExp('^' + datePattern + '$');
+const serviceReference = new RegExp('^' + uuidPattern + '(?:~' + datePattern + ')?$', 'i');
+
+function scheduleDestination(data) {
+  if (typeof data?.date !== 'string' || !dateOnly.test(data.date) ||
+    typeof data.occurrenceId !== 'string' || !serviceReference.test(data.occurrenceId)) return;
+  return '/?date=' + data.date + '&occurrence=' + data.occurrenceId + '#schedule';
+}
+
 self.addEventListener('notificationclick', event => {
-  if (event.notification.tag !== 'gather-push-test') return;
+  const test = event.notification.tag === 'gather-push-test';
+  const path = test ? '/' : event.notification.tag.startsWith('gather-schedule-') && scheduleDestination(event.notification.data);
+  if (!path) return;
   event.notification.close();
   event.waitUntil((async () => {
     const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
     const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
-    if (existing) await existing.focus();
-    else await self.clients.openWindow('/');
+    if (existing && test) { await existing.focus(); return; }
+    const destination = existing && await existing.navigate?.(path).catch(() => null);
+    if (destination) await destination.focus();
+    else await self.clients.openWindow(path);
   })());
 });

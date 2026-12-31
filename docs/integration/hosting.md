@@ -104,6 +104,12 @@ Deploy migration `0015_push_subscriptions` through the regular migration workflo
 
 Use localhost for development or HTTPS on a phone. Keep browser push services reachable from the API. For an iPhone or iPad on 16.4 or later, install and launch Gather from the Home Screen. In Chrome for Android, use the installed app or the browser tab. Open **My account → Notifications**, tap **Enable notifications** and accept the prompt, then tap **Send test notification**. Check the device receives the alert and tapping it opens or focuses Gather. Also test denial, removal, account switching, and a locked phone with Gather closed. Server acceptance records only the handoff to the push provider.
 
+For publication push, open an existing installation online after deployment so it can update the service worker. In a test workspace, publish a range to one opted-in member and verify one alert per device with the earliest affected service as its destination. Remove an assignment, republish and verify that the removed member receives an alert. Check an unchanged member receives none. Test tapping with Gather already open and again after the session expires.
+
+Keep the recipient signed in on a separate browser profile or device while testing as an admin. Tabs in the same Safari profile share the sign-in, and signing the recipient out makes that session's push subscription ineligible. For local Docker development, the web service mounts `apps/web/public` so the browser can fetch the current worker. After changing the Compose mounts, run `docker compose up -d --wait web` once to recreate the web container. Reopen the recipient's app online before publishing another assignment.
+
+Automatic push attempts run after the roster transaction commits. Compare the title and body with the bell when testing single and range publications. The API shortens unusually long copy if the serialized UTF-8 payload would exceed 3,900 bytes. The API limits concurrency and the time spent on delivery. Expired or superseded notices are excluded, and delivery failures are logged without subscription credentials. The signed-in inbox retains notices when a push fails. This release has no automatic retry queue.
+
 ## Release
 
 ### Automatic production migrations

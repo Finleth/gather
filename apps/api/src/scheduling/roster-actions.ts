@@ -5,7 +5,7 @@ import type { rosterEdit } from '@gather/shared';
 import type { z } from 'zod';
 import type { Transaction } from '../database/database.service';
 import { assignments, occurrences, occurrenceSegments, rosters, segmentPreferences, teamMembers, unavailableDates, users, withdrawals } from '../database/schema';
-import { stageScheduleChanges } from '../notifications/delivery-plan';
+import { stageScheduleChanges, type PublicationNoticeGroup } from '../notifications/delivery-plan';
 import { churchTimezone, occurrenceReference, type ScheduleRecords } from './schedule-records';
 import { batches, recordRosterChange, workingRoster } from './save-drafts';
 import { ScheduleClock } from './schedule-time';
@@ -77,7 +77,7 @@ async function requireWarningConfirmation(tx: Transaction, segment: ScheduleReco
   }
 }
 
-export async function publishRosters(tx: Transaction, actorId: string, records: ScheduleRecords) {
+export async function publishRosters(tx: Transaction, actorId: string, records: ScheduleRecords): Promise<{ published: number; noticeGroup?: PublicationNoticeGroup }> {
   const drafts = records.versions.filter(item => item.status === 'draft');
   if (!drafts.length) return { published: 0 };
   const published = records.versions.filter(item => item.status === 'published');
@@ -107,7 +107,8 @@ export async function publishRosters(tx: Transaction, actorId: string, records: 
     event: previouslyPublished.has(occurrenceId) ? 'changed' : 'published',
   }))));
   for (const draft of drafts) await recordRosterChange(tx, actorId, draft.occurrenceId, 'publish');
-  return { published: drafts.length };
+  const noticeGroup = batchId ? { batchId } : { rosterId: drafts[0].id };
+  return { published: drafts.length, noticeGroup: changes.size ? noticeGroup : undefined };
 }
 
 export async function validatePublishedAssignments(tx: Transaction, drafts: string[], replaced: string[]) {

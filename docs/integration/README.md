@@ -8,7 +8,7 @@ The local application and standalone demo share [workspace navigation](../../app
 
 See [UI styling and accessibility](ui-accessibility.md) for the shared design and interaction conventions.
 
-The [installable web app](../../README.md#install-gather-on-your-phone) uses the same Next.js routes, authentication and API. Its [manifest](../../apps/web/app/manifest.ts) launches the workspace at `/` in standalone mode. The [installation controls](../../apps/web/app/_pwa/Install.tsx) appear on mobile Overview and under Personal details. The [service worker](../../apps/web/public/sw.js) handles failed navigations and displays test push notifications. It keeps private workspace data out of service worker caches.
+The [installable web app](../../README.md#install-gather-on-your-phone) uses the same Next.js routes, authentication and API. Its [manifest](../../apps/web/app/manifest.ts) launches the workspace at `/` in standalone mode. The [installation controls](../../apps/web/app/_pwa/Install.tsx) appear on mobile Overview and under Personal details. The [service worker](../../apps/web/public/sw.js) handles failed navigations and displays test and schedule push notifications. It keeps private workspace data out of service worker caches.
 
 ## Feature map
 
@@ -69,7 +69,7 @@ Members may read names, roles, team memberships, recurring segment opt-in badges
 
 The signed-in bell shows active system notices. Assignment reconciliation, withdrawals, vacancies and member-selected reminders are planned with their respective workflows.
 
-The first [Web Push release](hosting.md#web-push) lets active members opt in on a supported device, send a test alert and remove registered devices. Automatic alerts for workspace events and reminders are separate releases.
+[Web Push](hosting.md#web-push) lets active members opt in, test delivery and remove devices. Publishing a roster also sends each affected member one alert per registered device. Republishing includes members whose assignments were removed. A range publication consolidates alerts and opens the earliest affected current service when tapped. Push uses the bell's rendered title and body at send time, including service names and times or a range summary. This information may appear on the lock screen. A member who needs to sign in can continue to the service afterward.
 
 | Event | Recipient | Delivery |
 |---|---|---|
@@ -78,7 +78,8 @@ The first [Web Push release](hosting.md#web-push) lets active members opt in on 
 | Verified request pending review | Admins | Email and in-app |
 | Team departure or removal affecting scheduled assignments | Admins | In-app (with scheduling integration) |
 | Sabbatical, withdrawal, new staffing gap or filled vacancy | Admins | In-app |
-| Publication, assignment change, move or cancellation | Affected members | In-app |
+| Publication and published assignment changes | Affected members | In-app and push on enabled devices |
+| Service move, cancellation or restoration | Affected members | In-app |
 | Open vacancy | Eligible members | In-app |
 | Selected reminder intervals | Assigned member | In-app |
 
@@ -88,7 +89,7 @@ System inbox titles and bodies come from [database templates](database.md#delive
 
 The bell shows newest first and counts unread items. Selecting one marks it read. **Mark all as read** keeps items visible. Dismissal hides an item for that recipient only. Expiration removes items from both the list and badge without deleting database rows. There is no history screen. Pending requests appear only to current admins until a decision and link to Approvals. Approval notices link to Overview and last seven days. A focused, visible tab polls every minute until five minutes of inactivity. Opening the bell, returning to the workspace or resuming activity refreshes the inbox. The browser also uses server time to remove expired items between requests.
 
-[Delivery planning](../../apps/api/src/notifications/delivery-plan.ts) shares the recipient, source ID and deduplication key across channels. Each change stages its intended deliveries inside the business transaction. Account approval and pending review use both channels. Verification, password reset and decline use email only. Scheduling uses only the inbox. Email delivery status and retries are independent of reading, dismissing or expiring an item. Secret URLs stay out of the inbox and database delivery records.
+[Delivery planning](../../apps/api/src/notifications/delivery-plan.ts) shares the recipient, source ID and deduplication key across channels. Each change stages its intended deliveries inside the business transaction. Account approval and pending review use email and the inbox. Verification, password reset and decline use email only. Roster publication uses the inbox rows for push delivery after commit. Email delivery status and retries are independent of reading, dismissing or expiring an item. Secret URLs stay out of the inbox and database delivery records.
 
 A producer can stage a timed plain-text message with a source ID, a recipient-specific key, a title, body, optional visibility time and required expiry. A future admin composer can resolve its audience to individual recipients and use this same path. There is no public send endpoint or composer. For future SMS and push delivery, add a separate delivery record per channel and destination, format channel-specific content and use the existing after-commit pattern. Recheck consent, current eligibility, destination and expiry before sending or retrying. A phone number alone does not indicate consent. Bell dismissal cannot recall an external message.
 

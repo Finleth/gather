@@ -13,6 +13,7 @@ import { AuthLayout } from '../_accounts/AuthLayout';
 import { api, listenForIdentityChanges, me, message, notifyIdentityChange } from '../_accounts/api';
 import { MemberWorkspace } from './MemberWorkspace';
 import { PushSettings } from '../_pwa/PushSettings';
+import { rememberSchedule } from '../_accounts/schedule-return';
 
 export function ServerWorkspace({ settings = false, personId }: { settings?: boolean; personId?: string }) {
   const [client] = useState(() => new QueryClient({ defaultOptions: {
@@ -45,6 +46,7 @@ function ProtectedPage({ settings, personId }: { settings: boolean; personId?: s
   useEffect(() => {
     const refresh = () => { void client.invalidateQueries(); };
     const expired = () => {
+      rememberSchedule(new URL(window.location.href));
       setSessionExpired(true);
       client.clear();
       router.replace('/login');
@@ -72,7 +74,10 @@ function ProtectedPage({ settings, personId }: { settings: boolean; personId?: s
 
   useEffect(() => {
     if (sessionExpired) return;
-    if (user === null) router.replace('/login');
+    if (user === null) {
+      rememberSchedule(new URL(window.location.href));
+      router.replace('/login');
+    }
     else if (user && user.status !== 'active') {
       waiting.current = true;
       if (!settings) router.replace('/account');

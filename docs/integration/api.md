@@ -130,6 +130,8 @@ Recurring segment writes accept an optional `printName` of 1–100 characters af
 | DELETE /me/push-subscriptions/{id} | Removes a device owned by the member. Returns 204. |
 | POST /me/push-subscriptions/{id}/test | Requests a fixed test alert for a device registered to this active session. Returns 204 when accepted by the push provider. An invalid or expired subscription returns 404. A transient failure returns 502. |
 
+Both roster publish endpoints attempt push delivery after commit for affected members with active subscriptions, including members removed during a republish. The publish response describes the database operation and is independent of push delivery.
+
 The [inbox contract](../../packages/shared/notifications.ts) returns `now` and `items`. Each item has an inbox ID, title, body, read flag, target, visibility time, optional expiry and nullable service date and time. A publication spanning several services returns one row per affected service with the same inbox ID. Group by ID to count unread items and apply read or dismiss actions to all remaining rows in that group. Only due, unexpired, unresolved and undismissed notices are eligible. Individual writes return 404 for an absent, inactive or other recipient’s item. No recipient or arbitrary destination is accepted from the client.
 
 Batched items also carry a `groupTemplate` with a title and body. When a group has multiple visible services, the bell renders that template using the count and date range of the remaining items. A group with one visible service displays that service’s title and body.

@@ -45,7 +45,7 @@ Use primary green for completion and secondary white with a subtle outline for a
 
 ## Responsive verification
 
-In My account → Notifications, verify the opt-in, denied permission, unsupported browser and device management states. The Overview invitation appears in an installed app when push can be enabled. **Maybe later** hides it while keeping the account controls available. Check that status messages announce the result of enabling, removing or testing a device.
+In My account → Notifications, verify the opt-in, denied permission, unsupported browser and device management states. The Overview invitation appears in an installed app when push can be enabled. **Maybe later** hides it while keeping the account controls available. Check that status messages announce the result of enabling, removing or testing a device. Tapping a schedule alert opens the dated service details, including when Gather first needs to prompt for sign-in.
 
 On Android and iOS, verify the install card at narrow widths, including its expanded instructions. **Maybe later** hides the Overview card on that browser. **My account → Personal details** keeps the installation option available. Check standalone launch hides both cards, the status bar clears the header and the bottom navigation clears the home indicator in portrait and landscape. Some browsers cannot detect installation from a separate browser tab.
 

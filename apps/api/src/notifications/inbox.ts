@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, inArray, isNotNull, isNull, lte, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import { notificationList, renderNotificationCopy, type InboxItem } from '@gather/shared';
 import type { Transaction } from '../database/database.service';
@@ -12,31 +12,36 @@ type Viewer = { id: string; isAdmin: boolean };
 const inboxId = sql<string>`coalesce(${notices.batchId}, ${notices.id})`;
 const groupTemplate = alias(notificationTemplates, 'group_template');
 
-function visible(tx: Transaction, viewer: Viewer, now: Date, id?: string) {
+function currentScheduleNotice(tx: Transaction, now: Date) {
   const newer = alias(notices, 'newer');
   // Compare against dismissed rows too, so dismissing a correction never revives stale instructions.
   const latest = notExists(tx.select({ id: newer.id }).from(newer).where(and(
-    eq(newer.userId, viewer.id), eq(newer.relatedEntityId, notices.relatedEntityId),
+    eq(newer.userId, notices.userId), eq(newer.relatedEntityId, notices.relatedEntityId),
     inArray(newer.kind, scheduleKinds), lte(newer.visibleAt, now), gt(newer.visibleAt, notices.visibleAt),
   )));
+  return and(inArray(notices.kind, scheduleKinds), isNotNull(occurrences.id), latest,
+    sql`(${notices.kind} = 'schedule.canceled') = (${occurrences.canceledAt} is not null)`);
+}
+
+function visible(tx: Transaction, now: Date, selection: SQL | undefined, admin = false) {
   const serviceEnd = serviceEndInstant(tx);
   // Legacy approval rows predate explicit expiry.
   const approvalEnd = sql`coalesce(${notices.expiresAt}, ${notices.visibleAt} + interval '168 hours')`;
   const expiresAt = sql`case when ${notices.kind} = 'active' then ${approvalEnd}
     when ${occurrences.id} is not null then ${serviceEnd} else ${notices.expiresAt} end`.mapWith(notices.expiresAt);
   const where = and(
-    eq(notices.userId, viewer.id), id ? eq(inboxId, id) : undefined,
+    selection,
     isNull(notices.dismissedAt), lte(notices.visibleAt, now),
     or(isNull(expiresAt), gt(expiresAt, now)),
     or(
       inArray(notices.kind, ['active', 'message']),
-      viewer.isAdmin ? and(eq(notices.kind, 'pending'), eq(users.status, 'pending')) : undefined,
+      admin ? and(eq(notices.kind, 'pending'), eq(users.status, 'pending')) : undefined,
       and(eq(notices.kind, serviceNotesNoticeKind), isNotNull(occurrences.id), isNull(occurrences.canceledAt)),
-      and(inArray(notices.kind, scheduleKinds), isNotNull(occurrences.id), latest,
-        sql`(${notices.kind} = 'schedule.canceled') = (${occurrences.canceledAt} is not null)`),
+      currentScheduleNotice(tx, now),
     ),
   );
   const rows = tx.select({
+    userId: notices.userId,
     rowId: notices.id, id: inboxId, kind: notices.kind, content: notices.content, visibleAt: notices.visibleAt, readAt: notices.readAt, expiresAt,
     firstName: users.firstName, lastName: users.lastName,
     name: occurrences.name, date: occurrences.date, time: occurrences.time,
@@ -71,16 +76,23 @@ function present(row: Awaited<ReturnType<typeof visible>>[number]): InboxItem {
 }
 
 export async function listInbox(tx: Transaction, viewer: Viewer, now = new Date()) {
-  const rows = await visible(tx, viewer, now);
+  const rows = await visible(tx, now, eq(notices.userId, viewer.id), viewer.isAdmin);
   return notificationList.parse({ now: now.toISOString(), items: rows.map(present) });
 }
 
 export async function updateInbox(tx: Transaction, viewer: Viewer, action: 'read' | 'dismiss', id?: string) {
   const now = new Date();
-  const rows = await visible(tx, viewer, now, id);
+  const rows = await visible(tx, now, and(eq(notices.userId, viewer.id), id ? eq(inboxId, id) : undefined), viewer.isAdmin);
   if (id && !rows.length) throw new NotFoundException();
   const ids = rows.filter(row => action === 'dismiss' || !row.readAt).map(row => row.rowId);
   if (!ids.length) return;
   await tx.update(notices).set(action === 'dismiss' ? { dismissedAt: now } : { readAt: now })
     .where(and(eq(notices.userId, viewer.id), inArray(notices.id, ids)));
+}
+
+export async function listPublicationNotices(tx: Transaction, now: Date, selection: SQL) {
+  const rows = await visible(tx, now, and(selection, inArray(notices.kind, ['schedule.published', 'schedule.changed'])));
+  return rows.flatMap(row => row.service ? [{
+    userId: row.userId, item: present(row), occurrenceId: occurrenceReference(row.service),
+  }] : []);
 }

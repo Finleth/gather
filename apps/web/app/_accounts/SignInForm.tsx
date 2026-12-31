@@ -10,6 +10,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Icon } from '../_components/Icon';
 import { UsernameField, PasswordField } from './Fields';
 import { signIn, storageError } from './preview';
+import { takeScheduleReturn } from './schedule-return';
 
 export function SignInForm() {
   const password = useRef<HTMLInputElement>(null);
@@ -30,7 +31,7 @@ export function SignInForm() {
           username: String(data.get('username')).trim(), password: password.current?.value,
         }));
         notifyIdentityChange();
-        router.replace(user.status === 'active' ? '/' : '/account');
+        router.replace(user.status === 'active' ? takeScheduleReturn() : '/account');
       } catch (error) {
         setError(error instanceof ApiError && [400, 401, 403].includes(error.status)
           ? 'Incorrect username or password.' : message(error));

@@ -4,6 +4,7 @@ import type { Staffing, RecurringService, Slot } from '../_services/types';
 import type { EventSegment, ScheduledEvent } from './types';
 
 export { serviceOccursOn };
+export { dateLabel, formatTimeInputValue } from '@gather/shared';
 
 export const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 export const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
@@ -58,10 +59,6 @@ export function serviceRecurrenceLabel(service: RecurringService) {
   return `${service.weeksOfMonth.map(week => ordinals[week - 1]).join(' & ')} ${dayNames[service.day]}`;
 }
 
-export function dateLabel(value: string, options: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }) {
-  return new Intl.DateTimeFormat('en-US', { ...options, timeZone: 'UTC' }).format(new Date(`${value}T12:00:00Z`));
-}
-
 export function timeInMinutes(time: string) {
   const match = /^(\d{1,2})(?::([0-5]\d))?\s*([ap]\.?m\.?)?$/i.exec(time.trim());
   if (!match) return null;
@@ -94,14 +91,6 @@ export function toTimeInputValue(time: string) {
   const hour = Math.floor(minutes / 60).toString().padStart(2, '0');
   const minute = (minutes % 60).toString().padStart(2, '0');
   return `${hour}:${minute}`;
-}
-
-export function formatTimeInputValue(value: string) {
-  if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return null;
-
-  const [hours, minutes] = value.split(':');
-  const hour = Number(hours);
-  return `${hour % 12 || 12}:${minutes} ${hour < 12 ? 'AM' : 'PM'}`;
 }
 
 export function eventStaffing(event: ScheduledEvent, slot?: Slot): Staffing {

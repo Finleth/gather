@@ -6,6 +6,7 @@ import type { z } from 'zod';
 import { DatabaseService, type Transaction } from '../database/database.service';
 import { occurrences, scheduleGenerationRequests, users } from '../database/schema';
 import { lockAdminWorkspace, lockWorkspace } from '../database/workspace-lock';
+import { PushService } from '../notifications/push.service';
 import { ServicesService } from '../services/services.service';
 import { projectedViews, resolveOccurrence, toScheduleTemplates } from './calendar-occurrences';
 import { readServingCommitments } from './serving-commitments';
@@ -21,7 +22,7 @@ const snapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } 
 
 @Injectable()
 export class SchedulesService {
-  constructor(private readonly database: DatabaseService, private readonly templates: ServicesService) {}
+  constructor(private readonly database: DatabaseService, private readonly templates: ServicesService, private readonly push: PushService) {}
 
   async list(viewer: { id: string; isAdmin: boolean }, { from, to, teamId, includeDrafts }: ScheduleQuery) {
     if (includeDrafts === 'true' && !viewer.isAdmin) throw new ForbiddenException();
@@ -144,25 +145,29 @@ export class SchedulesService {
   }
 
   async transition(actorId: string, id: string, revision: number, action: 'publish' | 'discard') {
-    return this.database.db.transaction(async tx => {
+    const { view, noticeGroup } = await this.database.db.transaction(async tx => {
       await lockAdminWorkspace(tx, actorId);
       const { records, projection } = await this.resolve(tx, id);
       if (projection) throw new ConflictException({ code: 'STALE_ROSTER' });
       const [item] = records.services;
       requireRevision(item.revision, revision);
       if (item.canceledAt && action === 'publish') throw new ConflictException({ code: 'SERVICE_CANCELED' });
-      if (action === 'publish') await publishRosters(tx, actorId, records);
-      else await discardRoster(tx, actorId, records);
-      return occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, item.id)), true)[0];
+      const result = action === 'publish' ? await publishRosters(tx, actorId, records) : await discardRoster(tx, actorId, records);
+      const [view] = occurrenceViews(await readScheduleRecords(tx, eq(occurrences.id, item.id)), true);
+      return { view, noticeGroup: result?.noticeGroup };
     });
+    if (noticeGroup) await this.push.sendPublication(noticeGroup);
+    return view;
   }
 
   async publishRange(actorId: string, input: z.infer<typeof publishRange>) {
-    return this.database.db.transaction(async tx => {
+    const { published, noticeGroup } = await this.database.db.transaction(async tx => {
       await lockAdminWorkspace(tx, actorId);
       const all = await readScheduleRecords(tx, and(between(occurrences.date, input.from, input.to), isNull(occurrences.canceledAt)));
       return publishRosters(tx, actorId, verifyPublishRange(all, input.occurrences));
     });
+    if (noticeGroup) await this.push.sendPublication(noticeGroup);
+    return { published };
   }
 
   async preview(actorId: string, input: ScheduleGeneration) {

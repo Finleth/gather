@@ -87,6 +87,8 @@ Templates are plain text. Supported placeholders can appear in either field.
 | audit_log | id, occurred_at, actor_id nullable for system actions, action, entity_type, entity_id, operation_id, minimal change details. Append in the same transaction. No passwords, tokens, raw contact data or full request bodies. Index entity history and actor by time. |
 | mutation_receipts | actor_id, operation_key, request_digest, result_reference, expires_at. Unique by actor and operation key to deduplicate retryable commands. |
 
+Publication push uses the inbox rows staged by the publish transaction. A range uses the existing batch ID. A single-service publication selects rows by the new roster ID in their deduplication keys. Push uses the same templates as the inbox at send time. Later template edits leave already delivered alerts intact. Push runs after commit and stores no separate delivery queue in this release.
+
 Record administrative access changes, invitation rotation, membership, preferences, schedule edits, overrides, generation, publication, cancellations and self-service assignment actions. Record who acted on whose behalf. Keep audit history internal. No audit UI in this release.
 
 Each new segment signup writes a `participation.opt_in` audit entry with the member as `entity_id` and the recurring segment as `related_entity_id`. Changing frequency alone retains the original signup time. Auto-assign uses the latest entry for each active preference to exclude earlier dates from rotation credit. Older preferences fall back to the team join date.

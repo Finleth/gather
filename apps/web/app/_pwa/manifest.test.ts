@@ -94,3 +94,46 @@ it('displays the test push and opens Gather when the notification is tapped', as
   expect(focus).toHaveBeenCalled();
   expect(openWindow).toHaveBeenCalledTimes(1);
 });
+
+it('opens the pushed schedule in a fresh or existing window', async () => {
+  const worker = new EventTarget();
+  const showNotification = jest.fn().mockResolvedValue(undefined);
+  const openWindow = jest.fn().mockResolvedValue(undefined);
+  const focus = jest.fn().mockResolvedValue(undefined);
+  const navigate = jest.fn().mockResolvedValue({ focus });
+  const matchAll = jest.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([
+    { url: 'https://example.org/account', navigate },
+  ]);
+  runInNewContext(readFileSync(join(__dirname, '../../public/sw.js'), 'utf8'), {
+    self: Object.assign(worker, {
+      location: { origin: 'https://example.org' },
+      registration: { showNotification },
+      clients: { matchAll, openWindow },
+    }), URL,
+  });
+  const waitUntil = jest.fn();
+  const dispatch = (name: string, rest: object) => {
+    worker.dispatchEvent(Object.assign(new Event(name), { waitUntil, ...rest }));
+    return waitUntil.mock.lastCall?.[0];
+  };
+  const date = '2027-03-14';
+  const occurrenceId = 'df40a868-51b6-4914-ad0e-1e90ae30101d~' + date;
+  const batchId = 'df40a868-51b6-4914-ad0e-1e90ae30101e';
+  const title = 'Assignments changed';
+  const body = 'Sunday service · Mar 14 at 9:00 AM';
+  await dispatch('push', { data: { json: () => ({ kind: 'gather.schedule', date, occurrenceId, batchId, title, body }) } });
+  expect(showNotification).toHaveBeenCalledWith(title, expect.objectContaining({
+    body,
+    tag: 'gather-schedule-' + batchId,
+  }));
+  const notification = { ...showNotification.mock.calls[0][1], close: jest.fn() };
+  const destination = '/?date=' + date + '&occurrence=' + occurrenceId + '#schedule';
+  await dispatch('notificationclick', { notification });
+  expect(openWindow).toHaveBeenCalledWith(destination);
+  await dispatch('notificationclick', { notification });
+  expect(navigate).toHaveBeenCalledWith(destination);
+  expect(focus).toHaveBeenCalled();
+  expect(openWindow).toHaveBeenCalledTimes(1);
+  await dispatch('notificationclick', { notification: { ...notification, data: { date, occurrenceId: '//other.example' } } });
+  expect(navigate).toHaveBeenCalledTimes(1);
+});

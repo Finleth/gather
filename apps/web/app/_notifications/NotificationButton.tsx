@@ -1,7 +1,6 @@
 import { useRef } from 'react';
-import { renderNotificationCopy, type InboxItem } from '@gather/shared';
+import { renderInboxGroup, type InboxItem } from '@gather/shared';
 import { Icon } from '../_components/Icon';
-import { dateLabel, formatTimeInputValue } from '../_scheduling/schedule';
 import { useInbox } from './useInbox';
 
 type Props = {
@@ -9,17 +8,6 @@ type Props = {
   admin: boolean;
   onOpen: (target: InboxItem['target'], date?: string, occurrenceId?: string) => void;
 };
-
-function displayCopy(group: InboxItem[]) {
-  const [first] = group;
-  const { title, body, date, time, groupTemplate } = first;
-  const last = group[group.length - 1];
-  if (group.length > 1 && groupTemplate && date && last.date) {
-    const dateRange = last.date === date ? dateLabel(date) : dateLabel(date) + ' – ' + dateLabel(last.date);
-    return renderNotificationCopy(groupTemplate, { serviceCount: String(group.length), dateRange });
-  }
-  return { title, body: date && time ? `${body} · ${dateLabel(date)} at ${formatTimeInputValue(time)}` : body };
-}
 
 export function NotificationButton({ userId, admin, onOpen }: Props) {
   const panel = useRef<HTMLDivElement>(null);
@@ -57,7 +45,7 @@ export function NotificationButton({ userId, admin, onOpen }: Props) {
         {groups.map(group => {
           const [item] = group;
           const read = group.every(row => row.read);
-          const { title, body } = displayCopy(group);
+          const { title, body } = renderInboxGroup(group);
           return <li key={item.id} className="notification-row" data-unread={!read}>
             <button className="notification-open" disabled={update.isPending} onClick={() => open(item, read)}>
               <strong>{!read && <span className="sr-only">Unread. </span>}{title}</strong>

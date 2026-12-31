@@ -139,7 +139,7 @@ export function PushSettings({ userId, account = false }: { userId: string; acco
 
   return <section className={account ? 'settings-card' : 'panel mb-5'} aria-labelledby={heading}>
     <h2 id={heading}>{account ? 'Device notifications' : 'Stay up to date'}</h2>
-    <p>{account ? 'Manage push notifications for your devices.' : 'Enable push on this device. You can send a test from My account.'}</p>
+    <p>{account ? 'Manage schedule alerts for your devices.' : 'Get an alert on this device when your schedule is published or your assignments change.'}</p>
     {account && isError && <p role="alert">Unable to load your devices. <button type="button" className="text-button" onClick={() => void refetch()}>Try again</button></p>}
     {account && data && !publicKey && <p>Push notifications are currently unavailable.</p>}
     {publicKey && support === 'install' && <p>In Safari, choose Share, then Add to Home Screen. Open Gather from its icon to enable notifications.</p>}

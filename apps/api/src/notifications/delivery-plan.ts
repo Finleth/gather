@@ -29,6 +29,10 @@ export const scheduleKinds = [
 ] as const;
 export const serviceNotesNoticeKind = 'service.notes';
 
+export type PublicationNoticeGroup = { batchId: string } | { rosterId: string };
+
+export const rosterNoticePrefix = (rosterId: string) => 'schedule.published/' + rosterId + '/';
+
 type ScheduleChange = {
   userId: string;
   occurrenceId: string;
@@ -44,7 +48,7 @@ export function stageScheduleChanges(tx: Transaction, changes: ScheduleChange[])
     userId: change.userId, relatedEntityId: change.occurrenceId, batchId: change.batchId,
     kind: `schedule.${change.event}` as const,
     dedupeKey: 'rosterId' in change
-      ? ['schedule.published', change.rosterId, change.userId].join('/')
+      ? rosterNoticePrefix(change.rosterId) + change.userId
       : ['schedule', change.event, change.occurrenceId, change.revision, change.userId].join('/'),
   })));
 }

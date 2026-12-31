@@ -11,6 +11,7 @@ services:
       - "127.0.0.1:${WEB_PORT:-3000}:3000"
     volumes:
       - ./apps/web/app:/app/apps/web/app:ro
+      - ./apps/web/public:/app/apps/web/public:ro
     depends_on:
       api:
         condition: service_healthy

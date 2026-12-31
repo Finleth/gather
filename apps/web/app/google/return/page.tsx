@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { AuthLayout } from '../../_accounts/AuthLayout';
 import { api, ApiError, message, notifyIdentityChange } from '../../_accounts/api';
 import { serverAccounts } from '../../_accounts/mode';
+import { takeScheduleReturn } from '../../_accounts/schedule-return';
 
 const destinations: Record<string, string> = {
   active: '/', account: '/account', linked: '/account#security', password: '/account#password-setup',
@@ -38,7 +39,7 @@ export default function GoogleReturn() {
     const destination = Object.hasOwn(destinations, outcome) ? destinations[outcome] : undefined;
     if (destination) {
       if (outcome !== 'password') notifyIdentityChange();
-      router.replace(destination);
+      router.replace(outcome === 'active' ? takeScheduleReturn() : destination);
       return;
     }
     setResult(outcome);

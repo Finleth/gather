@@ -9,12 +9,15 @@ import { eq } from 'drizzle-orm';
 import { migrate } from 'drizzle-orm/node-postgres/migrator';
 import { Pool } from 'pg';
 import * as request from 'supertest';
+import { generateVAPIDKeys, sendNotification } from 'web-push';
 import { AppModule } from '../src/app.module';
 import { DatabaseService } from '../src/database/database.service';
 import { databaseUrl } from '../src/database/database-url';
-import { segmentPreferences, teamMembers, unavailableDates, users } from '../src/database/schema';
+import { pushSubscriptions, segmentPreferences, sessions, teamMembers, unavailableDates, users } from '../src/database/schema';
 import { listInbox } from '../src/notifications/inbox';
 import { SchedulesService } from '../src/scheduling/schedules.service';
+
+jest.mock('web-push', () => ({ ...jest.requireActual('web-push'), sendNotification: jest.fn() }));
 
 const origin = 'http://localhost:3000';
 const headers = { Origin: origin, 'X-Gather-Request': '1' };
@@ -180,6 +183,20 @@ describe('Persisted draft scheduling', () => {
     const member = request.agent(app.getHttpServer());
     await admin.post('/api/auth/login').set(headers).send({ username: 'scheduleadmin', password }).expect(200);
     await member.post('/api/auth/login').set(headers).send({ username: 'volunteer', password }).expect(200);
+    const vapid = generateVAPIDKeys();
+    process.env.VAPID_PUBLIC_KEY = vapid.publicKey;
+    process.env.VAPID_PRIVATE_KEY = vapid.privateKey;
+    process.env.VAPID_SUBJECT = 'mailto:push@example.test';
+    const [session] = await db.select().from(sessions).where(eq(sessions.userId, volunteer.id));
+    const [adminSession] = await db.select().from(sessions).where(eq(sessions.userId, (await admin.get('/api/me')).body.id));
+    const testDevices = ['android', 'iphone'];
+    await db.insert(pushSubscriptions).values([
+      ...testDevices.map(label => ({ sessionId: session.id, label })),
+      { sessionId: adminSession.id, label: 'unaffected-admin' },
+    ].map(device => ({ ...device, endpoint: 'https://fcm.googleapis.com/fcm/send/' + device.label,
+      p256dh: 'a'.repeat(87), auth: 'b'.repeat(22) })));
+    const send = jest.mocked(sendNotification);
+    send.mockResolvedValue({ statusCode: 201, body: '', headers: {} });
     await request(app.getHttpServer()).get('/api/schedules?' + range).expect(401);
     const commitments = '/api/me/commitments?date=' + date;
     await request(app.getHttpServer()).get(commitments).expect(401);
@@ -246,12 +263,26 @@ describe('Persisted draft scheduling', () => {
     await member.post(path + '/publish').set(headers).send({ expectedRevision: draft.revision }).expect(403);
     const inbox = '/api/notifications';
     expect((await member.get(inbox).expect(200)).body.items).toEqual([]);
+    expect(send).not.toHaveBeenCalled();
     const { revision: publishedRevision } = (await admin.post(path + '/publish').set(headers)
       .send({ expectedRevision: draft.revision }).expect(200)).body;
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people)
       .toEqual([{ id: volunteer.id, firstName: 'Alex', lastName: 'Lee' }]);
     const avatarVersion = randomUUID();
     await db.update(users).set({ avatarVersion }).where(eq(users.id, volunteer.id));
+    const expectPushToDevices = (firstDate: string, occurrenceId: string, title: string, body: string) => {
+      expect(send.mock.calls.map(([device]) => device.endpoint).sort()).toEqual(
+        testDevices.map(label => 'https://fcm.googleapis.com/fcm/send/' + label));
+      for (const [, payload] of send.mock.calls) {
+        expect(JSON.parse(payload as string)).toMatchObject({ kind: 'gather.schedule', date: firstDate, occurrenceId, title, body });
+      }
+      send.mockClear();
+    };
+    const shortDate = (day: string) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(day));
+    const shortTime = new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
+      .format(new Date('2000-01-01T' + calendarService.time + ':00Z'));
+    const scheduleBody = calendarService.name + ' · ' + shortDate(date) + ' at ' + shortTime;
+    expectPushToDevices(date, draft.id, 'Schedule published', scheduleBody);
     const publishedPeople = async (agent: typeof member) => (await agent.get('/api/schedules?' + range).expect(200)).body.items[0].segments
       .find((item: { name: string }) => item.name === 'Prelude').people;
     expect(await publishedPeople(member)).toEqual([{
@@ -297,8 +328,14 @@ describe('Persisted draft scheduling', () => {
       .send({ expectedRevision: discarded.revision, userIds: [] }).expect(200)).body;
     await admin.post('/api/schedules/publish').set(headers)
       .send({ from: date, to: date, occurrences: [{ id: draft.id, revision: discarded.revision }] }).expect(409);
+    expect(send).not.toHaveBeenCalled();
+    send.mockRejectedValueOnce({ statusCode: 503 });
     await admin.post('/api/schedules/publish').set(headers)
       .send({ from: date, to: date, occurrences: [{ id: draft.id, revision: revised.revision }] }).expect(200);
+    expectPushToDevices(date, draft.id, 'Assignments changed', scheduleBody);
+    await admin.post('/api/schedules/publish').set(headers)
+      .send({ from: date, to: date, occurrences: [{ id: draft.id, revision: revised.revision }] }).expect(409);
+    expect(send).not.toHaveBeenCalled();
     expect((await member.get(path).expect(200)).body.segments.find((item: { name: string }) => item.name === 'Prelude').people).toEqual([]);
     expect(await personalSegments(member)).toEqual([]);
     await member.get(commitments).expect(200, { items: [] });
@@ -392,6 +429,7 @@ describe('Persisted draft scheduling', () => {
     await member.post(inbox + '/' + restoration.id + '/dismiss').set(headers).expect(204);
     expect(await latestNotice()).toEqual([]);
 
+    send.mockClear();
     const drafts: { id: string; revision: number; day: string }[] = [];
     for (const weeks of [2, 3]) {
       const target = new Date(date);
@@ -402,9 +440,12 @@ describe('Persisted draft scheduling', () => {
         .set(headers).send({ expectedRevision: 0, userIds: [volunteer.id] }).expect(200);
       drafts.push({ id: service, revision: result.body.revision, day });
     }
+    expect(send).not.toHaveBeenCalled();
     await admin.post('/api/schedules/publish').set(headers).send({
       from: drafts[0].day, to: drafts[1].day, occurrences: drafts.map(({ id, revision }) => ({ id, revision })),
     }).expect(200);
+    expectPushToDevices(drafts[0].day, drafts[0].id, 'Schedule updated',
+      '2 services · ' + shortDate(drafts[0].day) + ' – ' + shortDate(drafts[1].day));
     const [first, second, unrelated] = (await member.get(inbox)).body.items;
     const batch = [first, second];
     expect(first.groupTemplate).toEqual({ title: 'Schedule updated', body: '{serviceCount} services · {dateRange}' });
